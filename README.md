@@ -169,7 +169,11 @@ Beyond where each element stands and what it holds:
     `slider` `aria-valuenow`, `heading` `aria-level`, `combobox` `aria-expanded`), unless the
     element has that role already;
   - elements that take no `role` (`label`, `main`, `option`, `meta`, `script`, ...) carry none,
-    and an `img alt=""` (decorative) is `none` or `presentation`.
+    and an `img alt=""` (decorative) is `none` or `presentation`;
+  - an explicit role stands in the context it needs (`listitem` in a `list`, `tab` in a
+    `tablist`, `cell` in a `row`, `row` in a `grid`, `table` or `rowgroup`, ...), and one that
+    owns others holds one (`list` a `listitem`, `tablist` a `tab`, `row` a cell, ...), looking
+    through `generic`, `none` and `presentation` elements between them.
 - **References** (in an `html.Document`, whose ids are all written out). Each id an attribute
   names exists: `label for` (on a labelable element: `button`, `input`, `meter`, `output`,
   `progress`, `select` or `textarea`), `list` (a `datalist`), `headers` (`th`s), `form` (a
@@ -193,7 +197,8 @@ Beyond where each element stands and what it holds:
   `2026-12-23T14:30Z`, `2026-W52`, `PT2H`, `4h 18m`), language tags (`lang`, `hreflang`,
   `srclang`), MIME types (`type` on `source`, `link`, `object`, `embed`, `a`; `script`'s also
   `module` and the like), `integrity` digests, `accept` lists, `autocomplete` tokens (`email`,
-  `shipping postal-code`, `section-a work tel webauthn`), `link sizes`, `accesskey`
+  `shipping postal-code`, `section-a work tel webauthn`), `link sizes`, `img` and `source`
+  `sizes` (`(max-width: 600px) 480px, 50vw`), `pattern` (balanced, well-formed), `accesskey`
   characters, `coords` (by `shape`), and browsing context names (`target`: a name, or `_blank`,
   `_self`, `_parent`, `_top`). An `input`'s `value`, `min` and `max` are values of its type (a
   date for `date`, a `#rrggbb` color for `color`, ...). A `{{...}}` in a number attribute is an
@@ -223,10 +228,9 @@ Beyond where each element stands and what it holds:
 
 Not checked when compiled: that an `id` written as a `{{...}}` is unique, or that the ids such
 holes name exist; `html.id_problems(page)` checks a rendered page for both, for a test. Nor the
-syntax of `pattern` (a regular expression), `media` and `sizes` (media queries), `allow` (a
-permissions policy) and `rel` (link types are extensible), nor what a `{{...}}` in a date, a
-language tag or a MIME type holds. ARIA's rules about which children a role needs (a `list`'s
-`listitem`s) aren't checked either. Templates don't
+full syntax of `pattern` (it's read for balance, not compiled), media queries in `media` and in
+`sizes` conditions, `allow` (a permissions policy) and `rel` (link types are extensible), nor
+what a `{{...}}` in a date, a language tag or a MIME type holds. Templates don't
 write `frameset` or the obsolete elements.
 
 ## Testing

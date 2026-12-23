@@ -462,3 +462,25 @@ test "template refusals: srcset descriptors, accesskey, sandbox, http-equiv" {
     assert refusal("<!doctype html><html><head><meta http-equiv=\"refresh\" content=\"5\"><title>t</title></head><body></body></html>", "html.Document") == ""
     assert refusal("<!doctype html><html><head><meta http-equiv=\"pragma\" content=\"x\"><title>t</title></head><body></body></html>", "html.Document").contains("`http-equiv` is one of")
 }
+
+test "template refusals: ARIA context and owned roles, pattern, sizes" {
+    assert refusal("<div role=\"list\"><div role=\"listitem\">a</div></div>") == ""
+    assert refusal("<div role=\"listitem\">a</div>").contains("<div role=\"listitem\"> stands in list")
+    assert refusal("<div role=\"list\"><div>a</div></div>").contains("<div role=\"list\"> holds listitem")
+    assert refusal("<ul><li role=\"listitem\">a</li></ul>") == ""
+    assert refusal("<div role=\"tablist\"><button role=\"tab\" aria-selected=\"true\">A</button></div>") == ""
+    assert refusal("<div><button role=\"tab\">A</button></div>").contains("stands in tablist")
+    assert refusal("<div role=\"tablist\"><div><button role=\"tab\">A</button></div></div>") == ""
+    assert refusal("<div role=\"grid\"><div role=\"row\"><div role=\"gridcell\">x</div></div></div>") == ""
+    assert refusal("<div role=\"row\"><div role=\"gridcell\">x</div></div>").contains("stands in grid or table")
+    assert refusal("<p><input pattern=\"[a-z]{2,}\\d+(-[a-z]+)?\"></p>") == ""
+    assert refusal("<p><input pattern=\"[a-z\"></p>").contains("not a well-formed regular expression")
+    assert refusal("<p><input pattern=\"(ab\"></p>").contains("not a well-formed")
+    assert refusal("<p><input pattern=\"*a\"></p>").contains("not a well-formed")
+    assert refusal("<p><input pattern=\"a{x}\"></p>").contains("not a well-formed")
+    assert refusal("<p><img src=\"/a\" alt=\"\" srcset=\"/a 480w\" sizes=\"(max-width: 600px) 480px, 50vw\"></p>") == ""
+    assert refusal("<p><img src=\"/a\" alt=\"\" srcset=\"/a 480w\" sizes=\"auto, 100vw\"></p>") == ""
+    assert refusal("<p><img src=\"/a\" alt=\"\" srcset=\"/a 480w\" sizes=\"big\"></p>").contains("`auto`, or `(media condition) length`")
+    assert refusal("<p><img src=\"/a\" alt=\"\" srcset=\"/a 480w\" sizes=\"(max-width: 600px)\"></p>").contains("`auto`, or")
+}
+

@@ -975,6 +975,10 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
     // Open `select`s: (frame index, multiple, literal `selected` options).
     let selects: Vec<(u64, bool, u64)> = []
     let mains: u64 = 0
+    // Each open element's roles, and the roles of what it has held, innermost last.
+    let role_stack: Vec<Vec<str>> = []
+    let kid_roles: Vec<Vec<str>> = []
+    let explicit_stack: Vec<Vec<str>> = []
     for lt in toks {
         let line = lt.line
         let holds = holding(frames, root)
@@ -1022,6 +1026,8 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
                     html.element(name) ?? fail refuse(line, "<${name}> isn't an element this package writes")
                 }
                 let foreign = in_foreign || e.holds == .Svg || e.holds == .Math
+                let this_roles: Vec<str> = []
+                let this_explicit: Vec<str> = []
                 if !in_foreign {
                     let place_holds = if frames.is_empty() && root == .Html { html.Holds.Nothing } else { holds }
                     let fits = if frames.is_empty() && root == .Html { e.place == .Document } else { html.may_hold(holds, e) }
@@ -1043,6 +1049,14 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
                     if !e.custom {
                         let roles = roles_of(mut b, s, u, scope, v, name, attrs, kinds, line)?
                         check_aria(name, attrs, roles, line)?
+                        let explicit = for a in attrs { if a.name == "role" { break true } } else { false }
+                        if explicit { check_context(name, roles, role_stack, line)? }
+                        if !kid_roles.is_empty() {
+                            let last = kid_roles.len() - 1
+                            for r in roles { kid_roles[last].push(r.clone()) }
+                        }
+                        this_explicit = if explicit { roles.clone() } else { Vec<str>.new() }
+                        this_roles = roles
                     }
                     check_values(name, attrs, line)?
                     if name == "main" && root == .Html {
@@ -1074,6 +1088,9 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
                     if name == "select" && !in_foreign { selects.push((frames.len(), has_bare(attrs, "multiple"), 0)) }
                     frames.push(.Element { name: name.clone(), holds: e.holds, line })
                     kids.push([])
+                    role_stack.push(this_roles)
+                    explicit_stack.push(this_explicit)
+                    kid_roles.push([])
                 }
             },
             .Raw { name, attrs, src: raw_src } => {
@@ -1099,6 +1116,15 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
                         if open != name { fail refuse(line, "</${name}> closes <${open}>: close </${open}> first") }
                         let held = kids.pop() ?? []
                         check_close(name, closing_holds, held, line)?
+                        let all = role_stack.pop() ?? []
+                        let mine = explicit_stack.pop() ?? []
+                        let theirs = kid_roles.pop() ?? []
+                        check_owned(name, mine, theirs, line)?
+                        // A generic element's children count as its parent's.
+                        if (all.is_empty() || is_transparent_role(all)) && !kid_roles.is_empty() {
+                            let last = kid_roles.len() - 1
+                            for r in theirs { kid_roles[last].push(r.clone()) }
+                        }
                         if name == "select" { let _ = selects.pop() ?? (0, false, 0) }
                     },
                     .Each { line: l, .. } => fail refuse(line, "</${name}> inside the `{{#each}}` of line ${l}: close it with `{{/each}}` first"),
@@ -1324,6 +1350,40 @@ priv fn check_aria(name: str, attrs: Vec<TAttr>, roles: Vec<str>, line: u64) fai
     }
 }
 
+/// Checks an element given role `roles` stands in the context those roles need: `listitem` in
+/// a `list`, `tab` in a `tablist`, `cell` in a `row`, and so on. Its context is the nearest
+/// element with a role, given or not.
+priv fn check_context(name: str, roles: Vec<str>, role_stack: Vec<Vec<str>>, line: u64) fails { std.meta.Refused } {
+    for r in roles {
+        let need = html.aria_context(r)
+        if need.is_empty() { continue }
+        let parent = loop (k: u64 = role_stack.len()) {
+            if k == 0 { break Vec<str>.new() }
+            if !role_stack[k - 1].is_empty() && !is_transparent_role(role_stack[k - 1]) { break role_stack[k - 1].clone() }
+            continue(k - 1)
+        }
+        let ok = for p in parent { if need.contains(p) { break true } } else { false }
+        if !ok { fail refuse(line, "<${name} role=\"${r}\"> stands in ${std.text.join(need, " or ")}") }
+    }
+}
+
+/// Whether roles are only `generic`, `none` or `presentation`, which ARIA's context and owned
+/// rules look through.
+priv fn is_transparent_role(roles: Vec<str>) -> bool {
+    for r in roles { if !(r == "generic" || r == "none" || r == "presentation") { return false } }
+    true
+}
+
+/// Checks an element given a role that owns others (`list`, `tablist`, `row`, ...) held one.
+priv fn check_owned(name: str, roles: Vec<str>, held: Vec<str>, line: u64) fails { std.meta.Refused } {
+    for r in roles {
+        let need = html.aria_owned(r)
+        if need.is_empty() { continue }
+        let ok = for h in held { if need.contains(h) { break true } } else { false }
+        if !ok { fail refuse(line, "<${name} role=\"${r}\"> holds ${std.text.join(need, " or ")}") }
+    }
+}
+
 /// Checks the syntax of attribute values written out: numbers, dates and times, language tags,
 /// `coords`, browsing context names, and a `meta`'s attributes.
 priv fn check_values(name: str, attrs: Vec<TAttr>, line: u64) fails { std.meta.Refused } {
@@ -1344,6 +1404,8 @@ priv fn check_values(name: str, attrs: Vec<TAttr>, line: u64) fails { std.meta.R
             }
             fail refuse(line, "<${name} ${a.name}=\"${text}\">: `${a.name}` is ${what}")
         }
+        if a.name == "pattern" && !html.is_pattern(text) { fail refuse(line, "<${name} pattern=\"${text}\">: not a well-formed regular expression") }
+        if a.name == "sizes" && (name == "img" || name == "source") && !html.is_sizes(text) { fail refuse(line, "<${name} sizes=\"${text}\">: `auto`, or `(media condition) length` entries ending in a length (`(max-width: 600px) 480px, 800px`)") }
         if a.name == "sandbox" && name == "iframe" && !html.sandbox_problem(text).is_empty() { fail refuse(line, "<iframe sandbox=\"${text}\">: ${html.sandbox_problem(text)}") }
         if a.name == "accesskey" && !html.is_accesskey(text) { fail refuse(line, "<${name} accesskey=\"${text}\">: single characters, separated by spaces") }
         if (a.name == "srcset" || a.name == "imagesrcset") && text.contains("w") {

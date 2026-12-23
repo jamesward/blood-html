@@ -1025,3 +1025,116 @@ pub fn html.is_accesskey(s: str) -> bool {
     }
     any
 }
+
+/// The roles an element of role `role` must be inside (its required context), or `[]`.
+pub fn html.aria_context(role: str) -> Vec<str> {
+    match role {
+        "listitem" => ["list"],
+        "option" => ["listbox", "group"],
+        "menuitem" | "menuitemcheckbox" | "menuitemradio" => ["menu", "menubar", "group"],
+        "tab" => ["tablist"],
+        "treeitem" => ["tree", "group"],
+        "row" => ["grid", "table", "treegrid", "rowgroup"],
+        "cell" | "columnheader" | "rowheader" => ["row"],
+        "gridcell" => ["row"],
+        "rowgroup" => ["grid", "table", "treegrid"],
+        _ => [],
+    }
+}
+
+/// The roles that an element of role `role` must own (one of, at least), or `[]`.
+pub fn html.aria_owned(role: str) -> Vec<str> {
+    match role {
+        "list" => ["listitem"],
+        "listbox" => ["option", "group"],
+        "menu" | "menubar" => ["menuitem", "menuitemcheckbox", "menuitemradio", "group"],
+        "radiogroup" => ["radio"],
+        "tablist" => ["tab"],
+        "tree" => ["treeitem", "group"],
+        "grid" | "table" | "treegrid" => ["row", "rowgroup"],
+        "row" => ["cell", "columnheader", "gridcell", "rowheader"],
+        "rowgroup" => ["row"],
+        "feed" => ["article"],
+        _ => [],
+    }
+}
+
+/// Whether `s` reads as a regular expression `pattern` would: brackets and groups balanced, no
+/// stray quantifier, a `{n}`, `{n,}` or `{n,m}` well formed, and no `\` at the end.
+pub fn html.is_pattern(s: str) -> bool {
+    let depth: u64 = 0
+    let in_class = false
+    let prev_atom = false
+    let i: u64 = 0
+    while i < s.len() {
+        let c = s.byte(i)
+        if c == '\\' {
+            if i + 1 >= s.len() { return false }
+            i += 2
+            prev_atom = true
+            continue
+        }
+        if in_class {
+            if c == ']' { in_class = false; prev_atom = true }
+            i += 1
+            continue
+        }
+        if c == '[' { in_class = true }
+        else if c == '(' { depth += 1; prev_atom = false; i += 1; if i < s.len() && s.byte(i) == '?' { i += 1 }; continue }
+        else if c == ')' { if depth == 0 { return false }; depth -= 1; prev_atom = true }
+        else if c == '*' || c == '+' || c == '?' { if !prev_atom && !(c == '?' && i > 0 && (s.byte(i - 1) == '*' || s.byte(i - 1) == '+' || s.byte(i - 1) == '?' || s.byte(i - 1) == '}')) { return false }; prev_atom = false }
+        else if c == '{' {
+            let close = (try s.find_from("}", i)).ok() ?? return false
+            let inner = s[i + 1..close].clone()
+            let nums = inner.split(",")
+            if !prev_atom || nums.len() > 2 || !html.all_digits(nums[0]) || (nums.len() == 2 && !(nums[1].is_empty() || html.all_digits(nums[1]))) { return false }
+            i = close + 1
+            prev_atom = false
+            continue
+        }
+        else if c == '|' { prev_atom = false }
+        else if c == '}' || c == ']' { return false }
+        else { prev_atom = true }
+        i += 1
+    }
+    depth == 0 && !in_class
+}
+
+priv fn html.is_length(s: str) -> bool {
+    let t = s.trim()
+    if t == "0" { return true }
+    if t.starts_with("calc(") || t.starts_with("min(") || t.starts_with("max(") || t.starts_with("clamp(") { return t.ends_with(")") }
+    let units = ["px", "em", "rem", "vw", "vh", "vmin", "vmax", "svw", "lvw", "dvw", "ch", "ex", "cm", "mm", "in", "pt", "pc", "q", "cqw", "cqi"]
+    for u in units {
+        if t.lower().ends_with(u) && t.len() > u.len() {
+            let n = t[0..t.len() - u.len()]
+            if html.is_float(n) && !n.starts_with("-") { return true }
+        }
+    }
+    false
+}
+
+/// Whether `s` is an `img` or `source` `sizes` value: `auto`, or comma-separated
+/// `(media condition) length` entries, the last a bare length (`(max-width: 600px) 480px, 800px`).
+pub fn html.is_sizes(s: str) -> bool {
+    let entries = s.split(",")
+    for k in 0..entries.len() {
+        let e = entries[k].trim()
+        if e.is_empty() { return false }
+        if e.lower() == "auto" && k == 0 { continue }
+        if e.starts_with("(") {
+            // The condition runs to its matching `)`.
+            let depth: u64 = 0
+            let end = loop (i: u64 = 0) {
+                if i >= e.len() { break e.len() }
+                if e.byte(i) == '(' { depth += 1 }
+                if e.byte(i) == ')' { depth -= 1; if depth == 0 { break i + 1 } }
+                continue(i + 1)
+            }
+            if end >= e.len() || !html.is_length(e[end..e.len()]) { return false }
+        } else if !html.is_length(e) {
+            return false
+        }
+    }
+    true
+}
