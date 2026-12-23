@@ -1,3 +1,7 @@
-CRLF lines here   pre
+CRLF lines here
+
+  pre
   crlf
- tab here
+
+
+tab here

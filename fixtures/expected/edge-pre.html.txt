@@ -1,4 +1,11 @@
-Code: fn main() {
+Code:
+
+fn main() {
     println!("hi & bye");
-} Spacing around spans a b
+}
+
+Spacing around spans
+
+a
+b
   c

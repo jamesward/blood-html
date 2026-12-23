@@ -1,0 +1,173 @@
+/// A document's text as a browser renders it: HTML's `innerText`, with what's block and what's
+/// inline taken from the content models in `spec.blood`.
+namespace html
+
+/// The text the browser shows for `doc` (`innerText`):
+///
+/// - Elements of flow content that aren't phrasing (`p`, `div`, `li`, `h2`, `table`, ...) are on
+///   lines of their own; a `p` has a blank line before and after it. `br` is a newline. A table's
+///   cells are separated by tabs and its rows by newlines.
+/// - Whitespace runs are one space, and spaces at the start and end of a line go, except in
+///   `pre`, `textarea` and `listing`, whose text is kept as written.
+/// - What isn't rendered is left out: `head`, `script`, `style`, `template`, `noscript`,
+///   `datalist`, SVG, elements with `hidden`, and a closed `details` but its `summary`.
+pub fn html.text(doc: str) -> str {
+    let d = html.parse(doc)
+    d.text(d.root())
+}
+
+/// `html.text` on one line: every run of whitespace, newlines and tabs included, is one space.
+pub fn html.line(doc: str) -> str { html.collapse(html.text(doc)) }
+
+/// The text node `id` renders, as `html.text` gives it.
+pub fn html.Doc.text(d: html.Doc, id: u64) -> str {
+    let w = TextOut {}
+    text_render(d, id, false, mut w)
+    w.out.to_str() ?? ""
+}
+
+/// The rendered text being written.
+priv struct TextOut {
+    out: std.bytes.Bytes = std.bytes.Bytes.new()
+    /// Newlines owed before the next text: the most any block asked for.
+    breaks: u64 = 0
+    /// A collapsed space owed before the next text.
+    space: bool = false
+    /// Nothing written yet on this line.
+    line_start: bool = true
+}
+
+/// Settles what's owed before visible text.
+priv fn text_flush(mut w: TextOut) {
+    if w.breaks > 0 {
+        if w.out.len() > 0 {
+            for _ in 0..w.breaks { w.out.push_str("\n") }
+            w.line_start = true
+        }
+        w.breaks = 0
+        w.space = false
+    }
+    if w.space && !w.line_start { w.out.push_str(" ") }
+    w.space = false
+}
+
+priv fn text_put(mut w: TextOut, s: str, keep: bool) {
+    if keep {
+        if s.is_empty() { return }
+        text_flush(mut w)
+        w.out.push_str(s)
+        w.line_start = s.ends_with("\n")
+        return
+    }
+    let run: u64 = 0
+    let start: u64 = 0
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        let ws = b == ' ' || b == '\n' || b == '\t' || b == '\r' || b == 0x0c
+        if ws {
+            if i > start {
+                text_flush(mut w)
+                w.out.push_str(s[start..i])
+                w.line_start = false
+            }
+            start = i + 1
+            if !w.line_start || w.out.len() == 0 { w.space = true }
+            run += 1
+        }
+    }
+    if start < s.len() {
+        text_flush(mut w)
+        w.out.push_str(s[start..s.len()])
+        w.line_start = false
+    }
+    let _ = run
+}
+
+/// A forced line break, from `br`, or the separators of table cells and rows.
+priv fn text_literal(mut w: TextOut, s: str) {
+    if w.breaks > 0 && w.out.len() > 0 {
+        for _ in 0..w.breaks { w.out.push_str("\n") }
+    }
+    w.breaks = 0
+    w.space = false
+    w.out.push_str(s)
+    w.line_start = s.ends_with("\n")
+}
+
+priv fn text_breaks(mut w: TextOut, n: u64) {
+    w.space = false
+    if n > w.breaks { w.breaks = n }
+}
+
+/// Whether an element renders nothing (`display: none`, or never shown).
+priv fn text_hidden(d: html.Doc, id: u64) -> bool {
+    let n = d.nodes[id]
+    if n.foreign { return n.name == "svg" }
+    match n.name {
+        "head" | "script" | "style" | "template" | "noscript" | "datalist" | "title" | "meta" | "link" | "base" | "area" | "map" | "param" | "source" | "track" | "iframe" | "object" | "embed" | "img" | "input" | "picture" | "video" | "audio" | "canvas" | "rp" => true,
+        _ => d.attr(id, "hidden").is_some(),
+    }
+}
+
+/// Whether an element is a block: it stands in flow content only, or in a list, a table or a
+/// `dl`, as `spec.blood` says.
+priv fn text_block(name: str) -> bool {
+    let .Some(e) = html.element(name) else { return name == "center" || name == "listing" || name == "plaintext" }
+    match e.place {
+        .Flow | .List | .Term | .Summary | .Legend | .Html | .Document | .Option => true,
+        // Row groups and rows aren't blocks: rows are separated by newlines, cells by tabs.
+        .TablePart => name == "caption",
+        _ => name == "body" || name == "select",
+    }
+}
+
+/// Whether `id` is the last element child of its parent.
+priv fn text_last_cell(d: html.Doc, id: u64) -> bool {
+    let sibs = d.nodes[d.nodes[id].parent].children
+    loop (k: u64 = sibs.len()) {
+        if k == 0 { break true }
+        let s = sibs[k - 1]
+        if d.nodes[s].kind == .Element { break s == id }
+        continue(k - 1)
+    }
+}
+
+priv fn text_render(d: html.Doc, id: u64, keep: bool, mut w: TextOut) {
+    let n = d.nodes[id]
+    match n.kind {
+        .Comment => {},
+        .Text => text_put(mut w, n.text, keep),
+        .Root => for c in n.children { text_render(d, c, keep, mut w) },
+        .Element => {
+            if text_hidden(d, id) { return }
+            let name = n.name
+            if name == "br" {
+                text_literal(mut w, "\n")
+                return
+            }
+            let block = !n.foreign && text_block(name)
+            let kept = keep || (!n.foreign && (name == "pre" || name == "textarea" || name == "listing" || name == "plaintext"))
+            if block { text_breaks(mut w, if name == "p" { 2 } else { 1 }) }
+            // A closed `details` shows only its `summary`.
+            let closed_details = name == "details" && d.attr(id, "open").is_none()
+            for c in n.children {
+                if closed_details && !(d.nodes[c].kind == .Element && d.nodes[c].name == "summary") { continue }
+                text_render(d, c, kept, mut w)
+            }
+            if (name == "td" || name == "th") && !text_last_cell(d, id) { text_literal(mut w, "\t") }
+            if name == "tr" && !text_last_row(d, id) { text_literal(mut w, "\n") }
+            if block { text_breaks(mut w, if name == "p" { 2 } else { 1 }) }
+        },
+    }
+}
+
+/// Whether row `id` is the last of its table.
+priv fn text_last_row(d: html.Doc, id: u64) -> bool {
+    let table = loop (p: u64 = d.nodes[id].parent) {
+        if p == 0 || d.nodes[p].name == "table" { break p }
+        continue(d.nodes[p].parent)
+    }
+    if table == 0 { return true }
+    let rows = d.descendants(table).filter { r => d.nodes[r].name == "tr" }
+    rows.is_empty() || rows[rows.len() - 1] == id
+}

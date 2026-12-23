@@ -1,0 +1,534 @@
+/// `html.parse`: a document as a tree, built the way HTML's tree construction builds it, as
+/// far as the elements in `spec.blood` go: void elements, the end tags a start tag implies (a
+/// `div` closes an open `p`, an `li` the open `li`), the `tbody` and `tr` a table's rows and
+/// cells get, misplaced content in a table moved before it, `head` and `body` made when they're
+/// missing, raw text in `script` and `style`, and foreign content in `svg` and `math`.
+namespace html
+
+/// What a node is.
+@derive(Copy, Eq)
+pub enum html.NodeKind {
+    /// The document itself: node `0`.
+    Root
+    Element
+    Text
+    Comment
+}
+
+/// One node of a parsed document.
+pub struct html.Node {
+    pub kind: html.NodeKind
+    /// An element's name: lower case, but as SVG spells it in SVG (`linearGradient`).
+    pub name: str = ""
+    /// An element's attributes in order, names in lower case (as SVG spells them in foreign
+    /// content), values decoded. A repeated attribute keeps its first value.
+    pub attrs: Vec<(str, str)> = []
+    /// A text node's text (decoded), or a comment's.
+    pub text: str = ""
+    pub parent: u64 = 0
+    pub children: Vec<u64> = []
+    /// In SVG or MathML.
+    pub foreign: bool = false
+}
+
+/// A parsed document: its nodes, node `0` the root.
+pub struct html.Doc {
+    priv nodes: Vec<html.Node>
+}
+
+/// The root: node `0`.
+pub fn html.Doc.root(d: html.Doc) -> u64 { 0 }
+
+/// How many nodes the document has.
+pub fn html.Doc.len(d: html.Doc) -> u64 { d.nodes.len() }
+
+/// Node `id`.
+pub fn html.Doc.node(d: html.Doc, id: u64) -> view html.Node from { d } { d.nodes[id] }
+
+/// What node `id` is.
+pub fn html.Doc.kind(d: html.Doc, id: u64) -> html.NodeKind { d.nodes[id].kind }
+
+/// Element `id`'s name, or `""`.
+pub fn html.Doc.name(d: html.Doc, id: u64) -> str { d.nodes[id].name.clone() }
+
+/// Element `id`'s attribute `name` (lower case), if it has it.
+pub fn html.Doc.attr(d: html.Doc, id: u64, name: str) -> Option<str> {
+    for (k, v) in d.nodes[id].attrs {
+        if k == name { return .Some(v.clone()) }
+    }
+    .None
+}
+
+/// Node `id`'s children, in order.
+pub fn html.Doc.children(d: html.Doc, id: u64) -> Vec<u64> { d.nodes[id].children.clone() }
+
+/// Node `id`'s parent (the root's is itself).
+pub fn html.Doc.parent(d: html.Doc, id: u64) -> u64 { d.nodes[id].parent }
+
+/// The elements under `id`, in document order, `id` not included.
+pub fn html.Doc.descendants(d: html.Doc, id: u64) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let stack: Vec<u64> = []
+    let kids = d.nodes[id].children
+    for k in 0..kids.len() { stack.push(kids[kids.len() - 1 - k]) }
+    while !stack.is_empty() {
+        let n = stack.pop() ?? break
+        if d.nodes[n].kind != .Element { continue }
+        out.push(n)
+        let c = d.nodes[n].children
+        for k in 0..c.len() { stack.push(c[c.len() - 1 - k]) }
+    }
+    out
+}
+
+/// Every element, in document order.
+pub fn html.Doc.elements(d: html.Doc) -> Vec<u64> { d.descendants(0) }
+
+/// The first element named `name`, if there is one.
+pub fn html.Doc.first(d: html.Doc, name: str) -> Option<u64> {
+    for e in d.elements() { if d.nodes[e].name == name { return .Some(e) } }
+    .None
+}
+
+// ── Building ────────────────────────────────────────────────────────────────────────────────
+
+/// The tree being built: the nodes, and the open elements (root first).
+priv struct Builder {
+    nodes: Vec<html.Node>
+    open: Vec<u64>
+    head: u64 = 0
+    body: u64 = 0
+    html_el: u64 = 0
+}
+
+priv fn add(mut t: Builder, parent: u64, move n: html.Node) -> u64 {
+    let id = t.nodes.len()
+    n.parent = parent
+    t.nodes.push(move n)
+    t.nodes[parent].children.push(id)
+    id
+}
+
+/// Adds `n` to `parent` just before child `before`.
+priv fn add_before(mut t: Builder, parent: u64, before: u64, move n: html.Node) -> u64 {
+    let id = t.nodes.len()
+    n.parent = parent
+    t.nodes.push(move n)
+    let kids = t.nodes[parent].children.clone()
+    let out: Vec<u64> = []
+    for k in kids {
+        if k == before { out.push(id) }
+        out.push(k)
+    }
+    t.nodes[parent].children = out
+    id
+}
+
+priv fn top(t: Builder) -> u64 { t.open[t.open.len() - 1] }
+
+priv fn top_name(t: Builder) -> str { t.nodes[top(t)].name.clone() }
+
+priv fn pop(mut t: Builder) {
+    if t.open.len() > 1 { t.open.truncate(t.open.len() - 1) }
+}
+
+/// Pops elements up to and including the innermost one named `name`, if it's open below a
+/// scope boundary (`boundaries`); answers whether it was.
+priv fn close_named(mut t: Builder, name: str, boundaries: Vec<str>) -> bool {
+    let k = loop (k: u64 = t.open.len()) {
+        if k <= 1 { break 0u64 }
+        let n = t.nodes[t.open[k - 1]].name
+        if n == name { break k - 1 }
+        if boundaries.contains(n) { break 0u64 }
+        continue(k - 1)
+    }
+    if k == 0 { return false }
+    t.open.truncate(k)
+    true
+}
+
+priv fn scope_boundaries() -> Vec<str> { ["html", "table", "td", "th", "caption", "marquee", "object", "template", "applet", "svg", "math"] }
+
+priv fn button_scope() -> Vec<str> { ["html", "table", "td", "th", "caption", "marquee", "object", "template", "applet", "svg", "math", "button"] }
+
+priv fn is_open(t: Builder, name: str) -> bool {
+    for o in t.open { if t.nodes[o].name == name { return true } }
+    false
+}
+
+/// The `html` element, made if there's none yet.
+priv fn ensure_html(mut t: Builder) -> u64 {
+    if t.html_el != 0 { return t.html_el }
+    let id = add(mut t, 0, html.Node { kind: .Element, name: "html" })
+    t.html_el = id
+    t.open = [0, id]
+    id
+}
+
+/// The `head` element, made if there's none yet; open when `body` isn't.
+priv fn ensure_head(mut t: Builder) -> u64 {
+    let h = ensure_html(mut t)
+    if t.head != 0 { return t.head }
+    let id = add(mut t, h, html.Node { kind: .Element, name: "head" })
+    t.head = id
+    id
+}
+
+/// The `body` element, made (after `head`) if there's none yet, and the open elements put
+/// inside it.
+priv fn ensure_body(mut t: Builder) -> u64 {
+    if t.body != 0 { return t.body }
+    let h = ensure_html(mut t)
+    let _ = ensure_head(mut t)
+    let id = add(mut t, h, html.Node { kind: .Element, name: "body" })
+    t.body = id
+    t.open = [0, h, id]
+    id
+}
+
+/// Elements that belong in `head` when they come before any body content.
+priv fn head_element(name: str) -> bool {
+    name == "title" || name == "meta" || name == "link" || name == "style" || name == "base" || name == "script" || name == "noscript" || name == "template"
+}
+
+/// Elements whose start tag closes an open `p`.
+priv fn closes_p(name: str) -> bool {
+    match name {
+        "address" | "article" | "aside" | "blockquote" | "center" | "details" | "dialog" | "dir" | "div" | "dl" | "fieldset" | "figcaption" | "figure" | "footer" | "header" | "hgroup" | "main" | "menu" | "nav" | "ol" | "p" | "search" | "section" | "summary" | "ul" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "pre" | "listing" | "form" | "li" | "dd" | "dt" | "plaintext" | "table" | "hr" | "xmp" => true,
+        _ => false,
+    }
+}
+
+priv fn is_heading_name(name: str) -> bool { name.len() == 2 && name.byte(0) == 'h' && name.byte(1) >= '1' && name.byte(1) <= '6' }
+
+/// Void elements: the ones `spec.blood` knows, and the obsolete ones a page may still hold.
+priv fn is_void(name: str) -> bool {
+    if html.element(name) is .Some(e) && e.holds == .Nothing { return true }
+    name == "keygen" || name == "param" || name == "frame" || name == "basefont" || name == "bgsound" || name == "image"
+}
+
+/// HTML start tags that end foreign content (`<p>` inside `<svg>`).
+priv fn breaks_foreign(name: str) -> bool {
+    match name {
+        "b" | "big" | "blockquote" | "body" | "br" | "center" | "code" | "dd" | "div" | "dl" | "dt" | "em" | "embed" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "head" | "hr" | "i" | "img" | "li" | "listing" | "menu" | "meta" | "nobr" | "ol" | "p" | "pre" | "ruby" | "s" | "small" | "span" | "strong" | "strike" | "sub" | "sup" | "table" | "tt" | "u" | "ul" | "var" => true,
+        _ => false,
+    }
+}
+
+priv fn in_table_context(name: str) -> bool { name == "table" || name == "tbody" || name == "thead" || name == "tfoot" || name == "tr" }
+
+/// Puts `n` where misplaced table content goes: just before the innermost open `table`.
+priv fn foster(mut t: Builder, move n: html.Node) -> u64 {
+    let table = loop (k: u64 = t.open.len()) {
+        if k <= 1 { break 0u64 }
+        if t.nodes[t.open[k - 1]].name == "table" { break t.open[k - 1] }
+        continue(k - 1)
+    }
+    if table == 0 { return add(mut t, top(t), move n) }
+    let parent = t.nodes[table].parent
+    add_before(mut t, parent, table, move n)
+}
+
+/// Appends text to the current node, joined to a text node just before it.
+priv fn add_text(mut t: Builder, s: str) {
+    if s.is_empty() { return }
+    let blank = s.trim().is_empty()
+    if t.body == 0 {
+        if blank { return }
+        let _ = ensure_body(mut t)
+    }
+    let cur = top(t)
+    if in_table_context(t.nodes[cur].name) && !blank {
+        let _ = foster(mut t, html.Node { kind: .Text, text: s.clone() })
+        return
+    }
+    let kids = t.nodes[cur].children
+    if !kids.is_empty() {
+        let last = kids[kids.len() - 1]
+        if t.nodes[last].kind == .Text {
+            t.nodes[last].text.push(s)
+            return
+        }
+    }
+    let _ = add(mut t, cur, html.Node { kind: .Text, text: s.clone() })
+}
+
+/// Opens element `name` in the current node (or fostered before a table), and answers it.
+priv fn open_element(mut t: Builder, name: str, attrs: Vec<(str, str)>, foreign: bool, push: bool) -> u64 {
+    let cur = top(t)
+    let cur_name = t.nodes[cur].name
+    let table_ok = name == "caption" || name == "colgroup" || name == "col" || name == "tbody" || name == "thead" || name == "tfoot" || name == "tr" || name == "td" || name == "th" || name == "script" || name == "style" || name == "template" || name == "form"
+    let n = html.Node { kind: .Element, name: name.clone(), attrs: attrs.clone(), foreign }
+    let id = if in_table_context(cur_name) && !table_ok && !foreign { foster(mut t, move n) } else { add(mut t, cur, move n) }
+    if push { t.open.push(id) }
+    id
+}
+
+/// The start tag `name` with `attrs`, in body content.
+priv fn tree_start(mut t: Builder, name_in: str, orig: str, attrs: Vec<(str, str)>, self_closing: bool) {
+    let name = name_in
+    // Foreign content: SVG and MathML elements, until an HTML element ends it.
+    if t.open.len() > 1 && t.nodes[top(t)].foreign {
+        if breaks_foreign(name) {
+            while t.open.len() > 1 && t.nodes[top(t)].foreign { pop(mut t) }
+        } else {
+            let svg = !(t.nodes[top(t)].name == "math" || html.math_element(name).is_some())
+            let fname = if svg { svg_case(orig) } else { name.clone() }
+            let _ = open_element(mut t, fname, attrs, true, !self_closing)
+            return
+        }
+    }
+    if name == "html" {
+        let h = ensure_html(mut t)
+        merge_attrs(mut t, h, attrs)
+        return
+    }
+    if name == "head" {
+        if t.body == 0 { let _ = ensure_head(mut t) }
+        return
+    }
+    if name == "body" {
+        let b = ensure_body(mut t)
+        merge_attrs(mut t, b, attrs)
+        return
+    }
+    if t.body == 0 && head_element(name) {
+        let h = ensure_head(mut t)
+        let id = add(mut t, h, html.Node { kind: .Element, name: name.clone(), attrs: attrs.clone() })
+        if !is_void(name) { t.open = [0, t.html_el, h, id] }
+        return
+    }
+    let _ = ensure_body(mut t)
+    if t.nodes[top(t)].name == "head" || (t.open.len() > 2 && t.nodes[t.open[2]].name == "head") {
+        // Body content after an unclosed head element.
+        t.open = [0, t.html_el, t.body]
+    }
+    // End tags a start tag implies.
+    if closes_p(name) && is_open(t, "p") { let _ = close_named(mut t, "p", button_scope()) }
+    if is_heading_name(name) && is_heading_name(top_name(t)) { pop(mut t) }
+    if name == "li" { close_item(mut t, ["li"]) }
+    if name == "dd" || name == "dt" { close_item(mut t, ["dd", "dt"]) }
+    if name == "a" && is_open(t, "a") { let _ = close_named(mut t, "a", scope_boundaries()) }
+    if name == "button" && is_open(t, "button") { let _ = close_named(mut t, "button", scope_boundaries()) }
+    if name == "option" && top_name(t) == "option" { pop(mut t) }
+    if name == "optgroup" {
+        if top_name(t) == "option" { pop(mut t) }
+        if top_name(t) == "optgroup" { pop(mut t) }
+    }
+    if (name == "rt" || name == "rp") && (top_name(t) == "rt" || top_name(t) == "rp") { pop(mut t) }
+    if name == "form" && is_open(t, "form") { return }
+    // Tables: rows go in a `tbody`, cells in a `tr`.
+    if name == "tr" || name == "td" || name == "th" || name == "tbody" || name == "thead" || name == "tfoot" || name == "caption" || name == "colgroup" {
+        table_start(mut t, name)
+    }
+    if name == "col" && top_name(t) == "table" {
+        let _ = open_element(mut t, "colgroup", [], false, true)
+    }
+    let foreign = name == "svg" || name == "math"
+    let push = !(is_void(name) || (foreign && self_closing))
+    let _ = open_element(mut t, name, attrs, foreign, push)
+}
+
+/// What a table part's start tag implies: the open cell, row or section it ends, and the
+/// `tbody` and `tr` it needs.
+priv fn table_start(mut t: Builder, name: str) {
+    if !is_open(t, "table") { return }
+    let in_cell = name == "td" || name == "th"
+    let section = name == "tbody" || name == "thead" || name == "tfoot"
+    // A new row, cell or section ends the open cell (and row, for a row or section).
+    if in_cell || name == "tr" || section || name == "caption" || name == "colgroup" {
+        loop {
+            let n = top_name(t)
+            if n == "table" { break }
+            if in_cell && n == "tr" { break }
+            if name == "tr" && (n == "tbody" || n == "thead" || n == "tfoot") { break }
+            pop(mut t)
+        }
+    }
+    let n = top_name(t)
+    if (name == "tr" || in_cell) && n == "table" {
+        let _ = open_element(mut t, "tbody", [], false, true)
+    }
+    if in_cell && top_name(t) != "tr" {
+        let _ = open_element(mut t, "tr", [], false, true)
+    }
+}
+
+/// Ends an open item named one of `names` (an `li`, or a `dd` or `dt`) before another starts,
+/// unless a block other than `address`, `div` or `p` stands between.
+priv fn close_item(mut t: Builder, names: Vec<str>) {
+    let k = loop (k: u64 = t.open.len()) {
+        if k <= 1 { break 0u64 }
+        let n = t.nodes[t.open[k - 1]].name
+        if names.contains(n) { break k - 1 }
+        if (closes_p(n) && n != "address" && n != "div" && n != "p") || n == "td" || n == "th" || n == "table" { break 0u64 }
+        continue(k - 1)
+    }
+    if k > 0 { t.open.truncate(k) }
+}
+
+priv fn merge_attrs(mut t: Builder, id: u64, attrs: Vec<(str, str)>) {
+    for (k, v) in attrs {
+        let has = for (k2, _) in t.nodes[id].attrs { if k2 == k { break true } } else { false }
+        if !has { t.nodes[id].attrs.push((k.clone(), v.clone())) }
+    }
+}
+
+/// The end tag `name`.
+priv fn tree_end(mut t: Builder, name: str) {
+    if name == "html" || name == "body" || name == "head" {
+        if name == "head" && t.body == 0 { t.open = [0, ensure_html(mut t)] }
+        return
+    }
+    if name == "br" {
+        tree_start(mut t, "br", "br", [], false)
+        return
+    }
+    if name == "p" && !is_open(t, "p") {
+        // `</p>` with no `p` open makes an empty one.
+        let _ = ensure_body(mut t)
+        let _ = open_element(mut t, "p", [], false, false)
+        return
+    }
+    // In foreign content, an end tag matches case-insensitively.
+    let k = loop (k: u64 = t.open.len()) {
+        if k <= 1 { break 0u64 }
+        let n = t.nodes[t.open[k - 1]].name.lower()
+        if n == name { break k - 1 }
+        if (name != "table" && (n == "table" || n == "td" || n == "th")) && !(name == "tr" || name == "tbody" || name == "thead" || name == "tfoot" || name == "td" || name == "th" || name == "caption") { break 0u64 }
+        continue(k - 1)
+    }
+    if k > 0 { t.open.truncate(k) }
+}
+
+/// An SVG element's name as SVG spells it, from the lower-cased name a page may write.
+priv fn svg_case(orig: str) -> str {
+    let names = ["altGlyph", "altGlyphDef", "altGlyphItem", "animateColor", "animateMotion", "animateTransform", "clipPath", "feBlend", "feColorMatrix", "feComponentTransfer", "feComposite", "feConvolveMatrix", "feDiffuseLighting", "feDisplacementMap", "feDistantLight", "feDropShadow", "feFlood", "feFuncA", "feFuncB", "feFuncG", "feFuncR", "feGaussianBlur", "feImage", "feMerge", "feMergeNode", "feMorphology", "feOffset", "fePointLight", "feSpecularLighting", "feSpotLight", "feTile", "feTurbulence", "foreignObject", "glyphRef", "linearGradient", "radialGradient", "textPath"]
+    let l = orig.lower()
+    for n in names { if n.lower() == l { return n.clone() } }
+    l
+}
+
+/// Raw text elements: their content is text up to the end tag, never markup.
+priv fn raw_element(name: str) -> bool {
+    name == "script" || name == "style" || name == "xmp" || name == "iframe" || name == "noembed" || name == "noframes" || name == "noscript" || name == "plaintext"
+}
+
+/// `src` as a tree.
+pub fn html.parse(input: str) -> html.Doc {
+    // HTML reads CR LF, and a lone CR, as LF.
+    let src = if input.contains("\r") { input.replace("\r\n", "\n").replace("\r", "\n") } else { input.clone() }
+    let t = Builder { nodes: [html.Node { kind: .Root }], open: [0] }
+    let n = src.len()
+    let i: u64 = 0
+    let text_start: u64 = 0
+    while i < n {
+        let rel = (try src.find_from("<", i)).ok() ?? n
+        let at = rel
+        if at >= n { break }
+        let m = html.markup_at(src, at)
+        if m is .Text {
+            i = at + 1
+            continue
+        }
+        if at > text_start { add_text(mut t, html.decode(src[text_start..at].clone())) }
+        match m {
+            .Comment { end } => {
+                let body = src[at..end]
+                let text = if body.starts_with("<!--") { body[4..std.num.max(4, body.len() - (if body.ends_with("-->") { 3 } else { 0 }))].clone() } else { "" }
+                let parent = top(t)
+                let _ = add(mut t, parent, html.Node { kind: .Comment, text })
+                i = end
+            },
+            .Declaration { end } => i = end,
+            .Tag { name, closing, end } => {
+                if closing {
+                    tree_end(mut t, name)
+                    i = end
+                } else {
+                    let orig_end = at + 1 + name.len()
+                    let orig = src[at + 1..orig_end].clone()
+                    let raw_attrs = attrs_of_case(src, orig_end, end)
+                    // `/>` closes the tag unless the `/` ends an unquoted value (`id=g/>`).
+                    let self_closing = end >= orig_end + 2 && src.byte(end - 2) == '/' && (end - 3 < orig_end || is_tag_break(src.byte(end - 3)))
+                    let foreign_ctx = t.open.len() > 1 && t.nodes[top(t)].foreign && !breaks_foreign(name)
+                    let attrs: Vec<(str, str)> = []
+                    for (k, v) in raw_attrs { attrs.push((if foreign_ctx || name == "svg" { k.clone() } else { k.lower() }, v.clone())) }
+                    tree_start(mut t, name, orig, attrs, self_closing)
+                    i = end
+                    let is_raw = !foreign_ctx && raw_element(name)
+                    let is_rc = !foreign_ctx && (name == "textarea" || name == "title")
+                    if is_raw || is_rc {
+                        let close = close_tag_start(src, end, name)
+                        let body = src[end..close]
+                        let text = if is_rc { html.decode(body) } else { body.clone() }
+                        // A newline right after `<textarea>` isn't part of it.
+                        let text2 = if name == "textarea" && text.starts_with("\n") { text[1..text.len()].clone() } else { text }
+                        if !text2.is_empty() {
+                            let parent = top(t)
+                            let _ = add(mut t, parent, html.Node { kind: .Text, text: text2 })
+                        }
+                        tree_end(mut t, name)
+                        i = close_tag_end(src, end, name)
+                    } else if (name == "pre" || name == "listing") && i < n && src.byte(i) == '\n' {
+                        i += 1
+                    }
+                }
+            },
+            .Text => {},
+        }
+        text_start = i
+    }
+    if n > text_start { add_text(mut t, html.decode(src[text_start..n])) }
+    let _ = ensure_body(mut t)
+    html.Doc { nodes: std.mem.take(mut t.nodes) }
+}
+
+/// Node `id` as markup: text escaped, attribute values quoted, void elements without an end
+/// tag, raw text (`script`, `style`) as it stands.
+pub fn html.Doc.outer_html(d: html.Doc, id: u64) -> str {
+    let out = std.bytes.Bytes.new()
+    write_node(d, id, mut out)
+    out.to_str() ?? ""
+}
+
+/// What node `id` holds, as markup.
+pub fn html.Doc.inner_html(d: html.Doc, id: u64) -> str {
+    let out = std.bytes.Bytes.new()
+    for c in d.nodes[id].children { write_node(d, c, mut out) }
+    out.to_str() ?? ""
+}
+
+priv fn write_node(d: html.Doc, id: u64, mut out: std.bytes.Bytes) {
+    let n = d.nodes[id]
+    match n.kind {
+        .Root => for c in n.children { write_node(d, c, mut out) },
+        .Text => {
+            let p = d.nodes[n.parent].name
+            if raw_element(p) && !d.nodes[n.parent].foreign { out.push_str(n.text) } else { html.escape_into(mut out, n.text) }
+        },
+        .Comment => {
+            out.push_str("<!--")
+            out.push_str(n.text.replace("--", "- -"))
+            out.push_str("-->")
+        },
+        .Element => {
+            out.push_str("<${n.name}")
+            for (k, v) in n.attrs {
+                out.push_str(" ${k}=\"")
+                html.escape_into(mut out, v)
+                out.push_str("\"")
+            }
+            if n.foreign && n.children.is_empty() {
+                out.push_str("/>")
+                return
+            }
+            out.push_str(">")
+            if !n.foreign && is_void(n.name) { return }
+            for c in n.children { write_node(d, c, mut out) }
+            out.push_str("</${n.name}>")
+        },
+    }
+}
+
+priv fn is_tag_break(b: u8) -> bool { b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == '"' || b == '\'' }

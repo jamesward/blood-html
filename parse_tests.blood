@@ -1,0 +1,61 @@
+namespace html
+
+priv fn tree(src: str) -> str {
+    let d = html.parse(src)
+    d.outer_html(d.root())
+}
+
+test "parse: head and body are made, head content goes in head" {
+    assert tree("<title>T</title><p>Hi") == "<html><head><title>T</title></head><body><p>Hi</p></body></html>"
+    assert tree("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"></head><body class=\"x\">a</body></html>") == "<html lang=\"en\"><head><meta charset=\"utf-8\"></head><body class=\"x\">a</body></html>"
+    assert tree("") == "<html><head></head><body></body></html>"
+}
+
+test "parse: implied end tags" {
+    assert tree("<p>a<div>b</div>") == "<html><head></head><body><p>a</p><div>b</div></body></html>"
+    assert tree("<ul><li>a<li>b</ul>") == "<html><head></head><body><ul><li>a</li><li>b</li></ul></body></html>"
+    assert tree("<dl><dt>a<dd>b<dt>c</dl>") == "<html><head></head><body><dl><dt>a</dt><dd>b</dd><dt>c</dt></dl></body></html>"
+    assert tree("<h1>a<h2>b") == "<html><head></head><body><h1>a</h1><h2>b</h2></body></html>"
+    assert tree("<p>a<p>b") == "<html><head></head><body><p>a</p><p>b</p></body></html>"
+    assert tree("<a href=\"/x\">a<a href=\"/y\">b") == "<html><head></head><body><a href=\"/x\">a</a><a href=\"/y\">b</a></body></html>"
+    assert tree("<select><option>a<option>b</select>") == "<html><head></head><body><select><option>a</option><option>b</option></select></body></html>"
+    assert tree("<p>a</p></p>") == "<html><head></head><body><p>a</p><p></p></body></html>"
+    assert tree("<b>a</i>b</b>") == "<html><head></head><body><b>ab</b></body></html>"
+}
+
+test "parse: void elements, raw text and references" {
+    assert tree("<p>a<br>b<img src=x alt=y>c</p>") == "<html><head></head><body><p>a<br>b<img src=\"x\" alt=\"y\">c</p></body></html>"
+    assert tree("<script>if (a < b) { x = '<p>'; }</script><p>&amp;&lt;</p>") == "<html><head><script>if (a < b) { x = '<p>'; }</script></head><body><p>&amp;&lt;</p></body></html>"
+    assert tree("<textarea>\n&lt;b&gt;</textarea>") == "<html><head></head><body><textarea>&lt;b&gt;</textarea></body></html>"
+    assert tree("<pre>\nx\n</pre>") == "<html><head></head><body><pre>x\n</pre></body></html>"
+    assert tree("<p title='a&amp;b' data-x=1 hidden>x") == "<html><head></head><body><p title=\"a&amp;b\" data-x=\"1\" hidden=\"\">x</p></body></html>"
+    assert tree("<p>a<!-- c -->b") == "<html><head></head><body><p>a<!-- c -->b</p></body></html>"
+}
+
+test "parse: tables get tbody and tr, misplaced content moves before the table" {
+    assert tree("<table><tr><td>a<td>b<tr><td>c</table>") == "<html><head></head><body><table><tbody><tr><td>a</td><td>b</td></tr><tr><td>c</td></tr></tbody></table></body></html>"
+    assert tree("<table><td>a</table>") == "<html><head></head><body><table><tbody><tr><td>a</td></tr></tbody></table></body></html>"
+    assert tree("<table>oops<tr><td>x</td></tr></table>") == "<html><head></head><body>oops<table><tbody><tr><td>x</td></tr></tbody></table></body></html>"
+    assert tree("<table><div>d</div><tr><td>x</table>") == "<html><head></head><body><div>d</div><table><tbody><tr><td>x</td></tr></tbody></table></body></html>"
+    assert tree("<table><thead><tr><th>h<tbody><tr><td>x</table>") == "<html><head></head><body><table><thead><tr><th>h</th></tr></thead><tbody><tr><td>x</td></tr></tbody></table></body></html>"
+}
+
+test "parse: SVG and MathML" {
+    assert tree("<svg viewBox=\"0 0 1 1\"><lineargradient id=\"g\"/><circle r=1 /></svg><p>x") == "<html><head></head><body><svg viewBox=\"0 0 1 1\"><linearGradient id=\"g\"/><circle r=\"1\"/></svg><p>x</p></body></html>"
+    assert tree("<svg><p>out</p></svg>") == "<html><head></head><body><svg/><p>out</p></body></html>"
+    assert tree("<math><mi>x</mi></math>") == "<html><head></head><body><math><mi>x</mi></math></body></html>"
+}
+
+test "parse: queries on the tree" {
+    let d = html.parse("<ul id=\"l\"><li>a</li><li class=\"x\">b</li></ul>")
+    let ul = d.first("ul") ?? return assert false
+    assert d.attr(ul, "id") == .Some("l")
+    assert d.children(ul).len() == 2
+    assert d.descendants(ul).len() == 2
+    assert d.name(d.parent(ul)) == "body"
+    assert d.inner_html(ul) == "<li>a</li><li class=\"x\">b</li>"
+}
+
+test "parse: a slash ending an unquoted value doesn't close the tag" {
+    assert tree("<svg><g id=a/><circle/></g></svg>") == "<html><head></head><body><svg><g id=\"a/\"><circle/></g></svg></body></html>"
+}

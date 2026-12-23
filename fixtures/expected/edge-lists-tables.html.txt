@@ -1,1 +1,15 @@
-Heading first nested second term definition A B 1 2 cap quoted inside Fig 1 after rule
+Heading
+first
+nested
+second
+term
+definition
+A	B
+1	2
+cap
+quoted
+
+inside
+
+Fig 1
+after rule

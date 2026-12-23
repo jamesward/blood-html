@@ -1,1 +1,157 @@
-The Go Blog - The Go Programming Language Skip to Main Content Why Go arrow_drop_down Press Enter to activate/deactivate dropdown Case Studies Common problems companies solve with Go Use Cases Stories about how and why companies use Go Security How Go can help keep you secure by default Learn Press Enter to activate/deactivate dropdown Docs arrow_drop_down Press Enter to activate/deactivate dropdown Go Spec The official Go language specification Go User Manual A complete introduction to building software with Go Standard library Reference documentation for Go's standard library Release Notes Learn what's new in each Go release Effective Go Tips for writing clear, performant, and idiomatic Go code Packages Press Enter to activate/deactivate dropdown Community arrow_drop_down Press Enter to activate/deactivate dropdown Recorded Talks Videos from prior events Meetups open_in_new Meet other local Go developers Conferences open_in_new Learn and network with Go developers from around the world Go blog The Go project's official blog. Go project Get help and stay informed from Go Get connected Why Go navigate_next navigate_beforeWhy Go Case Studies Use Cases Security Learn Docs navigate_next navigate_beforeDocs Go Spec Go User Manual Standard library Release Notes Effective Go Packages Community navigate_next navigate_beforeCommunity Recorded Talks Meetups open_in_new Conferences open_in_new Go blog Go project Get connected The Go Blog Go, 256-bit ECC, and Post-Quantum Cryptography, 17 December 2026 Filippo Valsorda (Geomys) and Neal Patel (Google) How the latest Go release incorporates the NSA’s guidance towards post-quantum cryptography. Go Contributions in the LLM Era, 14 December 2026 The Go team Expectations of and policy for LLM-generated contributions to Go. Go Turns 17, 10 November 2026 Austin Clements, for the Go team Happy Birthday, Go! A new Go API for JSON, 4 November 2026 Michael Pratt, Joe Tsai, Daniel Martí, Johan Brandhorst-Satzkorn, Roger Peppe, Chris Hines, and Damien Neil Go 1.27 introduces new encoding/json/v2 and encoding/json/jsontext packages. Our Response To The eMudhra Key Disclosure Incident, 26 October 2026 Roland Shoemaker, on behalf of the Go Security team How the Go team responded to the eMudhra certificate compromise with our first-ever URGENT track security release. Help set Go's priorities for next year, 21 October 2026 Cameron Balahan, on behalf of the Go team Share your experience with Go in the 2026 Go Developer Survey, open through November 3. Interactive refactoring in gopls, 16 October 2026 Hongxiang Jiang Introducing interactive refactoring in gopls and the LSP: a new capability that brings dynamic, multi-step refactorings into your favorite editor. Better HTTP/1 connection reuse, 14 October 2026 Nicholas Husin and Damien Neil Go 1.27 includes a change to the HTTP client that can make programs sending many sequential HTTP/1 requests significantly faster. Arch-specific SIMD in Go, 2 October 2026 Junyang Shao and David Chase Go 1.27 introduces experimental arch-specific SIMD vector APIs Platform-independent SIMD in Go, 24 September 2026 David Chase and Junyang Shao Go 1.27 adds an experimental platform-agnostic SIMD API More articles... Opens in new window. Why Go Use Cases Case Studies Get Started Playground Tour Stack Overflow Help Packages Standard Library About Go Packages pkg.go.dev API About Download Blog Issue Tracker Release Notes Brand Guidelines Code of Conduct Connect Bluesky Mastodon Twitter GitHub Slack r/golang Meetup Golang Weekly Opens in new window. Copyright Terms of Service Privacy Policy Report an Issue go.dev uses cookies from Google to deliver and enhance the quality of its services and to analyze traffic. Learn more. Okay
+Skip to Main Content
+Why Go arrow_drop_down
+Case Studies
+
+Common problems companies solve with Go
+
+Use Cases
+
+Stories about how and why companies use Go
+
+Security
+
+How Go can help keep you secure by default
+
+Learn
+Docs arrow_drop_down
+Go Spec
+
+The official Go language specification
+
+Go User Manual
+
+A complete introduction to building software with Go
+
+Standard library
+
+Reference documentation for Go's standard library
+
+Release Notes
+
+Learn what's new in each Go release
+
+Effective Go
+
+Tips for writing clear, performant, and idiomatic Go code
+
+Packages
+Community arrow_drop_down
+Recorded Talks
+
+Videos from prior events
+
+Meetups open_in_new
+
+Meet other local Go developers
+
+Conferences open_in_new
+
+Learn and network with Go developers from around the world
+
+Go blog
+
+The Go project's official blog.
+
+Go project
+
+Get help and stay informed from Go
+
+Get connected
+
+Why Go navigate_next
+navigate_beforeWhy Go
+Case Studies
+Use Cases
+Security
+Learn
+Docs navigate_next
+navigate_beforeDocs
+Go Spec
+Go User Manual
+Standard library
+Release Notes
+Effective Go
+Packages
+Community navigate_next
+navigate_beforeCommunity
+Recorded Talks
+Meetups open_in_new
+Conferences open_in_new
+Go blog
+Go project
+Get connected
+The Go Blog
+
+Go, 256-bit ECC, and Post-Quantum Cryptography, 17 December 2026
+Filippo Valsorda (Geomys) and Neal Patel (Google)
+
+
+How the latest Go release incorporates the NSA’s guidance towards post-quantum cryptography.
+
+Go Contributions in the LLM Era, 14 December 2026
+The Go team
+
+
+Expectations of and policy for LLM-generated contributions to Go.
+
+Go Turns 17, 10 November 2026
+Austin Clements, for the Go team
+
+
+Happy Birthday, Go!
+
+A new Go API for JSON, 4 November 2026
+Michael Pratt, Joe Tsai, Daniel Martí, Johan Brandhorst-Satzkorn, Roger Peppe, Chris Hines, and Damien Neil
+
+
+Go 1.27 introduces new encoding/json/v2 and encoding/json/jsontext packages.
+
+Our Response To The eMudhra Key Disclosure Incident, 26 October 2026
+Roland Shoemaker, on behalf of the Go Security team
+
+
+How the Go team responded to the eMudhra certificate compromise with our first-ever URGENT track security release.
+
+Help set Go's priorities for next year, 21 October 2026
+Cameron Balahan, on behalf of the Go team
+
+
+Share your experience with Go in the 2026 Go Developer Survey, open through November 3.
+
+Interactive refactoring in gopls, 16 October 2026
+Hongxiang Jiang
+
+
+Introducing interactive refactoring in gopls and the LSP: a new capability that brings dynamic, multi-step refactorings into your favorite editor.
+
+Better HTTP/1 connection reuse, 14 October 2026
+Nicholas Husin and Damien Neil
+
+
+Go 1.27 includes a change to the HTTP client that can make programs sending many sequential HTTP/1 requests significantly faster.
+
+Arch-specific SIMD in Go, 2 October 2026
+Junyang Shao and David Chase
+
+
+Go 1.27 introduces experimental arch-specific SIMD vector APIs
+
+Platform-independent SIMD in Go, 24 September 2026
+David Chase and Junyang Shao
+
+
+Go 1.27 adds an experimental platform-agnostic SIMD API
+
+More articles...
+
+Why Go Use Cases Case Studies
+Get Started Playground Tour Stack Overflow Help
+Packages Standard Library About Go Packages pkg.go.dev API
+About Download Blog Issue Tracker Release Notes Brand Guidelines Code of Conduct
+Connect Bluesky Mastodon Twitter GitHub Slack r/golang Meetup Golang Weekly
+Copyright
+Terms of Service
+Privacy Policy
+Report an Issue
+go.dev uses cookies from Google to deliver and enhance the quality of its services and to analyze traffic. Learn more.
+Okay
