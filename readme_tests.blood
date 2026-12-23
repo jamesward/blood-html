@@ -11,3 +11,45 @@ test "readme: text and tags" {
     assert html.decode_attr("?a=1&copy=2") == "?a=1&copy=2"
     assert html.decode("&#128;") == "\u{20ac}"
 }
+
+test "readme: builders" {
+    let docs = html.Url.parse("https://example.com/docs") ?? return assert false
+    let name = "<Ann>"
+    let steps = ["one", "two"]
+    let page = html.document(lang: "en") { d =>
+        d.head { h =>
+            h.charset_utf8()
+            h.title("Hello")
+        }
+        d.body { b =>
+            b.h1 { p => p.text("Hello") }
+            b.p(class: "lede") { p =>
+                p.text("Read the ")
+                p.a(docs) { a => a.text("docs") }
+                p.text(", ${name}.")
+            }
+            b.ul { l =>
+                for step in steps { l.li { i => i.text(step) } }
+            }
+        }
+    }
+    assert page.as_str() == "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>Hello</title></head><body><h1>Hello</h1><p class=\"lede\">Read the <a href=\"https://example.com/docs\">docs</a>, &lt;Ann&gt;.</p><ul><li>one</li><li>two</li></ul></body></html>"
+}
+
+@derive(html.Item)
+@html.Item(src: """
+    <li><a href="{{url}}">{{name}}</a>{{#if beta}} <span class="beta">beta</span>{{/if}}
+    <ol>{{#each steps as s}}<li>{{s}}</li>{{/each}}</ol></li>
+    """)
+pub struct readme.Client {
+    name: str
+    url: html.Url
+    beta: bool
+    steps: Vec<str>
+}
+
+test "readme: templates" {
+    let home = html.Url.parse("https://opencode.ai/") ?? return assert false
+    let items = html.render_items(readme.Client { name: "opencode", url: home, beta: true, steps: ["Add the server", "Ask for a watch"] })
+    assert items.as_str() == "<li><a href=\"https://opencode.ai/\">opencode</a> <span class=\"beta\">beta</span>\n<ol><li>Add the server</li><li>Ask for a watch</li></ol></li>"
+}

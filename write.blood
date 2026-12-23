@@ -1,0 +1,233 @@
+/// Writing HTML: escaping, `html.SafeHtml` (markup a program may send as is), `html.Url` (a URL an
+/// attribute may hold), and the attributes the builders take. Every value a page holds reaches the
+/// output escaped; only a `SafeHtml` reaches it as markup.
+namespace html
+
+/// Markup safe to send as is: what a builder or template wrote, or what the program vouches for
+/// with `SafeHtml.trusted`.
+pub struct html.SafeHtml {
+    priv text: str
+}
+
+/// `s` taken as markup as it stands: the one escape hatch, for markup the program itself wrote
+/// (a stylesheet constant, say), never text it was given.
+pub fn html.SafeHtml.trusted(s: str) -> html.SafeHtml { html.SafeHtml { text: s.clone() } }
+
+/// The markup, without copying.
+pub fn html.SafeHtml.as_str(v: html.SafeHtml) -> view str { v.text[..] }
+
+/// The markup, moved out.
+pub fn html.SafeHtml.into_str(move v: html.SafeHtml) -> str {
+    let html.SafeHtml { text } = move v
+    text
+}
+
+/// A URL an `href` or `src` may hold: a relative one, or an `http`, `https` or `mailto` one. A
+/// `javascript:` URL, or any other scheme, can't be made into one.
+pub struct html.Url {
+    priv text: str
+}
+
+/// `s` as a `Url`, if it's relative or its scheme is `http`, `https` or `mailto` (any case), and
+/// it has no control characters or spaces.
+pub fn html.Url.parse(s: str) -> Option<html.Url> {
+    if !html.is_safe_url(s) { return .None }
+    .Some(html.Url { text: s.clone() })
+}
+
+/// `u` with `rest` appended, when `rest` is relative (`health`, `?q=1`, `#top`) and has no control
+/// characters or spaces; else `u` as it is.
+pub fn html.Url.join(u: html.Url, rest: str) -> html.Url {
+    if !html.is_relative_url(rest) || html.has_space_or_control(rest) { return u.clone() }
+    html.Url { text: "${u.text}${rest}" }
+}
+
+/// The URL, without copying.
+pub fn html.Url.as_str(u: html.Url) -> view str { u.text[..] }
+
+/// Whether `s` may be a `Url`: relative, or `http:`, `https:` or `mailto:`, with no control
+/// characters or spaces.
+pub fn html.is_safe_url(s: str) -> bool {
+    if html.has_space_or_control(s) { return false }
+    if html.is_relative_url(s) { return true }
+    let l = s.lower()
+    l.starts_with("http:") || l.starts_with("https:") || l.starts_with("mailto:")
+}
+
+/// Whether `s` has no scheme: no `:` before its first `/`, `?` or `#`.
+pub fn html.is_relative_url(s: str) -> bool {
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if b == '/' || b == '?' || b == '#' { return true }
+        if b == ':' { return false }
+    }
+    true
+}
+
+priv fn html.has_space_or_control(s: str) -> bool {
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if b <= ' ' || b == 0x7f { return true }
+    }
+    false
+}
+
+/// Appends `s` escaped for text or a quoted attribute value: `& < > " '` become references.
+pub fn html.escape_into(mut out: std.bytes.Bytes, s: str) {
+    let start: u64 = 0
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        let rep = if b == '&' { "&amp;" } else if b == '<' { "&lt;" } else if b == '>' { "&gt;" } else if b == '"' { "&quot;" } else if b == '\'' { "&#39;" } else { continue }
+        if i > start { out.push_str(s[start..i]) }
+        out.push_str(rep)
+        start = i + 1
+    }
+    if start < s.len() { out.push_str(s[start..s.len()]) }
+}
+
+/// `s` escaped, as `html.escape_into` writes it.
+pub fn html.escape(s: str) -> str {
+    let out = std.bytes.Bytes.new()
+    html.escape_into(mut out, s)
+    out.to_str() ?? ""
+}
+
+/// Attributes every element may have. Empty strings and `false` are left out.
+pub struct html.Attrs {
+    pub id: str = ""
+    pub class: str = ""
+    pub title: str = ""
+    pub lang: str = ""
+    pub hidden: bool = false
+}
+
+/// Where a link opens.
+@derive(Copy, Eq)
+pub enum html.Target {
+    Blank
+    Parent
+    Top
+}
+
+/// What a link is to the page.
+@derive(Copy, Eq)
+pub enum html.Rel {
+    Noopener
+    Noreferrer
+    Nofollow
+    External
+    Me
+}
+
+/// An `a`'s attributes besides its `href`.
+pub struct html.AAttrs {
+    pub target: Option<html.Target> = .None
+    pub rel: Vec<html.Rel> = []
+    pub id: str = ""
+    pub class: str = ""
+    pub title: str = ""
+}
+
+/// An `img`'s attributes besides its `src` and `alt`.
+pub struct html.ImgAttrs {
+    pub width: Option<u64> = .None
+    pub height: Option<u64> = .None
+    pub id: str = ""
+    pub class: str = ""
+}
+
+// The generated code's and the builders' writers.
+
+/// Appends markup as it stands: a template's own, checked when the program was compiled.
+pub fn html.put_raw(mut out: std.bytes.Bytes, s: str) { out.push_str(s) }
+
+/// Appends `s` escaped.
+pub fn html.put_text(mut out: std.bytes.Bytes, s: str) { html.escape_into(mut out, s) }
+
+pub fn html.put_u64(mut out: std.bytes.Bytes, n: u64) { out.push_u64(n) }
+
+pub fn html.put_i64(mut out: std.bytes.Bytes, n: i64) { out.push_i64(n) }
+
+/// Appends `v` as markup.
+pub fn html.put_safe(mut out: std.bytes.Bytes, v: html.SafeHtml) { out.push_str(v.text) }
+
+/// Appends `u` escaped, for an attribute value.
+pub fn html.put_url(mut out: std.bytes.Bytes, u: html.Url) { html.escape_into(mut out, u.text) }
+
+/// How many items `v` holds, for a template's `{{#each}}`.
+pub fn html.count<T>(v: Vec<T>) -> u64 { v.len() }
+
+/// ` name="value"`, escaped; nothing when `value` is empty.
+priv fn html.put_attr(mut out: std.bytes.Bytes, name: str, value: str) {
+    if value.is_empty() { return }
+    out.push_str(" ${name}=\"")
+    html.escape_into(mut out, value)
+    out.push_str("\"")
+}
+
+/// The global attributes of `a`.
+priv fn html.put_attrs(mut out: std.bytes.Bytes, a: html.Attrs) {
+    html.put_attr(mut out, "id", a.id)
+    html.put_attr(mut out, "class", a.class)
+    html.put_attr(mut out, "title", a.title)
+    html.put_attr(mut out, "lang", a.lang)
+    if a.hidden { out.push_str(" hidden") }
+}
+
+/// `<tag ...>` with `a`'s attributes.
+priv fn html.open(mut out: std.bytes.Bytes, tag: str, a: html.Attrs) {
+    out.push_str("<${tag}")
+    html.put_attrs(mut out, a)
+    out.push_str(">")
+}
+
+priv fn html.close(mut out: std.bytes.Bytes, tag: str) { out.push_str("</${tag}>") }
+
+priv fn html.target_name(t: html.Target) -> str {
+    match t {
+        .Blank => "_blank",
+        .Parent => "_parent",
+        .Top => "_top",
+    }
+}
+
+priv fn html.rel_name(r: html.Rel) -> str {
+    match r {
+        .Noopener => "noopener",
+        .Noreferrer => "noreferrer",
+        .Nofollow => "nofollow",
+        .External => "external",
+        .Me => "me",
+    }
+}
+
+/// `<a ...>` with `a`'s attributes.
+priv fn html.open_a(mut out: std.bytes.Bytes, href: html.Url, a: html.AAttrs) {
+    out.push_str("<a href=\"")
+    html.escape_into(mut out, href.text)
+    out.push_str("\"")
+    if a.target is .Some(t) { html.put_attr(mut out, "target", html.target_name(t)) }
+    if !a.rel.is_empty() {
+        let names: Vec<str> = []
+        for r in a.rel { names.push(html.rel_name(r)) }
+        html.put_attr(mut out, "rel", std.text.join(names, " "))
+    }
+    html.put_attr(mut out, "id", a.id)
+    html.put_attr(mut out, "class", a.class)
+    html.put_attr(mut out, "title", a.title)
+    out.push_str(">")
+}
+
+/// `<img ...>` with `a`'s attributes.
+priv fn html.put_img(mut out: std.bytes.Bytes, src: html.Url, alt: str, a: html.ImgAttrs) {
+    out.push_str("<img src=\"")
+    html.escape_into(mut out, src.text)
+    out.push_str("\" alt=\"")
+    html.escape_into(mut out, alt)
+    out.push_str("\"")
+    if a.width is .Some(w) { out.push_str(" width=\"${w}\"") }
+    if a.height is .Some(h) { out.push_str(" height=\"${h}\"") }
+    html.put_attr(mut out, "id", a.id)
+    html.put_attr(mut out, "class", a.class)
+    out.push_str(">")
+}

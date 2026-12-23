@@ -1,0 +1,53 @@
+namespace html
+
+test "build: a document, with text escaped" {
+    let name = "<Bob> & \"co\""
+    let page = html.document(lang: "en") { d =>
+        d.head { h =>
+            h.charset_utf8()
+            h.title("Hi & bye")
+            h.style(html.SafeHtml.trusted("p{color:red}"))
+        }
+        d.body { b =>
+            b.h1 { p => p.text("Hello") }
+            b.p(class: "lede") { p =>
+                p.text("Hello, ")
+                p.strong { s => s.text(name) }
+                p.text(".")
+            }
+        }
+    }
+    assert page.as_str() == "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>Hi &amp; bye</title><style>p{color:red}</style></head><body><h1>Hello</h1><p class=\"lede\">Hello, <strong>&lt;Bob&gt; &amp; &quot;co&quot;</strong>.</p></body></html>"
+}
+
+test "build: lists, links and images" {
+    let home = html.Url.parse("https://example.com/") ?? html.Url.parse("/") ?? return assert false
+    let out = html.fragment { f =>
+        f.ul { l =>
+            l.li { i => i.a(home.join("health"), target: .Some(.Blank), rel: [.Noopener]) { a => a.text("health") } }
+            l.li(class: "x") { i => i.p { p => p.img(home.join("i.png"), "an \"icon\"", width: .Some(16)) } }
+        }
+    }
+    assert out.as_str() == "<ul><li><a href=\"https://example.com/health\" target=\"_blank\" rel=\"noopener\">health</a></li><li class=\"x\"><p><img src=\"https://example.com/i.png\" alt=\"an &quot;icon&quot;\" width=\"16\"></p></li></ul>"
+}
+
+test "build: a URL is relative, http, https or mailto" {
+    assert html.Url.parse("/a?b=1#c").is_some()
+    assert html.Url.parse("health").is_some()
+    assert html.Url.parse("HTTPS://x.dev").is_some()
+    assert html.Url.parse("mailto:a@b.dev").is_some()
+    assert html.Url.parse("javascript:alert(1)").is_none()
+    assert html.Url.parse("JavaScript:alert(1)").is_none()
+    assert html.Url.parse("data:text/html,x").is_none()
+    assert html.Url.parse("java\tscript:x").is_none()
+    assert html.Url.parse(" https://x").is_none()
+    let u = html.Url.parse("https://x.dev/") ?? return assert false
+    // Only relative text joins.
+    assert u.join("javascript:x").as_str() == "https://x.dev/"
+    assert u.join("a b").as_str() == "https://x.dev/"
+}
+
+test "build: escaping" {
+    assert html.escape("a<b>&\"'c") == "a&lt;b&gt;&amp;&quot;&#39;c"
+    assert html.escape("plain") == "plain"
+}

@@ -1,0 +1,103 @@
+namespace html
+
+@derive(html.Inline)
+@html.Inline(src: "<a href=\"{{url}}\">{{name}}</a>")
+pub struct html.TestLink {
+    name: str
+    url: html.Url
+}
+
+@derive(html.Item)
+@html.Item(src: """
+    <li class="client"><strong>{{name}}</strong>{{#if beta}} <span class="beta">beta</span>{{else}} <span>stable</span>{{/if}}
+    <ol>{{#each steps as s}}<li>{{s}}</li>{{/each}}</ol>
+    <p>See {{doc}}, {{count}} tries, <a href="{{base}}health">health</a>.</p></li>
+    """)
+pub struct html.TestClient {
+    name: str
+    beta: bool
+    steps: Vec<str>
+    doc: html.TestLink
+    count: u64
+    base: html.Url
+}
+
+@derive(html.Template)
+@html.Template(src: """
+    <ul>{{#each clients as c}}{{c}}{{/each}}</ul><p hidden="{{quiet}}">{{#each groups as g}}{{g.title}}:{{#each g.items as i}} {{i}}{{/each}};{{/each}}</p>
+    """)
+pub struct html.TestList {
+    clients: Vec<html.TestClient>
+    quiet: bool
+    groups: Vec<html.TestGroup>
+}
+
+pub struct html.TestGroup {
+    title: str
+    items: Vec<str>
+}
+
+@derive(html.Document)
+@html.Document(src: """
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{title}}</title>
+<style>
+body { margin: 0 }
+</style>
+</head>
+<body>
+<!-- the content -->
+<main>{{content}}</main>
+</body>
+</html>
+""")
+pub struct html.TestPage {
+    title: str
+    content: html.SafeHtml
+}
+
+priv fn url(s: str) -> html.Url { html.Url.parse(s) ?? html.Url { text: "" } }
+
+test "template: holes, blocks, nested templates and escaping" {
+    let c = html.TestClient {
+        name: "<opencode>",
+        beta: true,
+        steps: ["add", "a & b"],
+        doc: html.TestLink { name: "docs", url: url("https://x.dev/?a=1&b=\"2\"") },
+        count: 3,
+        base: url("https://rss.dev/"),
+    }
+    let out = html.render_items(c)
+    assert out.as_str() == "<li class=\"client\"><strong>&lt;opencode&gt;</strong> <span class=\"beta\">beta</span>\n<ol><li>add</li><li>a &amp; b</li></ol>\n<p>See <a href=\"https://x.dev/?a=1&amp;b=&quot;2&quot;\">docs</a>, 3 tries, <a href=\"https://rss.dev/health\">health</a>.</p></li>"
+}
+
+test "template: lists of templates, nested each, a boolean attribute" {
+    let one = html.TestClient { name: "a", beta: false, steps: [], doc: html.TestLink { name: "d", url: url("/d") }, count: 0, base: url("/") }
+    let list = html.TestList {
+        clients: [one],
+        quiet: true,
+        groups: [html.TestGroup { title: "x", items: ["1", "2"] }, html.TestGroup { title: "y", items: [] }],
+    }
+    let out = html.render(list).into_str()
+    assert out.starts_with("<ul><li class=\"client\"><strong>a</strong> <span>stable</span>")
+    assert out.ends_with("</li></ul><p hidden>x: 1 2;y:;</p>")
+    let shown = html.TestList { clients: [], quiet: false, groups: [] }
+    assert html.render(shown).as_str() == "<ul></ul><p></p>"
+}
+
+test "template: a document" {
+    let page = html.TestPage { title: "A & B", content: html.SafeHtml.trusted("<p>hi</p>") }
+    assert html.render_page(page).as_str() == "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>A &amp; B</title>\n<style>\nbody { margin: 0 }\n</style>\n</head>\n<body>\n\n<main><p>hi</p></main>\n</body>\n</html>"
+}
+
+test "template: a builder takes a template" {
+    let link = html.TestLink { name: "x", url: url("/x") }
+    let out = html.fragment { f =>
+        f.p { p => p.render(link) }
+        f.render(link)
+    }
+    assert out.as_str() == "<p><a href=\"/x\">x</a></p><a href=\"/x\">x</a>"
+}

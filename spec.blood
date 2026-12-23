@@ -1,0 +1,123 @@
+/// The elements this package writes, and what each may hold and carry: what a template is checked
+/// against when the program is compiled, and what the builders follow.
+namespace html
+
+/// Where an element may stand.
+@derive(Copy, Eq)
+pub enum html.Place {
+    /// The root, after `<!doctype html>`: only `html`.
+    Document
+    /// Inside `html`: `head`, `body`.
+    Html
+    /// Inside `head`.
+    Head
+    /// Flow content only (`p`, `div`, `ul`, ...).
+    Flow
+    /// Phrasing content: inside flow or phrasing content (`a`, `em`, `code`, ...).
+    Phrasing
+    /// Inside `ul` or `ol`: `li`.
+    List
+}
+
+/// What an element holds.
+@derive(Copy, Eq)
+pub enum html.Holds {
+    /// Nothing: a void element, with no end tag.
+    Nothing
+    /// `head` and `body`.
+    Html
+    /// Head content.
+    Head
+    /// Flow content.
+    Flow
+    /// Phrasing content.
+    Phrasing
+    /// `li` elements.
+    List
+    /// Text only (`title`).
+    Text
+    /// Text taken as it stands, never a value (`style`).
+    Raw
+    /// What its parent may hold (`a`).
+    Transparent
+}
+
+/// One element: where it stands, what it holds, and the attributes it may carry besides the
+/// global ones (`id`, `class`, `title`, `lang`, `dir`, `hidden`, `data-*`, `aria-*`, `role`).
+pub struct html.Element {
+    pub name: str
+    pub place: html.Place
+    pub holds: html.Holds
+    /// Attributes it may carry, besides the global ones.
+    pub attrs: Vec<str> = []
+    /// Of those, the ones that hold a URL: an `html.Url`, or text that is one.
+    pub urls: Vec<str> = []
+    /// Of those, the boolean ones: written bare (`reversed`).
+    pub booleans: Vec<str> = []
+    /// The attributes it must carry.
+    pub required: Vec<str> = []
+}
+
+priv fn html.el(name: str, place: html.Place, holds: html.Holds) -> html.Element {
+    html.Element { name: name.clone(), place, holds }
+}
+
+/// The element named `name` (lower case), if this package writes it.
+pub fn html.element(name: str) -> Option<html.Element> {
+    let e = match name {
+        "html" => html.el(name, .Document, .Html),
+        "head" => html.el(name, .Html, .Head),
+        "body" => html.el(name, .Html, .Flow),
+        "title" => html.el(name, .Head, .Text),
+        "meta" => html.Element { attrs: ["charset", "name", "content", "property", "http-equiv"], ..html.el(name, .Head, .Nothing) },
+        "link" => html.Element { attrs: ["rel", "href", "type", "media", "sizes", "hreflang"], urls: ["href"], required: ["rel", "href"], ..html.el(name, .Head, .Nothing) },
+        "style" => html.Element { attrs: ["media"], ..html.el(name, .Head, .Raw) },
+        "p" | "pre" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => html.el(name, .Flow, .Phrasing),
+        "div" | "section" | "article" | "header" | "footer" | "main" | "nav" | "aside" | "figure" | "figcaption" | "address" => html.el(name, .Flow, .Flow),
+        "blockquote" => html.Element { attrs: ["cite"], urls: ["cite"], ..html.el(name, .Flow, .Flow) },
+        "ul" => html.el(name, .Flow, .List),
+        "ol" => html.Element { attrs: ["start", "reversed", "type"], booleans: ["reversed"], ..html.el(name, .Flow, .List) },
+        "li" => html.Element { attrs: ["value"], ..html.el(name, .List, .Flow) },
+        "hr" => html.el(name, .Flow, .Nothing),
+        "a" => html.Element { attrs: ["href", "target", "rel", "hreflang", "download"], urls: ["href"], required: ["href"], ..html.el(name, .Phrasing, .Transparent) },
+        "em" | "strong" | "code" | "span" | "small" | "b" | "i" | "u" | "s" | "kbd" | "samp" | "var" | "sub" | "sup" | "mark" | "abbr" | "cite" | "dfn" => html.el(name, .Phrasing, .Phrasing),
+        "q" => html.Element { attrs: ["cite"], urls: ["cite"], ..html.el(name, .Phrasing, .Phrasing) },
+        "time" => html.Element { attrs: ["datetime"], ..html.el(name, .Phrasing, .Phrasing) },
+        "br" | "wbr" => html.el(name, .Phrasing, .Nothing),
+        "img" => html.Element { attrs: ["src", "alt", "width", "height", "loading", "decoding"], urls: ["src"], required: ["src", "alt"], ..html.el(name, .Phrasing, .Nothing) },
+        _ => return .None,
+    }
+    .Some(e)
+}
+
+/// Whether `name` (lower case) is an attribute every element may carry.
+pub fn html.is_global_attr(name: str) -> bool {
+    if name.starts_with("data-") || name.starts_with("aria-") { return name.len() > 5 && html.is_attr_name(name) }
+    name == "id" || name == "class" || name == "title" || name == "lang" || name == "dir" || name == "hidden" || name == "role"
+}
+
+/// Whether `name` is lower-case letters, digits and `-`, starting with a letter.
+pub fn html.is_attr_name(name: str) -> bool {
+    if name.is_empty() { return false }
+    for i in 0..name.len() {
+        let b = name.byte(i)
+        let ok = (b >= 'a' && b <= 'z') || (i > 0 && ((b >= '0' && b <= '9') || b == '-'))
+        if !ok { return false }
+    }
+    true
+}
+
+/// Whether an element standing at `place` may be inside one that holds `holds`.
+pub fn html.may_hold(holds: html.Holds, place: html.Place) -> bool {
+    match holds {
+        .Html => place == .Html,
+        .Head => place == .Head,
+        .Flow => place == .Flow || place == .Phrasing,
+        .Phrasing => place == .Phrasing,
+        .List => place == .List,
+        _ => false,
+    }
+}
+
+/// Whether text that isn't all whitespace may be inside an element that holds `holds`.
+pub fn html.holds_text(holds: html.Holds) -> bool { holds is .Flow | .Phrasing | .Text }

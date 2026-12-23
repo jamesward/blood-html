@@ -1,0 +1,195 @@
+/// Builders: a document written by nested calls, each element a method of the content it may stand
+/// in, whose closure gets the content it holds. A `p` offers only phrasing content, a `ul` only
+/// `li`, a `head` only head elements, so a misplaced element doesn't compile. Text is escaped.
+///
+///     let page = html.document(lang: "en") { d =>
+///         d.head { h => h.title("Hi") }
+///         d.body { b => b.p { p => p.text("Hello, "); p.strong { s => s.text(name) } } }
+///     }
+namespace html
+
+/// The document: `head`, then `body`.
+pub struct html.Page { priv out: std.bytes.Bytes = std.bytes.Bytes.new() }
+/// Head content.
+pub struct html.Head { priv out: std.bytes.Bytes = std.bytes.Bytes.new() }
+/// Flow content: blocks, and phrasing content.
+pub struct html.Flow { priv out: std.bytes.Bytes = std.bytes.Bytes.new() }
+/// Phrasing content: text and inline elements.
+pub struct html.Phrasing { priv out: std.bytes.Bytes = std.bytes.Bytes.new() }
+/// Inside `ul` or `ol`: `li` only.
+pub struct html.List { priv out: std.bytes.Bytes = std.bytes.Bytes.new() }
+
+/// `<!doctype html>` and an `html` element with `a` (in English unless it says), holding what
+/// `body` writes.
+pub fn html.document(a: html.Attrs = html.Attrs { lang: "en" }, body: (mut html.Page) -> ()) -> html.SafeHtml {
+    let p = html.Page {}
+    p.out.push_str("<!doctype html>\n")
+    open(mut p.out, "html", a)
+    body(mut p)
+    close(mut p.out, "html")
+    html.SafeHtml { text: std.mem.take(mut p.out).to_str() ?? "" }
+}
+
+/// A fragment of flow content, on its own (to send part of a page, or to test a component).
+pub fn html.fragment(body: (mut html.Flow) -> ()) -> html.SafeHtml {
+    let f = html.Flow {}
+    body(mut f)
+    html.SafeHtml { text: std.mem.take(mut f.out).to_str() ?? "" }
+}
+
+pub fn html.Page.head(mut p: html.Page, body: (mut html.Head) -> ()) {
+    let c = html.Head { out: std.mem.take(mut p.out) }
+    c.out.push_str("<head>")
+    body(mut c)
+    c.out.push_str("</head>")
+    p.out = std.mem.take(mut c.out)
+}
+
+pub fn html.Page.body(mut p: html.Page, a: html.Attrs = html.Attrs {}, body: (mut html.Flow) -> ()) {
+    let c = html.Flow { out: std.mem.take(mut p.out) }
+    open(mut c.out, "body", a)
+    body(mut c)
+    close(mut c.out, "body")
+    p.out = std.mem.take(mut c.out)
+}
+
+/// `<meta charset="utf-8">`.
+pub fn html.Head.charset_utf8(mut h: html.Head) { h.out.push_str("<meta charset=\"utf-8\">") }
+
+/// `<meta name="..." content="...">`.
+pub fn html.Head.meta(mut h: html.Head, name: str, content: str) {
+    h.out.push_str("<meta")
+    put_attr(mut h.out, "name", name)
+    put_attr(mut h.out, "content", content)
+    h.out.push_str(">")
+}
+
+/// `<title>`, escaped.
+pub fn html.Head.title(mut h: html.Head, text: str) {
+    h.out.push_str("<title>")
+    html.escape_into(mut h.out, text)
+    h.out.push_str("</title>")
+}
+
+/// `<style>` holding `css`, which the program wrote.
+pub fn html.Head.style(mut h: html.Head, css: html.SafeHtml) {
+    h.out.push_str("<style>")
+    h.out.push_str(css.text)
+    h.out.push_str("</style>")
+}
+
+/// `<link rel="..." href="...">`.
+pub fn html.Head.link(mut h: html.Head, rel: str, href: html.Url) {
+    h.out.push_str("<link")
+    put_attr(mut h.out, "rel", rel)
+    h.out.push_str(" href=\"")
+    html.escape_into(mut h.out, href.text)
+    h.out.push_str("\">")
+}
+
+/// A template of list items, here.
+pub fn html.List.render<T: html.Item>(mut l: html.List, v: T) { v.render_items(mut l.out) }
+
+pub fn html.List.li(mut l: html.List, a: html.Attrs = html.Attrs {}, body: (mut html.Flow) -> ()) {
+    let c = html.Flow { out: std.mem.take(mut l.out) }
+    open(mut c.out, "li", a)
+    body(mut c)
+    close(mut c.out, "li")
+    l.out = std.mem.take(mut c.out)
+}
+
+/// An element of flow content holding flow content.
+priv fn html.flow_flow(mut f: html.Flow, tag: str, a: html.Attrs, body: (mut html.Flow) -> ()) {
+    open(mut f.out, tag, a)
+    body(mut f)
+    close(mut f.out, tag)
+}
+
+/// An element of flow content holding phrasing content.
+priv fn html.flow_phrasing(mut f: html.Flow, tag: str, a: html.Attrs, body: (mut html.Phrasing) -> ()) {
+    let c = html.Phrasing { out: std.mem.take(mut f.out) }
+    open(mut c.out, tag, a)
+    body(mut c)
+    close(mut c.out, tag)
+    f.out = std.mem.take(mut c.out)
+}
+
+/// A list holding `li` elements.
+priv fn html.flow_list(mut f: html.Flow, tag: str, a: html.Attrs, body: (mut html.List) -> ()) {
+    let c = html.List { out: std.mem.take(mut f.out) }
+    open(mut c.out, tag, a)
+    body(mut c)
+    close(mut c.out, tag)
+    f.out = std.mem.take(mut c.out)
+}
+
+/// An inline element holding phrasing content, inside flow content.
+priv fn html.flow_inline(mut f: html.Flow, tag: str, a: html.Attrs, body: (mut html.Phrasing) -> ()) { html.flow_phrasing(mut f, tag, a, body) }
+
+/// An inline element holding phrasing content, inside phrasing content.
+priv fn html.inline(mut p: html.Phrasing, tag: str, a: html.Attrs, body: (mut html.Phrasing) -> ()) {
+    open(mut p.out, tag, a)
+    body(mut p)
+    close(mut p.out, tag)
+}
+
+// Flow content.
+
+pub fn html.Flow.text(mut f: html.Flow, s: str) { html.escape_into(mut f.out, s) }
+pub fn html.Flow.safe(mut f: html.Flow, v: html.SafeHtml) { f.out.push_str(v.text) }
+/// A template's output, here.
+pub fn html.Flow.render<T: html.Template>(mut f: html.Flow, v: T) { v.render(mut f.out) }
+
+pub fn html.Flow.p(mut f: html.Flow, a: html.Attrs = html.Attrs {}, body: (mut html.Phrasing) -> ()) { html.flow_phrasing(mut f, "p", a, body) }
+pub fn html.Flow.pre(mut f: html.Flow, a: html.Attrs = html.Attrs {}, body: (mut html.Phrasing) -> ()) { html.flow_phrasing(mut f, "pre", a, body) }
+pub fn html.Flow.h1(mut f: html.Flow, a: html.Attrs = html.Attrs {}, body: (mut html.Phrasing) -> ()) { html.flow_phrasing(mut f, "h1", a, body) }
+pub fn html.Flow.h2(mut f: html.Flow, a: html.Attrs = html.Attrs {}, body: (mut html.Phrasing) -> ()) { html.flow_phrasing(mut f, "h2", a, body) }
+pub fn html.Flow.h3(mut f: html.Flow, a: html.Attrs = html.Attrs {}, body: (mut html.Phrasing) -> ()) { html.flow_phrasing(mut f, "h3", a, body) }
+pub fn html.Flow.h4(mut f: html.Flow, a: html.Attrs = html.Attrs {}, body: (mut html.Phrasing) -> ()) { html.flow_phrasing(mut f, "h4", a, body) }
+pub fn html.Flow.div(mut f: html.Flow, a: html.Attrs = html.Attrs {}, body: (mut html.Flow) -> ()) { html.flow_flow(mut f, "div", a, body) }
+pub fn html.Flow.section(mut f: html.Flow, a: html.Attrs = html.Attrs {}, body: (mut html.Flow) -> ()) { html.flow_flow(mut f, "section", a, body) }
+pub fn html.Flow.article(mut f: html.Flow, a: html.Attrs = html.Attrs {}, body: (mut html.Flow) -> ()) { html.flow_flow(mut f, "article", a, body) }
+pub fn html.Flow.header(mut f: html.Flow, a: html.Attrs = html.Attrs {}, body: (mut html.Flow) -> ()) { html.flow_flow(mut f, "header", a, body) }
+pub fn html.Flow.footer(mut f: html.Flow, a: html.Attrs = html.Attrs {}, body: (mut html.Flow) -> ()) { html.flow_flow(mut f, "footer", a, body) }
+pub fn html.Flow.main(mut f: html.Flow, a: html.Attrs = html.Attrs {}, body: (mut html.Flow) -> ()) { html.flow_flow(mut f, "main", a, body) }
+pub fn html.Flow.nav(mut f: html.Flow, a: html.Attrs = html.Attrs {}, body: (mut html.Flow) -> ()) { html.flow_flow(mut f, "nav", a, body) }
+pub fn html.Flow.aside(mut f: html.Flow, a: html.Attrs = html.Attrs {}, body: (mut html.Flow) -> ()) { html.flow_flow(mut f, "aside", a, body) }
+pub fn html.Flow.blockquote(mut f: html.Flow, a: html.Attrs = html.Attrs {}, body: (mut html.Flow) -> ()) { html.flow_flow(mut f, "blockquote", a, body) }
+pub fn html.Flow.ul(mut f: html.Flow, a: html.Attrs = html.Attrs {}, body: (mut html.List) -> ()) { html.flow_list(mut f, "ul", a, body) }
+pub fn html.Flow.ol(mut f: html.Flow, a: html.Attrs = html.Attrs {}, body: (mut html.List) -> ()) { html.flow_list(mut f, "ol", a, body) }
+pub fn html.Flow.hr(mut f: html.Flow, a: html.Attrs = html.Attrs {}) { open(mut f.out, "hr", a) }
+
+// Phrasing content inside flow content.
+
+pub fn html.Flow.a(mut f: html.Flow, href: html.Url, a: html.AAttrs = html.AAttrs {}, body: (mut html.Flow) -> ()) {
+    open_a(mut f.out, href, a)
+    body(mut f)
+    close(mut f.out, "a")
+}
+pub fn html.Flow.em(mut f: html.Flow, a: html.Attrs = html.Attrs {}, body: (mut html.Phrasing) -> ()) { html.flow_inline(mut f, "em", a, body) }
+pub fn html.Flow.strong(mut f: html.Flow, a: html.Attrs = html.Attrs {}, body: (mut html.Phrasing) -> ()) { html.flow_inline(mut f, "strong", a, body) }
+pub fn html.Flow.code(mut f: html.Flow, a: html.Attrs = html.Attrs {}, body: (mut html.Phrasing) -> ()) { html.flow_inline(mut f, "code", a, body) }
+pub fn html.Flow.span(mut f: html.Flow, a: html.Attrs = html.Attrs {}, body: (mut html.Phrasing) -> ()) { html.flow_inline(mut f, "span", a, body) }
+pub fn html.Flow.small(mut f: html.Flow, a: html.Attrs = html.Attrs {}, body: (mut html.Phrasing) -> ()) { html.flow_inline(mut f, "small", a, body) }
+pub fn html.Flow.br(mut f: html.Flow) { f.out.push_str("<br>") }
+pub fn html.Flow.img(mut f: html.Flow, src: html.Url, alt: str, a: html.ImgAttrs = html.ImgAttrs {}) { put_img(mut f.out, src, alt, a) }
+
+// Phrasing content.
+
+pub fn html.Phrasing.text(mut p: html.Phrasing, s: str) { html.escape_into(mut p.out, s) }
+pub fn html.Phrasing.safe(mut p: html.Phrasing, v: html.SafeHtml) { p.out.push_str(v.text) }
+/// An inline template's output, here.
+pub fn html.Phrasing.render<T: html.Inline>(mut p: html.Phrasing, v: T) { v.render_inline(mut p.out) }
+
+pub fn html.Phrasing.a(mut p: html.Phrasing, href: html.Url, a: html.AAttrs = html.AAttrs {}, body: (mut html.Phrasing) -> ()) {
+    open_a(mut p.out, href, a)
+    body(mut p)
+    close(mut p.out, "a")
+}
+pub fn html.Phrasing.em(mut p: html.Phrasing, a: html.Attrs = html.Attrs {}, body: (mut html.Phrasing) -> ()) { html.inline(mut p, "em", a, body) }
+pub fn html.Phrasing.strong(mut p: html.Phrasing, a: html.Attrs = html.Attrs {}, body: (mut html.Phrasing) -> ()) { html.inline(mut p, "strong", a, body) }
+pub fn html.Phrasing.code(mut p: html.Phrasing, a: html.Attrs = html.Attrs {}, body: (mut html.Phrasing) -> ()) { html.inline(mut p, "code", a, body) }
+pub fn html.Phrasing.span(mut p: html.Phrasing, a: html.Attrs = html.Attrs {}, body: (mut html.Phrasing) -> ()) { html.inline(mut p, "span", a, body) }
+pub fn html.Phrasing.small(mut p: html.Phrasing, a: html.Attrs = html.Attrs {}, body: (mut html.Phrasing) -> ()) { html.inline(mut p, "small", a, body) }
+pub fn html.Phrasing.br(mut p: html.Phrasing) { p.out.push_str("<br>") }
+pub fn html.Phrasing.img(mut p: html.Phrasing, src: html.Url, alt: str, a: html.ImgAttrs = html.ImgAttrs {}) { put_img(mut p.out, src, alt, a) }

@@ -1,0 +1,804 @@
+/// Templates checked when the program is compiled:
+///
+///     @derive(html.Template)
+///     @html.Template(src: """
+///         <li><a href="{{url}}">{{name}}</a>{{#if beta}} <span class="beta">beta</span>{{/if}}
+///         <ol>{{#each steps as s}}<li>{{s}}</li>{{/each}}</ol></li>
+///         """)
+///     pub struct Client { name: str, url: html.Url, beta: bool, steps: Vec<str> }
+///
+/// The deriver reads the template, checks it against the elements this package knows (`spec.blood`)
+/// and the struct's fields, and writes a `render` that appends the page with every value escaped
+/// for where it stands. A template that doesn't check is a compile error naming its line.
+///
+/// - `html.Template`: flow content (what a `div` holds). `html.Inline`: phrasing content (what a
+///   `p` holds), and it's a `Template` too. `html.Item`: list items (what a `ul` holds).
+///   `html.Document`: a whole page, `<!doctype html>` first.
+/// - `{{path}}`: a field, a `{{#each}}` name, or a field of one (`{{item.title}}`). As content a
+///   `str`, an `html.Url` or an integer is text, a `SafeHtml` is markup, and another template is its output (an
+///   `Inline` one inside phrasing content, an `Item` one inside a list). In an attribute it's text; a URL attribute (`href`,
+///   `src`, `cite`) takes an `html.Url`, which may be followed by relative text (`{{base}}health`);
+///   a boolean attribute (`hidden`, `reversed`) takes a `bool` and is written bare when it holds.
+/// - `{{#each list as name}}...{{/each}}` over a `Vec`; `{{#if flag}}...{{else}}...{{/if}}` on a
+///   `bool`. Blocks stand between elements, and close inside the element they opened in.
+/// - Elements close in order (`</b></p>`, never `</p></b>`), void ones (`br`, `img`, `meta`) have no
+///   end tag, attributes are the element's own or global ones, never an `on*` handler or `style`,
+///   and a URL attribute written as text must be relative, `http`, `https` or `mailto`.
+/// - `style` holds its text as it stands, with no holes. Comments are left out.
+namespace html
+
+/// What `@html.Template(...)`, `@html.Inline(...)` and `@html.Document(...)` carry.
+pub struct html.TemplateAttrs {
+    /// The template.
+    pub src: str = ""
+}
+
+/// A template of flow content.
+@deriver(html.derive_template, attrs: html.TemplateAttrs, uses: [html.put_raw, html.put_text, html.put_u64, html.put_i64, html.put_safe, html.put_url, html.count, html.put_template, html.put_inline, html.put_item, std.bytes.Bytes])
+pub trait html.Template {
+    /// Appends the template, filled from `v`.
+    fn render(v: Self, mut out: std.bytes.Bytes)
+}
+
+/// A template of phrasing content.
+@deriver(html.derive_template, attrs: html.TemplateAttrs, uses: [html.put_raw, html.put_text, html.put_u64, html.put_i64, html.put_safe, html.put_url, html.count, html.put_template, html.put_inline, html.put_item, std.bytes.Bytes, html.Template], outputs: ["default", "impl html.Template for {T}"])
+pub trait html.Inline {
+    /// Appends the template, filled from `v`.
+    fn render_inline(v: Self, mut out: std.bytes.Bytes)
+}
+
+/// A template of list items: what a `ul` or `ol` holds.
+@deriver(html.derive_template, attrs: html.TemplateAttrs, uses: [html.put_raw, html.put_text, html.put_u64, html.put_i64, html.put_safe, html.put_url, html.count, html.put_template, html.put_inline, html.put_item, std.bytes.Bytes])
+pub trait html.Item {
+    /// Appends the items, filled from `v`.
+    fn render_items(v: Self, mut out: std.bytes.Bytes)
+}
+
+/// A template of a whole page.
+@deriver(html.derive_template, attrs: html.TemplateAttrs, uses: [html.put_raw, html.put_text, html.put_u64, html.put_i64, html.put_safe, html.put_url, html.count, html.put_template, html.put_inline, html.put_item, std.bytes.Bytes])
+pub trait html.Document {
+    /// Appends the page, filled from `v`.
+    fn render_page(v: Self, mut out: std.bytes.Bytes)
+}
+
+/// `v`'s template, as markup.
+pub fn html.render<T: html.Template>(v: T) -> html.SafeHtml {
+    let out = std.bytes.Bytes.new()
+    v.render(mut out)
+    html.SafeHtml { text: out.to_str() ?? "" }
+}
+
+/// `v`'s list items, as markup.
+pub fn html.render_items<T: html.Item>(v: T) -> html.SafeHtml {
+    let out = std.bytes.Bytes.new()
+    v.render_items(mut out)
+    html.SafeHtml { text: out.to_str() ?? "" }
+}
+
+/// `v`'s page, as markup.
+pub fn html.render_page<T: html.Document>(v: T) -> html.SafeHtml {
+    let out = std.bytes.Bytes.new()
+    v.render_page(mut out)
+    html.SafeHtml { text: out.to_str() ?? "" }
+}
+
+/// Appends a nested template (the generated code's).
+pub fn html.put_template<T: html.Template>(mut out: std.bytes.Bytes, v: T) { v.render(mut out) }
+
+/// Appends nested list items (the generated code's).
+pub fn html.put_item<T: html.Item>(mut out: std.bytes.Bytes, v: T) { v.render_items(mut out) }
+
+/// Appends a nested inline template (the generated code's).
+pub fn html.put_inline<T: html.Inline>(mut out: std.bytes.Bytes, v: T) { v.render_inline(mut out) }
+
+// ── Reading the template ────────────────────────────────────────────────────────────────────
+
+/// One piece of an attribute value or text: literal text, or a hole's path.
+priv enum Part {
+    Lit { text: str }
+    Hole { path: str }
+}
+
+priv struct TAttr {
+    name: str
+    /// `None` for a bare attribute.
+    value: Option<Vec<Part>>
+}
+
+/// What the template holds, in order.
+priv enum Tok {
+    Doctype
+    /// Text, with holes.
+    Text { parts: Vec<Part> }
+    /// A start tag: its source when it has no holes, and its attributes.
+    Start { name: str, attrs: Vec<TAttr>, src: str, holes: bool }
+    End { name: str }
+    /// The raw text of a `style`, start and end tags included.
+    Raw { name: str, attrs: Vec<TAttr>, src: str }
+    Each { list: str, name: str }
+    EndEach
+    If { cond: str }
+    Else
+    EndIf
+}
+
+priv struct Located {
+    tok: Tok
+    line: u64
+}
+
+priv fn refuse(line: u64, reason: str) -> std.meta.Refused {
+    std.meta.Refused { field: "", reason: "template line ${line}: ${reason}" }
+}
+
+priv fn line_at(src: str, at: u64) -> u64 {
+    let n: u64 = 1
+    for i in 0..std.num.min(at, src.len()) {
+        if src.byte(i) == '\n' { n += 1 }
+    }
+    n
+}
+
+priv fn is_space(b: u8) -> bool { b == ' ' || b == '\n' || b == '\t' || b == '\r' || b == 0x0c }
+
+/// `text` split into literal runs and `{{path}}` holes.
+priv fn parts_of(text: str, line: u64) -> Vec<Part> fails { std.meta.Refused } {
+    let out: Vec<Part> = []
+    let i: u64 = 0
+    let start: u64 = 0
+    while i + 1 < text.len() {
+        if text.byte(i) == '{' && text.byte(i + 1) == '{' {
+            let close = (try text.find_from("}}", i + 2)).ok() ?? fail refuse(line, "`{{` without `}}`")
+            if i > start { out.push(.Lit { text: text[start..i].clone() }) }
+            let path = text[i + 2..close].trim()
+            if path.starts_with("#") || path.starts_with("/") || path == "else" {
+                fail refuse(line, "`{{${path}}}` stands between elements, not in an attribute or a tag")
+            }
+            check_path(path, line)?
+            out.push(.Hole { path })
+            i = close + 2
+            start = i
+            continue
+        }
+        i += 1
+    }
+    if start < text.len() { out.push(.Lit { text: text[start..text.len()].clone() }) }
+    out
+}
+
+/// `path` is names joined by `.`.
+priv fn check_path(path: str, line: u64) fails { std.meta.Refused } {
+    if path.is_empty() { fail refuse(line, "an empty `{{}}`") }
+    for seg in path.split(".") {
+        let ok = !seg.is_empty() && for i in 0..seg.len() {
+            let b = seg.byte(i)
+            if !((b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || b == '_' || (i > 0 && b >= '0' && b <= '9')) { break false }
+        } else { true }
+        if !ok { fail refuse(line, "`{{${path}}}` isn't a name or a path of names") }
+    }
+}
+
+/// The template's tokens.
+priv fn scan(src: str) -> Vec<Located> fails { std.meta.Refused } {
+    let out: Vec<Located> = []
+    let i: u64 = 0
+    let text_start: u64 = 0
+    let n = src.len()
+    loop {
+        // Text runs to the next `<` or block `{{#`, `{{/`, `{{else}}`.
+        let at = i
+        let next = loop (j: u64 = at) {
+            if j >= n { break n }
+            let b = src.byte(j)
+            if b == '<' { break j }
+            if b == '{' && j + 2 < n && src.byte(j + 1) == '{' {
+                let c = src.byte(j + 2)
+                if c == '#' || c == '/' || src[j..n].starts_with("{{else}}") { break j }
+            }
+            continue(j + 1)
+        }
+        if next > text_start {
+            let line = line_at(src, text_start)
+            let parts = parts_of(src[text_start..next].clone(), line)?
+            out.push(Located { tok: .Text { parts }, line })
+        }
+        if next >= n { break }
+        let line = line_at(src, next)
+        if src.byte(next) == '{' {
+            let close = (try src.find_from("}}", next + 2)).ok() ?? fail refuse(line, "`{{` without `}}`")
+            let inner = src[next + 2..close].trim()
+            let tok = if inner == "else" {
+                Tok.Else
+            } else if inner == "/each" {
+                Tok.EndEach
+            } else if inner == "/if" {
+                Tok.EndIf
+            } else if inner.starts_with("#each ") {
+                let words: Vec<str> = []
+                let rest = inner[6..inner.len()].clone()
+                for w in rest.split(" ") { if !w.is_empty() { words.push(w.clone()) } }
+                if words.len() != 3 || words[1] != "as" { fail refuse(line, "write `{{#each list as name}}`") }
+                check_path(words[0], line)?
+                check_path(words[2], line)?
+                if words[2].contains(".") { fail refuse(line, "`{{#each}}` names one item: `as ${words[2]}` isn't a name") }
+                Tok.Each { list: words[0].clone(), name: words[2].clone() }
+            } else if inner.starts_with("#if ") {
+                let cond = inner[4..inner.len()].trim()
+                check_path(cond, line)?
+                Tok.If { cond }
+            } else {
+                fail refuse(line, "unknown block `{{${inner}}}`: blocks are `{{#each}}`, `{{#if}}`, `{{else}}`, `{{/each}}` and `{{/if}}`")
+            }
+            out.push(Located { tok, line })
+            i = close + 2
+            text_start = i
+            continue
+        }
+        // Markup.
+        if src[next..n].starts_with("<!--") {
+            let close = (try src.find_from("-->", next + 4)).ok() ?? fail refuse(line, "`<!--` without `-->`")
+            i = close + 3
+            text_start = i
+            continue
+        }
+        if src[next..n].lower().starts_with("<!doctype") {
+            let close = (try src.find_from(">", next)).ok() ?? fail refuse(line, "`<!doctype` without `>`")
+            if src[next..close + 1].lower() != "<!doctype html>" { fail refuse(line, "write `<!doctype html>`") }
+            out.push(Located { tok: .Doctype, line })
+            i = close + 1
+            text_start = i
+            continue
+        }
+        if next + 1 < n && src.byte(next + 1) == '/' {
+            let close = (try src.find_from(">", next)).ok() ?? fail refuse(line, "`</` without `>`")
+            let name = src[next + 2..close].trim().lower()
+            out.push(Located { tok: .End { name }, line })
+            i = close + 1
+            text_start = i
+            continue
+        }
+        let (tok, end) = scan_start(src, next, line)?
+        out.push(Located { tok, line })
+        i = end
+        text_start = i
+    }
+    out
+}
+
+/// The start tag at `at`, and where it ends. A `style` takes its text up to `</style>`.
+priv fn scan_start(src: str, at: u64, line: u64) -> (Tok, u64) fails { std.meta.Refused } {
+    let n = src.len()
+    let j = at + 1
+    while j < n && !is_space(src.byte(j)) && src.byte(j) != '>' && src.byte(j) != '/' { j += 1 }
+    let name = src[at + 1..j].lower()
+    if !html.is_attr_name(name) { fail refuse(line, "`<${src[at + 1..j]}` isn't an element: write `&lt;` for a `<` in text") }
+    let attrs: Vec<TAttr> = []
+    let holes = false
+    loop {
+        while j < n && is_space(src.byte(j)) { j += 1 }
+        if j >= n { fail refuse(line, "<${name}> isn't closed with `>`") }
+        if src.byte(j) == '>' { j += 1; break }
+        if src.byte(j) == '/' && j + 1 < n && src.byte(j + 1) == '>' { j += 2; break }
+        if src.byte(j) == '{' { fail refuse(line, "a `{{...}}` can't name an attribute; put it in a value: `name=\"{{...}}\"`") }
+        let k = j
+        while k < n && !is_space(src.byte(k)) && src.byte(k) != '=' && src.byte(k) != '>' && src.byte(k) != '/' { k += 1 }
+        let aname = src[j..k].clone()
+        if !html.is_attr_name(aname) { fail refuse(line, "<${name}>: `${aname}` isn't an attribute name (lower-case letters, digits and `-`)") }
+        j = k
+        while j < n && is_space(src.byte(j)) { j += 1 }
+        if j < n && src.byte(j) == '=' {
+            j += 1
+            while j < n && is_space(src.byte(j)) { j += 1 }
+            if j >= n || !(src.byte(j) == '"' || src.byte(j) == '\'') { fail refuse(line, "<${name} ${aname}=...>: quote the value") }
+            let q = src.byte(j)
+            let close = loop (m: u64 = j + 1) {
+                if m >= n { fail refuse(line, "<${name} ${aname}=...>: the value isn't closed") }
+                if src.byte(m) == q { break m }
+                continue(m + 1)
+            }
+            let parts = parts_of(src[j + 1..close].clone(), line)?
+            for p in parts { if p is .Hole { .. } { holes = true } }
+            attrs.push(TAttr { name: aname, value: .Some(parts) })
+            j = close + 1
+        } else {
+            attrs.push(TAttr { name: aname, value: .None })
+        }
+    }
+    let tag_src = src[at..j].clone()
+    if name == "style" {
+        if holes { fail refuse(line, "<style> takes no `{{...}}`") }
+        let close = (try src.lower().find_from("</style", j)).ok() ?? fail refuse(line, "<style> isn't closed")
+        let end = (try src.find_from(">", close)).ok() ?? fail refuse(line, "</style isn't closed with `>`")
+        let body = src[j..close]
+        if body.contains("{{") { fail refuse(line, "<style> takes no `{{...}}`") }
+        return (Tok.Raw { name, attrs, src: src[at..end + 1].clone() }, end + 1)
+    }
+    (Tok.Start { name, attrs, src: tag_src, holes }, j)
+}
+
+// ── Types ───────────────────────────────────────────────────────────────────────────────────
+
+/// What a value's type is, as the template writes it.
+priv enum Kind {
+    Str
+    Unsigned
+    Signed
+    Bool
+    Url
+    Safe
+    Vec { elem: std.meta.Ty }
+    /// A struct: another template, or a value with fields.
+    Struct { def: std.meta.Def }
+    Other { name: str }
+}
+
+priv fn kind_of(s: std.meta.Schema, ty: std.meta.Ty) -> Kind {
+    match std.meta.ty_node(s, ty) {
+        .Str | .Text { .. } => .Str,
+        .Bool => .Bool,
+        .Scalar { kind } => match kind {
+            .U8 | .U16 | .U32 | .U64 => .Unsigned,
+            .I8 | .I16 | .I32 | .I64 => .Signed,
+            .Bool => .Bool,
+            _ => .Other { name: "a float" },
+        },
+        .Named { def, args } => {
+            let info = std.meta.def_info(s, def)
+            if info.path == "html.Url" { return .Url }
+            if info.path == "html.SafeHtml" { return .Safe }
+            if info.name == "Vec" && args.len() == 1 { return .Vec { elem: args[0] } }
+            if info.shape is .Struct { .. } { return .Struct { def } }
+            .Other { name: info.path.clone() }
+        },
+        _ => .Other { name: "this type" },
+    }
+}
+
+priv fn kind_name(k: Kind) -> str {
+    match k {
+        .Str => "str",
+        .Unsigned => "an unsigned integer",
+        .Signed => "a signed integer",
+        .Bool => "bool",
+        .Url => "html.Url",
+        .Safe => "html.SafeHtml",
+        .Vec { .. } => "a Vec",
+        .Struct { .. } => "a struct",
+        .Other { name } => name.clone(),
+    }
+}
+
+/// A `{{#each}}` name in scope: the list it walks and its index local.
+priv struct Binding {
+    name: str
+    list: str
+    index: str
+    elem: std.meta.Ty
+}
+
+/// The expression for `path`, and its type.
+priv fn resolve(mut b: std.meta.Builder, s: std.meta.Schema, scope: Vec<Binding>, v: std.meta.Expr, path: str, line: u64) -> (std.meta.Expr, std.meta.Ty) fails { std.meta.Refused } {
+    let segs = path.split(".")
+    let head = segs[0]
+    // The innermost `{{#each}}` name first, then the struct's fields.
+    let found = loop (k: u64 = scope.len()) {
+        if k == 0 { break Option<Binding>.None }
+        if scope[k - 1].name == head { break Option<Binding>.Some(scope[k - 1].clone()) }
+        continue(k - 1)
+    }
+    let (expr, ty) = match found {
+        .Some(bd) => {
+            let (list, _) = resolve(mut b, s, scope_before(scope, bd.name), v, bd.list, line)?
+            let idx = std.meta.local(mut b, bd.index)
+            (std.meta.push_expr(mut b, std.meta.ExprNode.Index { base: list, index: idx }), bd.elem)
+        },
+        .None => {
+            let f = for f in s.fields() { if f.name == head { break Option<std.meta.Field>.Some(f.clone()) } } else { Option<std.meta.Field>.None }
+            let .Some(f) = f else { fail refuse(line, "`{{${path}}}`: the struct has no field `${head}`") }
+            (std.meta.field_expr(mut b, v, head), f.ty)
+        },
+    }
+    let e = expr
+    let t = ty
+    for i in 1..segs.len() {
+        let seg = segs[i]
+        let .Struct { def } = kind_of(s, t) else { fail refuse(line, "`{{${path}}}`: `${segs[i - 1]}` has no fields") }
+        let info = std.meta.def_info(s, def)
+        let .Struct { fields, .. } = info.shape else { fail refuse(line, "`{{${path}}}`: `${segs[i - 1]}` has no fields") }
+        let f = for f in fields { if f.name == seg { break Option<std.meta.Field>.Some(f.clone()) } } else { Option<std.meta.Field>.None }
+        let .Some(f) = f else { fail refuse(line, "`{{${path}}}`: ${info.path} has no field `${seg}`") }
+        if f.private { fail refuse(line, "`{{${path}}}`: ${info.path}.${seg} is private") }
+        e = std.meta.field_expr(mut b, e, seg)
+        t = f.ty
+    }
+    (e, t)
+}
+
+/// The bindings outside the one named `name` (the innermost of that name).
+priv fn scope_before(scope: Vec<Binding>, name: str) -> Vec<Binding> {
+    let k = loop (k: u64 = scope.len()) {
+        if k == 0 { break 0u64 }
+        if scope[k - 1].name == name { break k - 1 }
+        continue(k - 1)
+    }
+    scope.slice(0, k)
+}
+
+// ── Writing the code ────────────────────────────────────────────────────────────────────────
+
+priv struct Uses {
+    raw: std.meta.Def
+    text: std.meta.Def
+    u64: std.meta.Def
+    i64: std.meta.Def
+    safe: std.meta.Def
+    url: std.meta.Def
+    count: std.meta.Def
+    template: std.meta.Def
+    inline: std.meta.Def
+    item: std.meta.Def
+}
+
+/// What's open: an element, or a block whose statements are collected until it closes.
+priv enum Frame {
+    Element { name: str, holds: html.Holds, line: u64 }
+    Each { binding: Binding, line: u64 }
+    If { cond: std.meta.Expr, line: u64, then: Vec<std.meta.Expr>, has_else: bool }
+}
+
+/// The statements being written, and the literal markup not yet written.
+priv struct Writer {
+    blocks: Vec<Vec<std.meta.Expr>>
+    lit: str
+}
+
+priv fn flush(mut b: std.meta.Builder, mut w: Writer, u: Uses, out: std.meta.Expr) {
+    if w.lit.is_empty() { return }
+    let lit = std.mem.take(mut w.lit)
+    let raw = u.raw
+    let e = quote { $raw(mut $out, $lit) }
+    let last = w.blocks.len() - 1
+    w.blocks[last].push(e)
+}
+
+priv fn push_stmt(mut b: std.meta.Builder, mut w: Writer, u: Uses, out: std.meta.Expr, e: std.meta.Expr) {
+    flush(mut b, mut w, u, out)
+    let last = w.blocks.len() - 1
+    w.blocks[last].push(e)
+}
+
+/// What the innermost open element holds (`root` outside any).
+priv fn holding(frames: Vec<Frame>, root: html.Holds) -> html.Holds {
+    loop (k: u64 = frames.len()) {
+        if k == 0 { break root }
+        if frames[k - 1] is .Element { holds, .. } {
+            // A transparent element holds what its parent does.
+            if holds != .Transparent { break holds }
+        }
+        continue(k - 1)
+    }
+}
+
+priv fn holds_name(h: html.Holds) -> str {
+    match h {
+        .Nothing => "nothing",
+        .Html => "only <head> and <body>",
+        .Head => "head content",
+        .Flow => "flow content",
+        .Phrasing => "phrasing content",
+        .List => "only <li>",
+        .Text => "only text",
+        .Raw => "only its own text",
+        .Transparent => "what its parent holds",
+    }
+}
+
+/// Writes a hole standing as content.
+priv fn content_hole(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer, u: Uses, out: std.meta.Expr, scope: Vec<Binding>, v: std.meta.Expr, path: str, holds: html.Holds, line: u64) fails { std.meta.Refused } {
+    let (e, ty) = resolve(mut b, s, scope, v, path, line)?
+    if holds == .List && kind_of(s, ty) is .Struct { .. } {
+        let f = u.item
+        push_stmt(mut b, mut w, u, out, quote { $f(mut $out, $e) })
+        return
+    }
+    if !html.holds_text(holds) { fail refuse(line, "`{{${path}}}` stands where only elements may (it holds ${holds_name(holds)}); a template of list items (html.Item) may stand in a list") }
+    let call = match kind_of(s, ty) {
+        .Str => { let f = u.text; quote { $f(mut $out, $e) } },
+        .Unsigned => { let f = u.u64; quote { $f(mut $out, $e) } },
+        .Signed => { let f = u.i64; quote { $f(mut $out, $e) } },
+        .Safe if holds != .Text => { let f = u.safe; quote { $f(mut $out, $e) } },
+        .Struct { .. } if holds == .Flow => { let f = u.template; quote { $f(mut $out, $e) } },
+        .Struct { .. } if holds == .Phrasing => { let f = u.inline; quote { $f(mut $out, $e) } },
+        .Struct { .. } | .Safe => fail refuse(line, "`{{${path}}}` is markup, and this element holds only text"),
+        .Url => { let f = u.url; quote { $f(mut $out, $e) } },
+        k => fail refuse(line, "`{{${path}}}` is ${kind_name(k)}, which a template can't write as content"),
+    }
+    push_stmt(mut b, mut w, u, out, call)
+}
+
+/// Checks a start tag and writes it.
+priv fn start_tag(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer, u: Uses, out: std.meta.Expr, scope: Vec<Binding>, v: std.meta.Expr, name: str, attrs: Vec<TAttr>, src: str, holes: bool, e: html.Element, line: u64) fails { std.meta.Refused } {
+    let seen: Vec<str> = []
+    for a in attrs {
+        if seen.contains(a.name) { fail refuse(line, "<${name}> has `${a.name}` twice") }
+        seen.push(a.name.clone())
+        if a.name.starts_with("on") { fail refuse(line, "<${name} ${a.name}>: event handler attributes are never written") }
+        if !(html.is_global_attr(a.name) || e.attrs.contains(a.name)) { fail refuse(line, "<${name}> has no attribute `${a.name}`") }
+        let is_bool = a.name == "hidden" || e.booleans.contains(a.name)
+        let is_url = e.urls.contains(a.name)
+        match a.value {
+            .None => if !is_bool { fail refuse(line, "<${name} ${a.name}> needs a value") },
+            .Some(parts) => {
+                let has_hole = for p in parts { if p is .Hole { .. } { break true } } else { false }
+                if is_url && !has_hole {
+                    let text = literal_of(parts)
+                    if !html.is_safe_url(html.decode_attr(text)) { fail refuse(line, "<${name} ${a.name}=\"${text}\">: a URL must be relative, http, https or mailto") }
+                }
+            },
+        }
+    }
+    for r in e.required {
+        if !seen.contains(r) { fail refuse(line, "<${name}> needs `${r}`") }
+    }
+    if !holes {
+        w.lit.push(src)
+        return
+    }
+    w.lit.push("<${name}")
+    for a in attrs {
+        let is_bool = a.name == "hidden" || e.booleans.contains(a.name)
+        let is_url = e.urls.contains(a.name)
+        let .Some(parts) = a.value else {
+            w.lit.push(" ${a.name}")
+            continue
+        }
+        let has_hole = for p in parts { if p is .Hole { .. } { break true } } else { false }
+        if !has_hole {
+            w.lit.push(" ${a.name}=\"${literal_of(parts)}\"")
+            continue
+        }
+        if is_bool {
+            let .Some(path) = only_hole(parts) else { fail refuse(line, "<${name} ${a.name}>: a boolean attribute's value is one `{{flag}}`") }
+            let (cond, ty) = resolve(mut b, s, scope, v, path, line)?
+            if !(kind_of(s, ty) is .Bool) { fail refuse(line, "<${name} ${a.name}=\"{{${path}}}\">: `${path}` must be a bool") }
+            let raw = u.raw
+            let text = " ${a.name}"
+            push_stmt(mut b, mut w, u, out, quote { if $cond { $raw(mut $out, $text) } })
+            continue
+        }
+        w.lit.push(" ${a.name}=\"")
+        for i in 0..parts.len() {
+            match parts[i] {
+                .Lit { text } => {
+                    if is_url && i == 0 { fail refuse(line, "<${name} ${a.name}>: a URL with a `{{...}}` starts with it, an html.Url") }
+                    w.lit.push(text)
+                },
+                .Hole { path } => {
+                    let (x, ty) = resolve(mut b, s, scope, v, path, line)?
+                    let k = kind_of(s, ty)
+                    if is_url {
+                        if i != 0 { fail refuse(line, "<${name} ${a.name}>: only the start of a URL can be a `{{...}}`") }
+                        if !(k is .Url) { fail refuse(line, "<${name} ${a.name}=\"{{${path}}}\">: `${path}` is ${kind_name(k)}; a URL attribute takes an html.Url") }
+                        if parts.len() > 1 {
+                            if parts[1] is .Lit { text } && !html.is_relative_url(text) { fail refuse(line, "<${name} ${a.name}>: what follows the html.Url must be relative") }
+                        }
+                        let f = u.url
+                        push_stmt(mut b, mut w, u, out, quote { $f(mut $out, $x) })
+                    } else {
+                        let call = match k {
+                            .Str => { let f = u.text; quote { $f(mut $out, $x) } },
+                            .Unsigned => { let f = u.u64; quote { $f(mut $out, $x) } },
+                            .Signed => { let f = u.i64; quote { $f(mut $out, $x) } },
+                            other => fail refuse(line, "<${name} ${a.name}=\"{{${path}}}\">: `${path}` is ${kind_name(other)}; an attribute takes text or a number"),
+                        }
+                        push_stmt(mut b, mut w, u, out, call)
+                    }
+                },
+            }
+        }
+        w.lit.push("\"")
+    }
+    w.lit.push(">")
+}
+
+priv fn literal_of(parts: Vec<Part>) -> str {
+    let out = ""
+    for p in parts { if p is .Lit { text } { out.push(text) } }
+    out
+}
+
+priv fn only_hole(parts: Vec<Part>) -> Option<str> {
+    if parts.len() != 1 { return .None }
+    match parts[0] {
+        .Hole { path } => .Some(path.clone()),
+        _ => .None,
+    }
+}
+
+/// The statements that write the template `src` holding `root` content, filled from `v`.
+priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, root: html.Holds, v: std.meta.Expr, out: std.meta.Expr) -> std.meta.Expr fails { std.meta.Refused } {
+    let toks = scan(src)?
+    let w = Writer { blocks: [[]], lit: "" }
+    let frames: Vec<Frame> = []
+    let scope: Vec<Binding> = []
+    let loops: u64 = 0
+    let started = false
+    for lt in toks {
+        let line = lt.line
+        let holds = holding(frames, root)
+        match lt.tok {
+            .Doctype => {
+                if root != .Html || started { fail refuse(line, "`<!doctype html>` only starts an html.Document") }
+                w.lit.push("<!doctype html>")
+            },
+            .Text { parts } => {
+                for p in parts {
+                    match p {
+                        .Lit { text } => {
+                            if !text.trim().is_empty() {
+                                if !html.holds_text(holds) && !(root == .Html && frames.is_empty()) { fail refuse(line, "text `${text.trim()}` stands where only elements may (it holds ${holds_name(holds)})") }
+                                if root == .Html && frames.is_empty() { fail refuse(line, "text outside <html>") }
+                                if text.contains("<") { fail refuse(line, "write `&lt;` for a `<` in text") }
+                            }
+                            w.lit.push(text)
+                        },
+                        .Hole { path } => content_hole(mut b, s, mut w, u, out, scope, v, path, holds, line)?,
+                    }
+                }
+            },
+            .Start { name, attrs, src: tag_src, holes } => {
+                started = true
+                let e = html.element(name) ?? fail refuse(line, "<${name}> isn't an element this package writes")
+                let place_holds = if frames.is_empty() && root == .Html { html.Holds.Nothing } else { holds }
+                let fits = if frames.is_empty() && root == .Html { e.place == .Document } else { html.may_hold(holds, e.place) }
+                if !fits {
+                    let where_ = if frames.is_empty() && root == .Html { "the document holds only <html>" } else { "this holds ${holds_name(place_holds)}" }
+                    fail refuse(line, "<${name}> can't stand here: ${where_}")
+                }
+                start_tag(mut b, s, mut w, u, out, scope, v, name, attrs, tag_src, holes, e, line)?
+                if e.holds != .Nothing { frames.push(.Element { name: name.clone(), holds: e.holds, line }) }
+            },
+            .Raw { name, attrs, src: raw_src } => {
+                started = true
+                let e = html.element(name) ?? fail refuse(line, "<${name}> isn't an element this package writes")
+                if !html.may_hold(holds, e.place) { fail refuse(line, "<${name}> can't stand here: this holds ${holds_name(holds)}") }
+                for a in attrs {
+                    if !(html.is_global_attr(a.name) || e.attrs.contains(a.name)) { fail refuse(line, "<${name}> has no attribute `${a.name}`") }
+                }
+                w.lit.push(raw_src)
+            },
+            .End { name } => {
+                if html.element(name) is .Some(k) && k.holds == .Nothing { fail refuse(line, "<${name}> is void: it has no end tag") }
+                let top = frames.pop() catch { _ => fail refuse(line, "</${name}> closes nothing") }
+                match top {
+                    .Element { name: open, .. } => if open != name { fail refuse(line, "</${name}> closes <${open}>: close </${open}> first") },
+                    .Each { line: l, .. } => fail refuse(line, "</${name}> inside the `{{#each}}` of line ${l}: close it with `{{/each}}` first"),
+                    .If { line: l, .. } => fail refuse(line, "</${name}> inside the `{{#if}}` of line ${l}: close it with `{{/if}}` first"),
+                }
+                w.lit.push("</${name}>")
+            },
+            .Each { list, name } => {
+                let (_, ty) = resolve(mut b, s, scope, v, list, line)?
+                let .Vec { elem } = kind_of(s, ty) else { fail refuse(line, "`{{#each ${list}}}`: `${list}` must be a Vec") }
+                let binding = Binding { name: name.clone(), list: list.clone(), index: "html_i_${loops}", elem }
+                loops += 1
+                flush(mut b, mut w, u, out)
+                w.blocks.push([])
+                scope.push(binding.clone())
+                frames.push(.Each { binding, line })
+            },
+            .EndEach => {
+                let top = frames.pop() catch { _ => fail refuse(line, "`{{/each}}` closes nothing") }
+                let top_name = frame_name(top)
+                let .Each { binding, .. } = move top else { fail refuse(line, "`{{/each}}` closes ${top_name}") }
+                flush(mut b, mut w, u, out)
+                let body = w.blocks.pop() ?? []
+                scope.truncate(scope.len() - 1)
+                let (list, _) = resolve(mut b, s, scope, v, binding.list, line)?
+                let idx = std.meta.local(mut b, binding.index)
+                let count = u.count
+                let inner = std.meta.block_stmts(mut b, body)
+                let step = quote {
+                    if $idx < $count($list) {
+                        $inner
+                        continue($idx + 1u64)
+                    } else {
+                        break
+                    }
+                }
+                let inits: Vec<std.meta.LoopInit> = [std.meta.LoopInit { name: binding.index.clone(), ty: std.meta.u64_ty(mut b), value: std.meta.u64_lit(mut b, 0) }]
+                let lp = std.meta.push_expr(mut b, std.meta.ExprNode.TailLoop { inits, body: step })
+                push_stmt(mut b, mut w, u, out, lp)
+            },
+            .If { cond } => {
+                let (c, ty) = resolve(mut b, s, scope, v, cond, line)?
+                if !(kind_of(s, ty) is .Bool) { fail refuse(line, "`{{#if ${cond}}}`: `${cond}` must be a bool") }
+                flush(mut b, mut w, u, out)
+                w.blocks.push([])
+                frames.push(.If { cond: c, line, then: [], has_else: false })
+            },
+            .Else => {
+                let top = frames.pop() catch { _ => fail refuse(line, "`{{else}}` outside an `{{#if}}`") }
+                let top_name = frame_name(top)
+                let .If { cond, line: l, has_else, .. } = move top else { fail refuse(line, "`{{else}}` inside ${top_name}") }
+                if has_else { fail refuse(line, "a second `{{else}}` for the `{{#if}}` of line ${l}") }
+                flush(mut b, mut w, u, out)
+                let then = w.blocks.pop() ?? []
+                w.blocks.push([])
+                frames.push(.If { cond, line: l, then, has_else: true })
+            },
+            .EndIf => {
+                let top = frames.pop() catch { _ => fail refuse(line, "`{{/if}}` closes nothing") }
+                let top_name = frame_name(top)
+                let .If { cond, then, has_else, .. } = move top else { fail refuse(line, "`{{/if}}` closes ${top_name}") }
+                flush(mut b, mut w, u, out)
+                let last = w.blocks.pop() ?? []
+                let none: Vec<std.meta.Expr> = []
+                let (t, e) = if has_else { (then, last) } else { (last, none) }
+                let tb = std.meta.block_stmts(mut b, t)
+                let eb = std.meta.block_stmts(mut b, e)
+                push_stmt(mut b, mut w, u, out, quote { if $cond { $tb } else { $eb } })
+            },
+        }
+    }
+    if !frames.is_empty() {
+        let top = frames[frames.len() - 1].clone()
+        let l = match top {
+            .Element { line, .. } => line,
+            .Each { line, .. } => line,
+            .If { line, .. } => line,
+        }
+        fail refuse(l, "${frame_name(top)} isn't closed")
+    }
+    flush(mut b, mut w, u, out)
+    std.meta.block_stmts(mut b, w.blocks.pop() ?? [])
+}
+
+priv fn frame_name(f: Frame) -> str {
+    match f {
+        .Element { name, .. } => "<${name}>",
+        .Each { .. } => "`{{#each}}`",
+        .If { .. } => "`{{#if}}`",
+    }
+}
+
+/// The deriver of `html.Template`, `html.Inline` and `html.Document`.
+@budget(max_steps: 200000000)
+pub fn html.derive_template(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let info = std.meta.def_info(s, s.target)
+    if !(info.shape is .Struct { linear: false, .. }) { fail std.meta.Refused { field: "", reason: "a template is a non-linear struct" } }
+    let src = std.meta.attr_str(std.meta.def_attrs(s, s.target), "src", "")?
+    let trait_path = std.meta.def_info(s, s.trait_def).path
+    let root = if trait_path == "html.Inline" { html.Holds.Phrasing } else if trait_path == "html.Document" { html.Holds.Html } else if trait_path == "html.Item" { html.Holds.List } else { html.Holds.Flow }
+    let u = Uses {
+        raw: std.meta.declared_use(s, "html.put_raw")?,
+        text: std.meta.declared_use(s, "html.put_text")?,
+        u64: std.meta.declared_use(s, "html.put_u64")?,
+        i64: std.meta.declared_use(s, "html.put_i64")?,
+        safe: std.meta.declared_use(s, "html.put_safe")?,
+        url: std.meta.declared_use(s, "html.put_url")?,
+        count: std.meta.declared_use(s, "html.count")?,
+        template: std.meta.declared_use(s, "html.put_template")?,
+        inline: std.meta.declared_use(s, "html.put_inline")?,
+        item: std.meta.declared_use(s, "html.put_item")?,
+    }
+    let trimmed = src.trim()
+    if root == .Html && !trimmed.lower().starts_with("<!doctype html>") { fail refuse(1, "an html.Document starts with `<!doctype html>`") }
+    let b = std.meta.builder(s)
+    let v = std.meta.param(mut b, 0u32)
+    let out = std.meta.param(mut b, 1u32)
+    let body = compile(mut b, s, u, trimmed, root, v, out)?
+    if root != .Phrasing {
+        let name = if root == .Html { "render_page" } else if root == .List { "render_items" } else { "render" }
+        return std.meta.emit_one(b, name, .Default, body)
+    }
+    // An inline template is a flow template too.
+    let v2 = std.meta.param(mut b, 0u32)
+    let out2 = std.meta.param(mut b, 1u32)
+    let body2 = compile(mut b, s, u, trimmed, root, v2, out2)?
+    let self_ty = std.meta.push_ty(mut b, std.meta.TyNode.Named { def: s.target, args: [] })
+    std.meta.items(b, [
+        std.meta.Item.Impl { trait_def: s.trait_def, self_type: self_ty, fns: [std.meta.ImplFn { name: "render_inline", overflow: .Default, body }] },
+        std.meta.Item.Impl { trait_def: std.meta.declared_use(s, "html.Template")?, self_type: self_ty, fns: [std.meta.ImplFn { name: "render", overflow: .Default, body: body2 }] },
+    ])
+}

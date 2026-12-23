@@ -1,0 +1,129 @@
+/// What `@derive(html.Template)` refuses, run against a schema built here: a struct with fields
+/// `name: str`, `url: html.Url`, `beta: bool`, `steps: Vec<str>`, `n: u64`, `link: Link` (a
+/// struct with `label: str`) and `body: html.SafeHtml`.
+namespace html
+
+priv fn info(name: str, path: str, move shape: std.meta.DefShape) -> std.meta.DefInfo {
+    std.meta.DefInfo { name: name.clone(), has_origin: true, shape, path: path.clone(), generic_path: "", type_args: [], doc: "" }
+}
+
+priv fn fld(name: str, ty: u64) -> std.meta.Field {
+    std.meta.Field { name: name.clone(), ty: std.meta.Ty { id: ty }, born: name.clone(), attrs: [], refined: .None }
+}
+
+priv fn mock_schema(src: str, trait_path: str) -> std.meta.Schema {
+    let helpers = ["html.put_raw", "html.put_text", "html.put_u64", "html.put_i64", "html.put_safe", "html.put_url", "html.count", "html.put_template", "html.put_inline", "html.put_item", "std.bytes.Bytes", "html.Template"]
+    // Types: 0 str, 1 bool, 2 u64, 3 Url, 4 Vec<str>, 5 Link, 6 SafeHtml.
+    let defs: Vec<std.meta.DefInfo> = [
+        info("Page", "test.Page", .Struct { linear: false, fields: [fld("name", 0), fld("url", 3), fld("beta", 1), fld("steps", 4), fld("n", 2), fld("link", 5), fld("body", 6)] }),
+        info("Template", trait_path, .Trait { fns: [] }),
+        info("Url", "html.Url", .Struct { linear: false, fields: [] }),
+        info("Vec", "std.Vec", .Struct { linear: false, fields: [] }),
+        info("Link", "test.Link", .Struct { linear: false, fields: [fld("label", 0)] }),
+        info("SafeHtml", "html.SafeHtml", .Struct { linear: false, fields: [] }),
+    ]
+    let uses: Vec<std.meta.Def> = []
+    for h in helpers {
+        uses.push(std.meta.Def { id: defs.len() })
+        defs.push(info(h, h, .Other))
+    }
+    let def_attrs: Vec<Vec<std.meta.AttrArg>> = [[std.meta.AttrArg { key: "src", value: .Str { value: src.clone() } }]]
+    std.meta.Schema {
+        target: std.meta.Def { id: 0 },
+        trait_def: std.meta.Def { id: 1 },
+        defs,
+        types: [
+            .Str,
+            .Bool,
+            .Scalar { kind: .U64 },
+            .Named { def: std.meta.Def { id: 2 }, args: [] },
+            .Named { def: std.meta.Def { id: 3 }, args: [std.meta.Ty { id: 0 }] },
+            .Named { def: std.meta.Def { id: 4 }, args: [] },
+            .Named { def: std.meta.Def { id: 5 }, args: [] },
+        ],
+        implemented: [],
+        uses,
+        layouts: [],
+        def_attrs,
+    }
+}
+
+/// The reason `src` is refused, or `""` when it's accepted.
+priv fn refusal(src: str, trait_path: str = "html.Template") -> str {
+    try {
+        let _ = html.derive_template(mock_schema(src, trait_path))?
+        ""
+    } catch {
+        std.meta.Refused { reason, .. } => reason.clone(),
+    }
+}
+
+test "template refusals: the mock schema accepts a good template" {
+    assert refusal("<div class=\"x\"><p>{{name}} {{n}} <a href=\"{{url}}more\">{{link.label}}</a></p>{{#each steps as s}}<p>{{s}}</p>{{/each}}{{#if beta}}{{body}}{{/if}}</div>") == ""
+    assert refusal("<em>{{name}}</em>", "html.Inline") == ""
+    assert refusal("<li>{{name}}</li>", "html.Item") == ""
+    assert refusal("<!doctype html><html><head><title>{{name}}</title></head><body></body></html>", "html.Document") == ""
+}
+
+test "template refusals: structure" {
+    assert refusal("<p><div></div></p>").contains("line 1: <div> can't stand here: this holds phrasing content")
+    assert refusal("<ul><p></p></ul>").contains("<p> can't stand here: this holds only <li>")
+    assert refusal("<li></li>").contains("<li> can't stand here")
+    assert refusal("<p><b></p></b>").contains("</p> closes <b>")
+    assert refusal("<div>").contains("<div> isn't closed")
+    assert refusal("</div>").contains("</div> closes nothing")
+    assert refusal("<br></br>").contains("<br> is void")
+    assert refusal("<blink>x</blink>").contains("<blink> isn't an element")
+    assert refusal("<ul>hello</ul>").contains("text `hello` stands where only elements may")
+    assert refusal("<p>5 < 6</p>").contains("`<`")
+    assert refusal("<div>\n\n<p>{{#if beta}}</p>{{/if}}</div>").contains("line 3: </p> inside the `{{#if}}` of line 3")
+    assert refusal("<title>x</title>").contains("<title> can't stand here")
+    assert refusal("<p>x</p>", "html.Inline").contains("<p> can't stand here")
+    assert refusal("<p>x</p>", "html.Document").contains("starts with `<!doctype html>`")
+}
+
+test "template refusals: attributes" {
+    assert refusal("<p onclick=\"x()\">x</p>").contains("event handler")
+    assert refusal("<p style=\"color:red\">x</p>").contains("<p> has no attribute `style`")
+    assert refusal("<p href=\"/\">x</p>").contains("<p> has no attribute `href`")
+    assert refusal("<a>x</a>").contains("<a> needs `href`")
+    assert refusal("<a href=\"javascript:alert(1)\">x</a>").contains("a URL must be relative, http, https or mailto")
+    assert refusal("<a href=\"java&#115;cript:x\">x</a>").contains("a URL must be relative")
+    assert refusal("<a href=\"{{name}}\">x</a>").contains("`name` is str; a URL attribute takes an html.Url")
+    assert refusal("<a href=\"/x/{{url}}\">x</a>").contains("starts with it, an html.Url")
+    assert refusal("<a href=\"{{url}}javascript:x\">x</a>").contains("what follows the html.Url must be relative")
+    assert refusal("<p class=x>y</p>").contains("quote the value")
+    assert refusal("<p class=\"a\" class=\"b\">y</p>").contains("`class` twice")
+    assert refusal("<p hidden=\"{{name}}\">y</p>").contains("`name` must be a bool")
+    assert refusal("<p {{name}}>y</p>").contains("can't name an attribute")
+    assert refusal("<p title=\"{{beta}}\">y</p>").contains("`beta` is bool; an attribute takes text or a number")
+    assert refusal("<img src=\"/i.png\">").contains("<img> needs `alt`")
+}
+
+test "template refusals: holes and blocks" {
+    assert refusal("<p>{{nope}}</p>").contains("the struct has no field `nope`")
+    assert refusal("<p>{{link.nope}}</p>").contains("test.Link has no field `nope`")
+    assert refusal("<p>{{name.x}}</p>").contains("`name` has no fields")
+    assert refusal("<p>{{beta}}</p>").contains("`{{beta}}` is bool")
+    assert refusal("<p>{{url}}</p>") == ""
+    assert refusal("<ul>{{name}}</ul>").contains("stands where only elements may")
+    assert refusal("<p>{{#each name as x}}{{/each}}</p>").contains("`name` must be a Vec")
+    assert refusal("<p>{{#each steps}}{{/each}}</p>").contains("write `{{#each list as name}}`")
+    assert refusal("<p>{{#if n}}{{/if}}</p>").contains("`n` must be a bool")
+    assert refusal("<p>{{#if beta}}</p>").contains("</p> inside the `{{#if}}` of line 1")
+    assert refusal("{{/if}}").contains("closes nothing")
+    assert refusal("{{#if beta}}{{else}}{{else}}{{/if}}").contains("a second `{{else}}`")
+    assert refusal("{{#while beta}}").contains("unknown block")
+    assert refusal("<p title=\"{{#if beta}}\">x</p>").contains("stands between elements")
+    assert refusal("<title>{{body}}</title>", "html.Document").contains("starts with")
+    assert refusal("<p>{{ a b }}</p>").contains("isn't a name")
+    assert refusal("<p>{{name}</p>").contains("`{{` without `}}`")
+    assert refusal("<style>p { color: {{name}} }</style>").contains("<style> takes no")
+    assert refusal("<style>p { color: red }</style>").contains("<style> can't stand here")
+}
+
+test "template refusals: steps out of an each are the outer list's" {
+    // `s` is the item; after `{{/each}}` it's gone again.
+    assert refusal("<div>{{#each steps as s}}<p>{{s}}</p>{{/each}}<p>{{s}}</p></div>").contains("no field `s`")
+}
+
