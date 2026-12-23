@@ -198,7 +198,8 @@ Beyond where each element stands and what it holds:
   `srclang`), MIME types (`type` on `source`, `link`, `object`, `embed`, `a`; `script`'s also
   `module` and the like), `integrity` digests, `accept` lists, `autocomplete` tokens (`email`,
   `shipping postal-code`, `section-a work tel webauthn`), `link sizes`, `img` and `source`
-  `sizes` (`(max-width: 600px) 480px, 50vw`), `pattern` (balanced, well-formed), `accesskey`
+  `sizes` (`(max-width: 600px) 480px, 50vw`), `media` (`print`, `screen and (min-width: 600px)`,
+  `(width >= 40em)`, with known media features), `pattern` (balanced, well-formed), `accesskey`
   characters, `coords` (by `shape`), and browsing context names (`target`: a name, or `_blank`,
   `_self`, `_parent`, `_top`). An `input`'s `value`, `min` and `max` are values of its type (a
   date for `date`, a `#rrggbb` color for `color`, ...). A `{{...}}` in a number attribute is an
@@ -228,8 +229,7 @@ Beyond where each element stands and what it holds:
 
 Not checked when compiled: that an `id` written as a `{{...}}` is unique, or that the ids such
 holes name exist; `html.id_problems(page)` checks a rendered page for both, for a test. Nor the
-full syntax of `pattern` (it's read for balance, not compiled), media queries in `media` and in
-`sizes` conditions, `allow` (a permissions policy) and `rel` (link types are extensible), nor
+full syntax of `pattern` (it's read for balance, not compiled) or of media feature values, `allow` (a permissions policy) and `rel` (link types are extensible), nor
 what a `{{...}}` in a date, a language tag or a MIME type holds. Templates don't
 write `frameset` or the obsolete elements.
 

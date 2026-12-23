@@ -484,3 +484,11 @@ test "template refusals: ARIA context and owned roles, pattern, sizes" {
     assert refusal("<p><img src=\"/a\" alt=\"\" srcset=\"/a 480w\" sizes=\"(max-width: 600px)\"></p>").contains("`auto`, or")
 }
 
+
+test "template refusals: media queries" {
+    assert refusal("<!doctype html><html><head><title>t</title><link rel=\"stylesheet\" href=\"/p.css\" media=\"print\"><link rel=\"stylesheet\" href=\"/d.css\" media=\"screen and (prefers-color-scheme: dark), (min-width: 600px)\"><style media=\"(width >= 40em)\">p{}</style></head><body></body></html>", "html.Document") == ""
+    assert refusal("<!doctype html><html><head><title>t</title><link rel=\"stylesheet\" href=\"/p.css\" media=\"printer\"></head><body></body></html>", "html.Document").contains("not a media query")
+    assert refusal("<!doctype html><html><head><title>t</title><link rel=\"stylesheet\" href=\"/p.css\" media=\"(min-widht: 600px)\"></head><body></body></html>", "html.Document").contains("not a media query")
+    assert refusal("<p><picture><source media=\"(max-width: 600px)\" srcset=\"/s 1x\"><img src=\"/a\" alt=\"\"></picture></p>") == ""
+    assert refusal("<p><img src=\"/a\" alt=\"\" srcset=\"/a 480w\" sizes=\"(max-widht: 600px) 480px, 800px\"></p>").contains("`auto`, or")
+}

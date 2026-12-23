@@ -1404,6 +1404,7 @@ priv fn check_values(name: str, attrs: Vec<TAttr>, line: u64) fails { std.meta.R
             }
             fail refuse(line, "<${name} ${a.name}=\"${text}\">: `${a.name}` is ${what}")
         }
+        if a.name == "media" && !html.is_media(text) { fail refuse(line, "<${name} media=\"${text}\">: not a media query (`print`, `(min-width: 600px)`, `screen and (prefers-color-scheme: dark)`)") }
         if a.name == "pattern" && !html.is_pattern(text) { fail refuse(line, "<${name} pattern=\"${text}\">: not a well-formed regular expression") }
         if a.name == "sizes" && (name == "img" || name == "source") && !html.is_sizes(text) { fail refuse(line, "<${name} sizes=\"${text}\">: `auto`, or `(media condition) length` entries ending in a length (`(max-width: 600px) 480px, 800px`)") }
         if a.name == "sandbox" && name == "iframe" && !html.sandbox_problem(text).is_empty() { fail refuse(line, "<iframe sandbox=\"${text}\">: ${html.sandbox_problem(text)}") }

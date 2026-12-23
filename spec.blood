@@ -1131,10 +1131,96 @@ pub fn html.is_sizes(s: str) -> bool {
                 if e.byte(i) == ')' { depth -= 1; if depth == 0 { break i + 1 } }
                 continue(i + 1)
             }
-            if end >= e.len() || !html.is_length(e[end..e.len()]) { return false }
+            if end >= e.len() || !html.is_media_query(e[0..end]) || !html.is_length(e[end..e.len()]) { return false }
         } else if !html.is_length(e) {
             return false
         }
     }
     true
+}
+
+priv const MEDIA_FEATURES: [str; 43] = [
+    "width", "height", "aspect-ratio", "orientation", "resolution", "scan", "grid", "update", "overflow-block", "overflow-inline",
+    "color", "color-index", "monochrome", "color-gamut", "dynamic-range", "video-dynamic-range", "pointer", "hover", "any-pointer", "any-hover",
+    "prefers-color-scheme", "prefers-contrast", "prefers-reduced-motion", "prefers-reduced-transparency", "prefers-reduced-data", "forced-colors", "inverted-colors", "scripting", "display-mode", "device-width",
+    "device-height", "device-aspect-ratio", "environment-blending", "horizontal-viewport-segments", "vertical-viewport-segments", "nav-controls", "light-level", "shape", "orientation", "-webkit-device-pixel-ratio",
+    "device-posture", "monochrome", "update",
+]
+
+/// Whether `s` reads as a media query list: comma-separated queries of an optional `not` or
+/// `only`, a media type (`all`, `screen`, `print`) and `(feature)`, `(feature: value)` or range
+/// (`(width >= 600px)`) conditions joined by `and`, `or` and `not`, naming known features.
+pub fn html.is_media(s: str) -> bool {
+    if s.trim().is_empty() { return true }
+    for q in s.split(",") {
+        if !html.is_media_query(q.trim()) { return false }
+    }
+    true
+}
+
+priv fn html.is_media_query(q: str) -> bool {
+    if q.is_empty() { return false }
+    let i: u64 = 0
+    let any = false
+    let want_term = true
+    while i < q.len() {
+        let c = q.byte(i)
+        if c == ' ' || c == '\t' || c == '\n' { i += 1; continue }
+        if c == '(' {
+            if !want_term { return false }
+            let depth: u64 = 0
+            let end = loop (k: u64 = i) {
+                if k >= q.len() { break q.len() }
+                if q.byte(k) == '(' { depth += 1 }
+                if q.byte(k) == ')' { depth -= 1; if depth == 0 { break k } }
+                continue(k + 1)
+            }
+            if end >= q.len() { return false }
+            if !html.is_media_feature(q[i + 1..end].trim()) { return false }
+            i = end + 1
+            any = true
+            want_term = false
+            continue
+        }
+        let j = i
+        while j < q.len() && q.byte(j) != ' ' && q.byte(j) != '(' { j += 1 }
+        let word = q[i..j].lower()
+        if word == "and" || word == "or" {
+            if want_term { return false }
+            want_term = true
+        } else if word == "not" || word == "only" {
+            if !want_term { return false }
+        } else if word == "all" || word == "screen" || word == "print" {
+            if !want_term { return false }
+            any = true
+            want_term = false
+        } else {
+            return false
+        }
+        i = j
+    }
+    any && !want_term
+}
+
+priv fn html.is_media_feature(f: str) -> bool {
+    if f.starts_with("(") { return html.is_media_query(f) }
+    let lower = f.lower()
+    if lower.starts_with("not ") { return html.is_media_feature(f[4..f.len()].trim()) }
+    // A range: `width >= 600px`, `400px < width < 700px`.
+    for op in ["<=", ">=", "<", ">", "="] {
+        if lower.contains(op) {
+            for side in lower.split(op) {
+                let t = side.trim()
+                let tt = if t.starts_with("=") { t[1..t.len()].trim() } else { t.clone() }
+                if html.list(MEDIA_FEATURES).contains(tt) { return true }
+            }
+            return false
+        }
+    }
+    let name = match (try lower.find(":")).ok() {
+        .Some(at) => lower[0..at].trim(),
+        .None => lower.trim(),
+    }
+    let bare = if name.starts_with("min-") { name[4..name.len()].clone() } else if name.starts_with("max-") { name[4..name.len()].clone() } else { name.clone() }
+    html.list(MEDIA_FEATURES).contains(bare)
 }
