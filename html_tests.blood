@@ -1,0 +1,79 @@
+namespace html
+
+test "text: tags, blocks, scripts and whitespace" {
+    assert html.text("<p>Hello <b>ZIO</b></p><p>again</p>") == "Hello ZIO again"
+    assert html.text("<span>in</span><span>line</span>") == "inline"
+    assert html.text("<div>one<div>two</div>three</div>") == "one two three"
+    assert html.text("a<br>b") == "a b"
+    assert html.text("<script>alert('</p>')</script>shown<style>p{}</style>") == "shown"
+    assert html.text("<!-- hidden -->x <a href=\"y>z\">link</a>") == "x link"
+    assert html.text("no tags,\n\n  just   text") == "no tags, just text"
+    assert html.text("a\u{a0}\u{a0} b") == "a b"
+    assert html.text("") == ""
+}
+
+test "text: <pre> and <textarea> keep their whitespace; <title> and <textarea> hold text only" {
+    assert html.text("<p>run:</p><pre>tail -f x | grep y\n  z</pre> <p>then</p>") == "run: tail -f x | grep y\n  z then"
+    assert html.text("<pre>\nfirst line</pre>") == "first line"
+    assert html.text("<textarea>  a <b>b</b> &amp;</textarea>") == "a <b>b</b> &"
+    assert html.text("<title>A <i>t</i></title>body") == "A <i>t</i> body"
+}
+
+test "text: a `<` that starts no markup is text" {
+    assert html.text("5 < 6 and 7 > 3") == "5 < 6 and 7 > 3"
+    assert html.text("I <3 it") == "I <3 it"
+    assert html.text("x </ y> z") == "x z"
+}
+
+test "text: truncated markup ends the text without failing" {
+    for doc in ["<", "&", "&#", "&#x", "<!--", "<!-- x", "<scr", "<script>x", "<a href='", "<![CDATA[", "<?", "<!", "</", "&amp", "<pre>x", "<textarea>"] {
+        let _ = html.text(doc)
+    }
+    assert html.text("a <b") == "a"
+    assert html.text("a <script>never closed") == "a"
+}
+
+test "decode: named, numeric and legacy references" {
+    assert html.decode("&amp; &lt;&gt; &quot;&apos; &copy; &mdash;") == "& <> \"' \u{a9} \u{2014}"
+    assert html.decode("&#65;&#x42;&#X43;&#x1F600;") == "ABC\u{1f600}"
+    assert html.decode("&#128; &#x9F;") == "\u{20ac} \u{178}"
+    assert html.decode("&#0; &#xD800; &#x110000;") == "\u{fffd} \u{fffd} \u{fffd}"
+    // A name without its `;`, as old documents write them.
+    assert html.decode("&copy 2026 &ampx AT&T &notit;") == "\u{a9} 2026 &x AT&T \u{ac}it;"
+    assert html.decode("&NotAnEntity; &;") == "&NotAnEntity; &;"
+    // Two code points, from the WHATWG list.
+    assert html.decode("&NotEqualTilde;") == "\u{2242}\u{338}"
+    assert html.entity("amp") == .Some("&")
+    assert html.entity("Amp").is_none()
+    assert html.entity("zwnj") == .Some("\u{200c}")
+    assert html.ENTITY_NAMES.len() == 2125
+}
+
+test "decode_attr: a legacy reference before a letter, digit or `=` stays" {
+    assert html.decode_attr("/x?a=1&copy=2&amp;b") == "/x?a=1&copy=2&b"
+    assert html.decode_attr("&copy;2026") == "\u{a9}2026"
+    assert html.decode_attr("&copy 2026") == "\u{a9} 2026"
+    assert html.decode("/x?a=1&copy=2") == "/x?a=1\u{a9}=2"
+}
+
+test "tags: start tags with their attributes, outside comments and scripts" {
+    let doc = """
+<html><head>
+<link rel="alternate" type="application/rss+xml" href="/feed.xml">
+<LINK REL=Alternate TYPE='application/atom+xml' HREF="https://example.com/atom.xml?a=1&amp;b=2" href="/ignored">
+<!-- <link rel="alternate" href="/commented"> -->
+<script>document.write('<link rel="alternate" href="/scripted">')</script>
+<link rel=stylesheet href=/s.css disabled>
+</head></html>
+"""
+    let links = html.tags(doc, "link")
+    assert links.len() == 3
+    assert links[0].attr("rel") == .Some("alternate")
+    assert links[0].attr("href") == .Some("/feed.xml")
+    assert links[1].attr("type") == .Some("application/atom+xml")
+    assert links[1].attr("href") == .Some("https://example.com/atom.xml?a=1&b=2")
+    assert links[2].attr("href") == .Some("/s.css")
+    assert links[2].attr("disabled") == .Some("")
+    assert links[2].attr("missing").is_none()
+    assert html.tags("<img src=x alt=\"a > b\"><img/>", "IMG").len() == 2
+}

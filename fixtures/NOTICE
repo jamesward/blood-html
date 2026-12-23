@@ -1,0 +1,9 @@
+Third-party content in corpus/:
+
+- 025.html to 030.html, page103.html: from the Rust Blog (https://blog.rust-lang.org/),
+  licensed under the MIT and Apache-2.0 licenses.
+- 095.html to 100.html, page104.html: from the Go Blog (https://go.dev/blog/), licensed under
+  the Creative Commons Attribution 4.0 License. Copyright The Go Authors.
+- page101.html: https://example.com/, the IANA example domain page.
+
+The edge-*.html files are written for these tests.

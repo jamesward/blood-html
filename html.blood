@@ -1,0 +1,466 @@
+/// HTML as text: the text of a document or fragment the way a browser's `textContent`
+/// normalizes it (and jsoup's `text()`), character references decoded as HTML defines them, and
+/// the start tags of a kind with their attributes. Pure Blood, no I/O.
+///
+/// It doesn't build a tree or run the HTML parsing algorithm: it reads tags, text and
+/// references in one pass, which is what turning markup into text needs. Markup that relies on
+/// the parser's error recovery (an unclosed `<script>`, a `<` that isn't a tag) is read
+/// leniently rather than exactly.
+namespace html
+
+/// The text of `doc`: tags and comments dropped, `<script>`, `<style>` and the like dropped
+/// with their contents, character references decoded, block elements and `<br>` separating words, and runs of whitespace collapsed to one space, except inside
+/// `<pre>` and `<textarea>`, whose text is kept as written. `<textarea>` and `<title>` hold
+/// text only: a tag inside them is text. Trimmed.
+pub fn html.text(doc: str) -> str {
+    let done = std.bytes.Bytes.new()
+    let run = std.bytes.Bytes.new()
+    let pre: u64 = 0
+    let n = doc.len()
+    let i: u64 = 0
+    while i < n {
+        let b = doc.byte(i)
+        if b == '<' {
+            let kind = html.markup_at(doc, i)
+            match kind {
+                .Comment { end } => {
+                    i = end
+                    continue
+                },
+                .Declaration { end } => {
+                    i = end
+                    continue
+                },
+                .Tag { name, closing, end } => {
+                    if !closing && html.raw_text(name) {
+                        // Skip to the matching close tag, ignoring what's between.
+                        let after = html.close_tag_end(doc, end, name)
+                        i = after
+                        continue
+                    }
+                    if !closing && (name == "textarea" || name == "title") {
+                        // Text with references but no tags, up to the close tag.
+                        let close = html.close_tag_start(doc, end, name)
+                        let inner = html.decode(doc[end..close].clone())
+                        if name == "textarea" {
+                            done.push_str(html.collapse_edges(std.text.from_utf8_lossy(run.view_of())))
+                            run.clear()
+                            let body = if inner.starts_with("\n") { inner[1..inner.len()].clone() } else { inner }
+                            done.push_str(body)
+                        } else {
+                            run.push_byte(' ')
+                            run.push_str(inner)
+                            run.push_byte(' ')
+                        }
+                        i = html.close_tag_end(doc, end, name)
+                        continue
+                    }
+                    if name == "pre" || name == "listing" {
+                        if !closing && pre == 0 {
+                            done.push_str(html.collapse_edges(std.text.from_utf8_lossy(run.view_of())))
+                            run.clear()
+                        }
+                        if closing && pre == 1 {
+                            done.push_bytes(run.view_of())
+                            run.clear()
+                        }
+                        if closing { if pre > 0 { pre -= 1 } } else {
+                            pre += 1
+                            // A newline straight after `<pre>` isn't part of its text.
+                            if end < n && doc.byte(end) == '\n' { i = end + 1; continue }
+                            if end + 1 < n && doc.byte(end) == '\r' && doc.byte(end + 1) == '\n' { i = end + 2; continue }
+                        }
+                        i = end
+                        continue
+                    }
+                    if html.separates(name) {
+                        let last = if run.len() > 0 { run.view_of()[run.len() - 1] } else { ' ' }
+                        if pre == 0 || !(last == ' ' || last == '\n' || last == '\t' || last == '\r') { run.push_byte(' ') }
+                    }
+                    i = end
+                    continue
+                },
+                .Text => (),
+            }
+        }
+        if b == '&' {
+            let (text, used) = html.reference_at(doc, i, false)
+            run.push_str(text)
+            i += used
+            continue
+        }
+        run.push_byte(b)
+        i += 1
+    }
+    if pre > 0 { done.push_bytes(run.view_of()) } else { done.push_str(html.collapse_edges(std.text.from_utf8_lossy(run.view_of()))) }
+    html.trim_spaces(std.text.from_utf8_lossy(done.view_of()))
+}
+
+/// What a `<` starts.
+pub enum html.Markup {
+    /// `<!-- ... -->`, `<![CDATA[ ... ]]>` and other bogus comments: skipped, up to `end`.
+    Comment { end: u64 }
+    /// `<!DOCTYPE ...>` or `<?...>`.
+    Declaration { end: u64 }
+    /// A start or end tag named `name` (lower case), ending before `end`.
+    Tag { name: str, closing: bool, end: u64 }
+    /// A `<` that starts no markup: it's text.
+    Text
+}
+
+/// What the `<` at `doc[at]` starts.
+pub fn html.markup_at(doc: str, at: u64) -> html.Markup {
+    let n = doc.len()
+    if at + 1 >= n { return .Text }
+    let c = doc.byte(at + 1)
+    if c == '!' {
+        if doc[at..n].starts_with("<!--") {
+            let found = (try doc[at + 4..n].find("-->")).ok()
+            return .Comment { end: match found { .Some(e) => at + 4 + e + 3, .None => n } }
+        }
+        if doc[at..n].starts_with("<![CDATA[") {
+            let found = (try doc[at + 9..n].find("]]>")).ok()
+            return .Comment { end: match found { .Some(e) => at + 9 + e + 3, .None => n } }
+        }
+        let gt = (try doc[at..n].find(">")).ok()
+        return .Declaration { end: match gt { .Some(e) => at + e + 1, .None => n } }
+    }
+    if c == '?' {
+        let gt = (try doc[at..n].find(">")).ok()
+        return .Declaration { end: match gt { .Some(e) => at + e + 1, .None => n } }
+    }
+    let closing = c == '/'
+    let start = if closing { at + 2 } else { at + 1 }
+    if start >= n || !html.is_alpha(doc.byte(start)) {
+        // `</>` is dropped; `</ ...>` is a bogus comment; a `<` before anything else is text.
+        if closing {
+            let gt = (try doc[at..n].find(">")).ok()
+            return .Comment { end: match gt { .Some(e) => at + e + 1, .None => n } }
+        }
+        return .Text
+    }
+    let j = start
+    while j < n {
+        let b = doc.byte(j)
+        if b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == 0x0c || b == '/' || b == '>' { break }
+        j += 1
+    }
+    .Tag { name: doc[start..j].lower(), closing, end: html.tag_end(doc, j) }
+}
+
+/// Where the tag whose name ended at `from` ends: past its `>`, with quoted values skipped.
+pub fn html.tag_end(doc: str, from: u64) -> u64 {
+    let n = doc.len()
+    let quote: u8 = 0
+    let i = from
+    // A quote opens a value only after `=`.
+    let after_eq = false
+    while i < n {
+        let b = doc.byte(i)
+        if quote != 0 {
+            if b == quote { quote = 0 }
+        } else if (b == '"' || b == '\'') && after_eq {
+            quote = b
+        } else if b == '>' {
+            return i + 1
+        }
+        if quote == 0 && b != ' ' && b != '\t' && b != '\n' && b != '\r' {
+            after_eq = b == '='
+        }
+        i += 1
+    }
+    n
+}
+
+priv fn html.is_alpha(b: u8) -> bool { (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') }
+
+priv fn html.is_alnum(b: u8) -> bool { html.is_alpha(b) || (b >= '0' && b <= '9') }
+
+/// Elements whose contents are never text, such as scripts and styles. A `<template>`'s
+/// contents are text, as jsoup reads them.
+priv fn html.raw_text(name: str) -> bool {
+    name == "script" || name == "style" || name == "noframes" || name == "xmp" || name == "iframe" || name == "noembed"
+}
+
+/// Where the `</name>` that closes an element opened before `from` starts, or the end.
+priv fn html.close_tag_start(doc: str, from: u64, name: str) -> u64 {
+    let n = doc.len()
+    let lower = doc[from..n].lower()
+    let pat = "</${name}"
+    let off: u64 = 0
+    loop {
+        let found = (try lower[off..lower.len()].find(pat)).ok() ?? return n
+        let at = from + off + found
+        let next = at + pat.len()
+        if next >= n || !html.is_alnum(doc.byte(next)) { return at }
+        off = off + found + pat.len()
+    }
+}
+
+/// Past the `</name>` that closes a raw-text element opened before `from`, or the end.
+priv fn html.close_tag_end(doc: str, from: u64, name: str) -> u64 {
+    let n = doc.len()
+    let lower = doc[from..n].lower()
+    let pat = "</${name}"
+    let off: u64 = 0
+    loop {
+        let found = (try lower[off..lower.len()].find(pat)).ok() ?? return n
+        let at = from + off + found
+        let next = at + pat.len()
+        // `</scriptx` doesn't close `<script>`.
+        if next >= n || !html.is_alnum(doc.byte(next)) { return html.tag_end(doc, next) }
+        off = off + found + pat.len()
+    }
+}
+
+/// Whether a tag separates the words around it: block elements and `<br>`.
+pub fn html.separates(name: str) -> bool {
+    let blocks: Vec<str> = [
+        "address", "article", "aside", "blockquote", "body", "br", "caption", "center", "col", "colgroup",
+        "dd", "details", "dialog", "dir", "div", "dl", "dt", "fieldset", "figcaption", "figure", "footer",
+        "form", "frameset", "h1", "h2", "h3", "h4", "h5", "h6", "head", "header", "hgroup", "hr", "html",
+        "legend", "li", "main", "menu", "nav", "ol", "optgroup", "option", "p", "section", "summary",
+        "table", "tbody", "td", "tfoot", "th", "thead", "title", "tr", "ul", "img", "video", "audio",
+        "canvas", "math", "svg",
+    ]
+    blocks.contains(name)
+}
+
+/// Runs of whitespace (and no-break spaces) as one space, trimmed.
+pub fn html.collapse(text: str) -> str {
+    let out = std.bytes.Bytes.new()
+    let space = false
+    let i: u64 = 0
+    while i < text.len() {
+        let b = text.byte(i)
+        if b == 0xc2 && i + 1 < text.len() && text.byte(i + 1) == 0xa0 {
+            space = true
+            i += 2
+            continue
+        }
+        i += 1
+        if b == ' ' || b == '\n' || b == '\r' || b == '\t' || b == 0x0c {
+            space = true
+            continue
+        }
+        if space && out.len() > 0 { out.push_byte(' ') }
+        space = false
+        out.push_byte(b)
+    }
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+/// `collapse`, with whitespace at either end kept as one space.
+priv fn html.collapse_edges(text: str) -> str {
+    let inner = html.collapse(text)
+    if inner.is_empty() { return if text.is_empty() { "" } else { " " } }
+    let lead = html.space_at(text, 0)
+    let trail = html.space_before(text, text.len())
+    "${if lead { " " } else { "" }}${inner}${if trail { " " } else { "" }}"
+}
+
+priv fn html.space_at(t: str, i: u64) -> bool {
+    if i >= t.len() { return false }
+    let b = t.byte(i)
+    b == ' ' || b == '\n' || b == '\r' || b == '\t' || b == 0x0c || (b == 0xc2 && i + 1 < t.len() && t.byte(i + 1) == 0xa0)
+}
+
+priv fn html.space_before(t: str, end: u64) -> bool {
+    if end == 0 { return false }
+    let b = t.byte(end - 1)
+    b == ' ' || b == '\n' || b == '\r' || b == '\t' || b == 0x0c || (b == 0xa0 && end >= 2 && t.byte(end - 2) == 0xc2)
+}
+
+priv fn html.trim_spaces(text: str) -> str {
+    let s: u64 = 0
+    let e = text.len()
+    while s < e && html.space_at(text, s) { s += if text.byte(s) == 0xc2 { 2 } else { 1 } }
+    while e > s && html.space_before(text, e) { e -= if text.byte(e - 1) == 0xa0 { 2 } else { 1 } }
+    text[s..e].clone()
+}
+
+/// `text` with its character references decoded, as in a document's text.
+pub fn html.decode(text: str) -> str { html.decode_in(text, false) }
+
+/// `value` with its character references decoded, as in an attribute value: a reference
+/// written without its `;` and followed by a letter, digit or `=` stays as it is
+/// (`?a=1&copy=2`).
+pub fn html.decode_attr(value: str) -> str { html.decode_in(value, true) }
+
+priv fn html.decode_in(text: str, attr: bool) -> str {
+    let out = std.bytes.Bytes.new()
+    let i: u64 = 0
+    while i < text.len() {
+        if text.byte(i) == '&' {
+            let (t, used) = html.reference_at(text, i, attr)
+            out.push_str(t)
+            i += used
+        } else {
+            out.push_byte(text.byte(i))
+            i += 1
+        }
+    }
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+/// The character reference at `text[at]` (an `&`): what it stands for and how many bytes it
+/// took. Something that isn't one stands for `&` and takes one byte.
+pub fn html.reference_at(text: str, at: u64, attr: bool) -> (str, u64) {
+    let n = text.len()
+    if at + 1 >= n { return ("&", 1) }
+    if text.byte(at + 1) == '#' {
+        let hex = at + 2 < n && (text.byte(at + 2) == 'x' || text.byte(at + 2) == 'X')
+        let start = if hex { at + 3 } else { at + 2 }
+        let j = start
+        let v: u64 = 0
+        while j < n {
+            let b = text.byte(j)
+            let d = if b >= '0' && b <= '9' { (b - '0').to_u64() } else if hex && b >= 'a' && b <= 'f' { (b - 'a' + 10).to_u64() } else if hex && b >= 'A' && b <= 'F' { (b - 'A' + 10).to_u64() } else { break }
+            if v < 0x110000 { v = v * (if hex { 16 } else { 10 }) + d }
+            j += 1
+        }
+        if j == start { return ("&", 1) }
+        let used = if j < n && text.byte(j) == ';' { j + 1 - at } else { j - at }
+        return (html.code_point(v), used)
+    }
+    // A name: letters and digits, then `;`.
+    let j = at + 1
+    while j < n && html.is_alnum(text.byte(j)) && j - at <= 32 { j += 1 }
+    if j == at + 1 { return ("&", 1) }
+    if j < n && text.byte(j) == ';' {
+        let name = text[at + 1..j].clone()
+        if html.entity(name) is .Some(v) { return (v, j + 1 - at) }
+    }
+    // A legacy name without its `;`: the longest one that starts here.
+    let best: u64 = 0
+    for k in 0..html.LEGACY_ENTITY_NAMES.len() {
+        let name = html.LEGACY_ENTITY_NAMES[k]
+        if name.len() > best && text[at + 1..n].starts_with(name) { best = name.len() }
+    }
+    if best == 0 { return ("&", 1) }
+    let end = at + 1 + best
+    if attr && end < n && (html.is_alnum(text.byte(end)) || text.byte(end) == '=') { return ("&", 1) }
+    let name = text[at + 1..end].clone()
+    match html.entity(name) {
+        .Some(v) => (v, best + 1),
+        .None => ("&", 1),
+    }
+}
+
+/// What the named reference `name` (without `&` and `;`) stands for.
+pub fn html.entity(name: str) -> Option<str> {
+    let lo: u64 = 0
+    let hi = html.ENTITY_NAMES.len()
+    while lo < hi {
+        let mid = (lo + hi) / 2
+        let c = html.ENTITY_NAMES[mid].cmp(name)
+        if c is .Equal { return .Some(html.ENTITY_VALUES[mid].clone()) }
+        if c is .Less { lo = mid + 1 } else { hi = mid }
+    }
+    .None
+}
+
+/// The text of numeric reference `v`, as HTML reads it: zero, a surrogate or past U+10FFFF is
+/// U+FFFD, and the C1 controls 0x80 to 0x9F are read as Windows-1252.
+pub fn html.code_point(v: u64) -> str {
+    let c1: Vec<u64> = [0x20ac, 0x81, 0x201a, 0x192, 0x201e, 0x2026, 0x2020, 0x2021, 0x2c6, 0x2030, 0x160, 0x2039, 0x152, 0x8d, 0x17d, 0x8f, 0x90, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022, 0x2013, 0x2014, 0x2dc, 0x2122, 0x161, 0x203a, 0x153, 0x9d, 0x17e, 0x178]
+    let cp = if v == 0 || v > 0x10ffff || (v >= 0xd800 && v <= 0xdfff) { 0xfffd } else if v >= 0x80 && v <= 0x9f { c1[v - 0x80] } else { v }
+    html.utf8(cp)
+}
+
+/// Code point `cp` as UTF-8.
+pub fn html.utf8(cp: u64) -> str {
+    let out = std.bytes.Bytes.new()
+    if cp < 0x80 {
+        out.push_byte(cp.to_u8())
+    } else if cp < 0x800 {
+        out.push_byte((0xc0 | (cp >> 6)).to_u8())
+        out.push_byte((0x80 | (cp & 0x3f)).to_u8())
+    } else if cp < 0x10000 {
+        out.push_byte((0xe0 | (cp >> 12)).to_u8())
+        out.push_byte((0x80 | ((cp >> 6) & 0x3f)).to_u8())
+        out.push_byte((0x80 | (cp & 0x3f)).to_u8())
+    } else {
+        out.push_byte((0xf0 | (cp >> 18)).to_u8())
+        out.push_byte((0x80 | ((cp >> 12) & 0x3f)).to_u8())
+        out.push_byte((0x80 | ((cp >> 6) & 0x3f)).to_u8())
+        out.push_byte((0x80 | (cp & 0x3f)).to_u8())
+    }
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+/// A start tag: its name (lower case) and its attributes in order, names lower case and values
+/// decoded. A repeated attribute keeps its first value, as HTML does.
+pub struct html.Tag {
+    pub name: str
+    pub attrs: Vec<(str, str)>
+}
+
+/// The value of attribute `name` (lower case), if the tag has it.
+pub fn html.Tag.attr(t: html.Tag, name: str) -> Option<str> {
+    for (k, v) in t.attrs {
+        if k == name { return .Some(v.clone()) }
+    }
+    .None
+}
+
+/// Every start tag named `name` (any case) in `doc`, outside comments and raw-text elements.
+pub fn html.tags(doc: str, name: str) -> Vec<html.Tag> {
+    let want = name.lower()
+    let out: Vec<html.Tag> = []
+    let n = doc.len()
+    let i: u64 = 0
+    while i < n {
+        let rel = (try doc[i..n].find("<")).ok() ?? break
+        let at = i + rel
+        match html.markup_at(doc, at) {
+            .Comment { end } | .Declaration { end } => i = end,
+            .Tag { name: tag, closing, end } => {
+                if !closing && tag == want { out.push(html.Tag { name: tag.clone(), attrs: html.attrs_of(doc, at + 1 + tag.len(), end) }) }
+                i = if !closing && html.raw_text(tag) { html.close_tag_end(doc, end, tag) } else { end }
+            },
+            .Text => i = at + 1,
+        }
+    }
+    out
+}
+
+/// The attributes between `from` (after the tag name) and `end` (past `>`).
+priv fn html.attrs_of(doc: str, from: u64, end: u64) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    let stop = if end > from && doc.byte(end - 1) == '>' { end - 1 } else { end }
+    let i = from
+    loop {
+        while i < stop && (doc.byte(i) == ' ' || doc.byte(i) == '\t' || doc.byte(i) == '\n' || doc.byte(i) == '\r' || doc.byte(i) == 0x0c || doc.byte(i) == '/') { i += 1 }
+        if i >= stop { return out }
+        let ns = i
+        while i < stop {
+            let b = doc.byte(i)
+            if b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == 0x0c || b == '/' || b == '=' { break }
+            i += 1
+        }
+        let key = doc[ns..i].lower()
+        while i < stop && (doc.byte(i) == ' ' || doc.byte(i) == '\t' || doc.byte(i) == '\n' || doc.byte(i) == '\r') { i += 1 }
+        let value = if i < stop && doc.byte(i) == '=' {
+            i += 1
+            while i < stop && (doc.byte(i) == ' ' || doc.byte(i) == '\t' || doc.byte(i) == '\n' || doc.byte(i) == '\r') { i += 1 }
+            if i < stop && (doc.byte(i) == '"' || doc.byte(i) == '\'') {
+                let q = doc.byte(i)
+                let vs = i + 1
+                let ve = vs
+                while ve < stop && doc.byte(ve) != q { ve += 1 }
+                i = if ve < stop { ve + 1 } else { ve }
+                html.decode_attr(doc[vs..ve].clone())
+            } else {
+                let vs = i
+                while i < stop && !(doc.byte(i) == ' ' || doc.byte(i) == '\t' || doc.byte(i) == '\n' || doc.byte(i) == '\r') { i += 1 }
+                html.decode_attr(doc[vs..i].clone())
+            }
+        } else { "" }
+        if key.is_empty() { continue }
+        let seen = for (k, _) in out {
+            if k == key { break true }
+        } else { false }
+        if !seen { out.push((key, value)) }
+    }
+}

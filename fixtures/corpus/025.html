@@ -1,0 +1,35 @@
+<h2 id="tl-dr"><a class="anchor" href="#tl-dr" aria-hidden="true"></a>
+TL;DR</h2>
+<ul>
+<li>On <strong>2027-02-01</strong>, <code>GET /api/v1/crates/{name}</code> will stop returning versions, keywords and categories by default.</li>
+<li>On the same day, <code>GET /api/v1/crates/{name}/versions</code> will always be paginated, with 10 versions per page by default.</li>
+<li><strong>API clients that ignore <code>meta.next_page</code> will silently miss versions after this change.</strong></li>
+<li>If you need the list of versions of a crate, consider using the <a rel="external" href="https://doc.rust-lang.org/cargo/reference/registry-index.html">sparse index</a> instead, which has no rate limits.</li>
+<li><code>cargo</code> does not use these endpoints and is unaffected.</li>
+</ul>
+<h2 id="what-is-changing"><a class="anchor" href="#what-is-changing" aria-hidden="true"></a>
+What is changing?</h2>
+<p><code>GET /api/v1/crates/{name}</code> currently returns everything we know about a crate, unless the <code>include</code> query parameter asks for something more specific. After the change, the default response will be the same as for <code>?include=downloads</code> today:</p>
+<ul>
+<li>The <code>versions</code>, <code>keywords</code> and <code>categories</code> fields will be <code>null</code>, both at the top level and inside the <code>crate</code> object. Our <a rel="external" href="https://crates.io/api/openapi.json">OpenAPI description</a> already declares these fields as nullable. All other fields of the <code>crate</code> object, like <code>max_version</code> and <code>default_version</code>, stay the same.</li>
+<li><code>?include=keywords</code>, <code>?include=categories</code> and <code>?include=default_version</code> will keep working.</li>
+<li><code>?include=versions</code> and <code>?include=full</code> will return a "400 Bad Request" error that points to the <code>/versions</code> endpoint.</li>
+</ul>
+<p><code>GET /api/v1/crates/{name}/versions</code> currently returns all versions at once, unless the <code>per_page</code> query parameter is used. After the change, requests without <code>per_page</code> will return only the first 10 versions. The maximum stays at 100 versions per page.</p>
+<h2 id="why-change-it"><a class="anchor" href="#why-change-it" aria-hidden="true"></a>
+Why change it?</h2>
+<p>Traffic and server load on crates.io have increased significantly over the past few years, and <code>GET /api/v1/crates/{name}</code> is our busiest API endpoint, with roughly 62 million requests per week.</p>
+<p>By default, this endpoint returns every version of a crate, including the full feature list of each version. Several crates have hundreds of versions by now, and that number will only keep increasing. For some of them, the response is already several megabytes in size, even if the client only needs the basic crate metadata, which fits into about 1 kB.</p>
+<p>Returning only the basic metadata by default and paginating the list of versions keeps these responses small, no matter how many versions a crate has. This helps us keep the crates.io API fast and reliable as the ecosystem continues to grow.</p>
+<h2 id="how-to-migrate"><a class="anchor" href="#how-to-migrate" aria-hidden="true"></a>
+How to migrate?</h2>
+<p><strong>If you need the versions of a crate, try the <a rel="external" href="https://doc.rust-lang.org/cargo/reference/registry-index.html">sparse index</a> first.</strong> It has all versions of a crate in a single file, including their dependencies, features, checksums, yanked status, minimum supported Rust version and publish time. For example, the data for <code>serde</code> is available at <a rel="external" href="https://index.crates.io/se/rd/serde">https://index.crates.io/se/rd/serde</a>. The index has no rate limits, and <code>cargo</code> uses it too.</p>
+<p>If you need data that is not in the index, such as download counts, licenses or crate descriptions, you can keep using the API. What you need to do depends on the data that you are using:</p>
+<ul>
+<li><strong>Crate metadata only</strong>, including <code>max_version</code> or <code>default_version</code>: You don't need to change your requests. If your client parses the <code>versions</code>, <code>keywords</code> or <code>categories</code> fields, make sure that it accepts <code>null</code> for them, or stop parsing them if you don't use them.</li>
+<li><strong>Keywords or categories</strong>: Request them explicitly, for example with <code>?include=keywords,categories,downloads</code>.</li>
+<li><strong>Details of the default version</strong>: Use <code>?include=default_version</code>, or request a specific version from <code>GET /api/v1/crates/{name}/{version}</code>.</li>
+<li><strong>All versions</strong>: If the index does not have the data you need, use <code>GET /api/v1/crates/{name}/versions?per_page=100</code> and keep following <code>meta.next_page</code> until it is <code>null</code>. Note that <code>meta.next_page</code> only contains the query string for the next page, not the full URL. Each page counts as a separate request, so please stick to the limit of 1 request per second from our <a rel="external" href="https://crates.io/data-access">data access policy</a>.</li>
+</ul>
+<p>All of these options already work today, so you can migrate your API clients before the change takes effect. If you don't know which data source is best suited for you, take a look at <a rel="external" href="https://crates.io/data-access">the crates.io data access page</a>.</p>
+<p>If you want to follow the progress on these changes, you can subscribe to the <a rel="external" href="https://github.com/rust-lang/crates.io/issues/15347">tracking issue</a>. If you have questions or if this change causes problems for you, please let us know there or on Zulip (<a rel="external" href="https://rust-lang.zulipchat.com/#narrow/channel/318791-t-crates-io">#t-crates-io</a>).</p>

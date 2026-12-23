@@ -1,0 +1,47 @@
+namespace html
+
+/// Where html.text and jsoup knowingly differ: `&#xD800;` (a surrogate) is U+FFFD, as the HTML
+/// standard says (§13.2.5.80), where jsoup writes `?`. The test compares those files with that
+/// one difference undone.
+priv fn jsoup_quirks(text: str) -> str { text.replace("\u{fffd} \u{fffd} \u{2014}", "\u{fffd} ? \u{2014}") }
+
+/// Each corpus file's text against what jsoup 1.24.1's `Document.text()` gives for it
+/// (`fixtures/expected`, written by `tools/jsoup-expected.sh`).
+/// `fixtures/local/` holds third-party content checked on a developer's machine but not
+/// redistributed; it's checked when it's there.
+priv fn corpus_mismatches(dir: str) -> Vec<(str, str, str)> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let out: Vec<(str, str, str)> = []
+    let entries = (try std.sys.Fs.list("${dir}/corpus")).ok() ?? return out
+    for e in entries {
+        if !(e.kind is .File) { continue }
+        let doc = std.sys.Fs.read_text("${dir}/corpus/${e.name}")?
+        let want = std.sys.Fs.read_text("${dir}/expected/${e.name}.txt")?
+        let got = jsoup_quirks(html.text(doc))
+        if got != want { out.push((e.name.clone(), want, got)) }
+    }
+    out
+}
+
+priv fn first_difference(a: str, b: str) -> u64 {
+    let n = if a.len() < b.len() { a.len() } else { b.len() }
+    for i in 0..n {
+        if a.byte(i) != b.byte(i) { return i }
+    }
+    n
+}
+
+test "corpus: html.text gives jsoup's Document.text() for real feed content and pages" {
+    provide { std.sys.Host } {
+        let bad = corpus_mismatches("fixtures")?
+        for m in corpus_mismatches("fixtures/local")? { bad.push(m.clone()) }
+        for (name, want, got) in bad {
+            let at = first_difference(want, got)
+            let from = if at > 60 { at - 60 } else { 0 }
+            let w_end = if at + 60 < want.len() { at + 60 } else { want.len() }
+            let g_end = if at + 60 < got.len() { at + 60 } else { got.len() }
+            let _ = dbg((name.clone(), want[from..w_end].clone(), got[from..g_end].clone()))
+        }
+        let _ = dbg(bad.len())
+        assert bad.is_empty()
+    }
+}

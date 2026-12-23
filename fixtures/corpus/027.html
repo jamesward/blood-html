@@ -1,0 +1,14 @@
+<p>The Rust team has published a new point release of Rust, 1.100.1. Rust is a programming language that is empowering everyone to build reliable and efficient software.</p>
+<p>If you have a previous version of Rust installed via rustup, getting Rust 1.100.1 is as easy as:</p>
+<pre class="giallo z-l-code z-d-code" ><code data-lang="shellsession"><span class="giallo-l"><span>$</span><span> rustup update stable</span></span></code></pre>
+<p>If you don't have it already, you can get <a rel="external" href="https://www.rust-lang.org/install.html"><code>rustup</code></a> from the appropriate page on our website.</p>
+<p>If you'd like to help us out by testing future releases, you might consider updating locally to use the beta channel (<code>rustup default beta</code>) or the nightly channel (<code>rustup default nightly</code>). Please <a rel="external" href="https://github.com/rust-lang/rust/issues/new/choose">report</a> any bugs you might come across!</p>
+<h2 id="what-s-in-1-100-1"><a class="anchor" href="#what-s-in-1-100-1" aria-hidden="true"></a>
+What's in 1.100.1</h2>
+<p>Rust 1.100.1 fixes a <a rel="external" href="https://github.com/rust-lang/rust/issues/166229">regression where some types were not inferred as having <code>Iterator</code> impls</a>.</p>
+<p>We reverted a change to the unstable <code>const</code> version of <code>Iterator</code> in Rust 1.100.0,
+which cannot actually be used by stable code, but accidentally prevented some types
+with valid <code>Iterator</code> impls from being seen as actually implementing <code>Iterator</code>.</p>
+<h3 id="contributors-to-1-100-1"><a class="anchor" href="#contributors-to-1-100-1" aria-hidden="true"></a>
+Contributors to 1.100.1</h3>
+<p>Many people came together to create Rust 1.100.1. We couldn't have done it without all of you. <a rel="external" href="https://thanks.rust-lang.org/rust/1.100.1/">Thanks!</a></p>

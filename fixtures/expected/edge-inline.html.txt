@@ -1,0 +1,1 @@
+Mix of em, strong, code(), Ctrl+C, 2 and x; a link. Unicode: café naïve 日本語 emoji 🎉 ☃ and smart “quotes” ‘single’. UPPER CASE TAGS

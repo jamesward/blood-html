@@ -1,0 +1,13 @@
+namespace html
+
+test "readme: text and tags" {
+    let text = html.text("<p>Hello <b>world</b> &amp; friends</p><p>again</p>")
+    assert text == "Hello world & friends again"
+    let page = "<head><link rel=\"alternate\" href=\"/feed.xml\"><link rel=\"icon\" href=\"/i.png\"></head>"
+    let links = html.tags(page, "link")
+    let feeds = links.filter { l => l.attr("rel") == .Some("alternate") }
+    assert feeds.len() == 1
+    assert feeds[0].attr("href") == .Some("/feed.xml")
+    assert html.decode_attr("?a=1&copy=2") == "?a=1&copy=2"
+    assert html.decode("&#128;") == "\u{20ac}"
+}
