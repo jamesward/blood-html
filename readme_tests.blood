@@ -3,6 +3,8 @@ namespace html
 test "readme: text and tags" {
     let text = html.text("<p>Hello <b>world</b> &amp; friends</p><p>again</p>")
     assert text == "Hello world & friends\n\nagain"
+    let line = html.line("<p>Hello <b>world</b></p><p>again</p>")
+    assert line == "Hello world again"
     let page = "<head><link rel=\"alternate\" href=\"/feed.xml\"><link rel=\"icon\" href=\"/i.png\"></head>"
     let links = html.tags(page, "link")
     let feeds = links.filter { l => l.attr("rel") == .Some("alternate") }
@@ -10,6 +12,77 @@ test "readme: text and tags" {
     assert feeds[0].attr("href") == .Some("/feed.xml")
     assert html.decode_attr("?a=1&copy=2") == "?a=1&copy=2"
     assert html.decode("&#128;") == "\u{20ac}"
+}
+
+test "readme: parse" {
+    let d = html.parse("<ul id=\"menu\"><li>Home<li><a href=\"/about\">About</a></ul>")
+    let menu = d.first("ul") ?? return assert false
+    let items = d.children(menu)
+    assert items.len() == 2
+    let link = d.select_first("li > a[href]") ?? return assert false
+    assert d.attr(link, "href") == .Some("/about")
+    assert d.outer_html(menu) == "<ul id=\"menu\"><li>Home</li><li><a href=\"/about\">About</a></li></ul>"
+}
+
+@derive(html.Extract)
+pub struct readme.Blog {
+    @html.Extract(select: "head > title")
+    title: Option<str>
+    @html.Extract(select: "link[rel=alternate]", attr: "href")
+    feeds: Vec<html.Url>
+    @html.Extract(select: "article")
+    posts: Vec<readme.Post>
+}
+
+@derive(html.Extract)
+pub struct readme.Post {
+    @html.Extract(select: "h2")
+    title: str
+    @html.Extract(select: "time", attr: "datetime")
+    published: Option<str>
+}
+
+test "readme: extract" {
+    let page = "<title>Notes</title><link rel=\"alternate\" href=\"/feed.xml\"><article><h2>One</h2><time datetime=\"2026-12-23\">today</time></article><article><h2>Two</h2></article>"
+    let blog = html.extract<readme.Blog>(page) ?? return assert false
+    assert blog.title == .Some("Notes")
+    assert blog.feeds.len() == 1
+    assert blog.posts.len() == 2
+    assert blog.posts[0].published == .Some("2026-12-23")
+    assert blog.posts[1].title == "Two"
+}
+
+@derive(Copy, html.Policy)
+pub enum readme.Summary { P, A, Em, Strong, Code, Pre, Ul, Ol, Li, Br, Img, Blockquote }
+
+test "readme: clean" {
+    let safe = html.clean<readme.Summary>("<p onclick=\"x()\">Hi <a href=\"javascript:y()\">there</a><script>z()</script></p>")
+    assert safe.as_str() == "<p>Hi there</p>"
+}
+
+test "readme: check" {
+    let problem = html.check("<div>\n<p>\n<div>x</div></p></div>")
+    assert problem == .Some(html.Problem { line: 3, reason: "<div> can't stand here: this holds phrasing content" })
+}
+
+@derive(html.Template)
+@html.Template(src: """
+    <article><h2>{{title}}</h2>{{#if draft}}<p class="draft">Draft</p>{{/if}}
+    <ul>{{#each tags as t}}<li>{{t}}</li>{{/each}}</ul></article>
+    """)
+pub struct readme.Card {
+    title: str
+    draft: bool
+    tags: Vec<str>
+}
+
+test "readme: lenses" {
+    let card = readme.Card { title: "Lenses", draft: true, tags: ["html", "blood"] }
+    let page = html.render(card).into_str()
+    let back = html.extract<readme.Card>(page) ?? return assert false
+    assert back.title == "Lenses"
+    assert back.draft
+    assert back.tags == ["html", "blood"]
 }
 
 @derive(html.Item)

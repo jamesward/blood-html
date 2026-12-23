@@ -1,37 +1,149 @@
 # blood-html
 
-HTML for [Blood](https://github.com/anomalyco/blood), read and written. Reading: the text of a
-document or fragment, character references decoded as HTML defines them, and start tags with
-their attributes. Writing: templates checked when the program is compiled, with every value
-escaped. Package and namespace `html`. Pure Blood, no I/O.
+HTML for [Blood](https://github.com/anomalyco/blood), read and written, with one description of
+HTML behind both: `spec.blood`, which says for each element where it may stand, what it may
+hold and which attributes it may carry, with what values. Package and namespace `html`. Pure
+Blood, no I/O.
+
+- **Reading:** `html.parse` builds a tree by HTML's rules; `html.text` gives the text a browser
+  shows; selectors find elements; `@derive(html.Extract)` reads a typed struct from a page, its
+  selectors checked when compiled; `html.clean` makes markup safe to show by a policy that's an
+  enum.
+- **Writing:** templates on structs, checked when compiled against the spec and the struct's
+  fields, every value escaped; `html.check` holds any markup to the same rules.
+- **Both:** every template is a lens: it reads back the page it renders.
 
 > Blood is pre-alpha, and so is this library.
 
+## Reading HTML
+
+### `html.parse(src)`
+
+A document as a tree (`html.Doc`), built the way HTML's tree construction builds one, as far as
+the elements in `spec.blood` go: void elements; the end tags a start tag implies (a block closes
+an open `p`, an `li` the open `li`, a `dd` or `dt` the open one, a heading an open heading, an
+`option` the open option); the `tbody` and `tr` that rows and cells are put in, and content
+misplaced in a table moved before it; `head` and `body` made when they're missing; raw text in
+`script` and `style`; `textarea` and `title` holding text only; SVG and MathML, with their names'
+case. CR LF reads as LF.
+
 ```blood
-let text = html.text("<p>Hello <b>world</b> &amp; friends</p><p>again</p>")
-// "Hello world & friends again"
-let links = html.tags(page, "link")
-let feeds = links.filter { l => l.attr("rel") == .Some("alternate") }
+let d = html.parse("<ul id=\"menu\"><li>Home<li><a href=\"/about\">About</a></ul>")
+let menu = d.first("ul") ?? return
+let items = d.children(menu)        // the two li elements
+let link = d.select_first("li > a[href]") ?? return
+let href = d.attr(link, "href")     // .Some("/about")
+let markup = d.outer_html(menu)     // "<ul id=\"menu\"><li>Home</li><li><a href=\"/about\">About</a></li></ul>"
 ```
 
-## `html.text(doc)`
+Node `0` is the root. `d.node(id)` is an `html.Node` (its `kind`, `name`, `attrs`, `text`,
+`parent`, `children`); `d.name`, `d.attr`, `d.children`, `d.parent`, `d.descendants`,
+`d.elements`, `d.first(name)`, `d.body()`, `d.inner_html` and `d.outer_html` read it.
 
-The text a reader sees, the way jsoup's `Document.text()` gives it:
+### `html.text(src)`
 
-- Tags and comments are dropped. `<script>`, `<style>`, `<noframes>`, `<iframe>`,
-  `<noembed>` and `<xmp>` are dropped with their contents.
-- Character references are decoded (below).
-- Block elements and `<br>` separate the words around them; inline elements don't
-  (`<span>in</span><span>line</span>` is `inline`).
-- Runs of whitespace, no-break spaces included, become one space, and the result is trimmed.
-  Inside `<pre>`, `<listing>` and `<textarea>`, text is kept as written. A newline right after
-  `<pre>` or `<textarea>` isn't part of its text.
-- `<textarea>` and `<title>` hold text only: a tag inside them is text.
-- A `<` that starts no tag (`5 < 6`, `I <3 it`) is text.
+The text a browser shows: HTML's `innerText`, with what's a block taken from the content models:
 
-It reads the markup in one pass and builds no tree, so markup that relies on the HTML
-parser's error recovery is read leniently rather than exactly. It's checked against jsoup on a
-corpus of real feed content and pages, plus edge cases (see Testing).
+- Elements that stand in flow content but not phrasing content (`p`, `div`, `li`, `h2`,
+  `blockquote`, `table`, ...) are on lines of their own, and a `p` has a blank line before and
+  after it. `br` is a newline. A table's cells are separated by tabs and its rows by newlines.
+- Runs of whitespace are one space, and spaces at a line's start and end go, except in `pre`,
+  `textarea` and `listing`, whose text is kept as written.
+- What isn't rendered is left out: `head`, `script`, `style`, `template`, `noscript`,
+  `datalist`, images and other embedded content, SVG, elements with `hidden`, and a closed
+  `details` but its `summary`. Of an element that isn't rendered itself (a `title`),
+  `d.text(id)` gives its text content.
+
+```blood
+let text = html.text("<p>Hello <b>world</b> &amp; friends</p><p>again</p>")
+// "Hello world & friends\n\nagain"
+let line = html.line("<p>Hello <b>world</b></p><p>again</p>")
+// "Hello world again"
+```
+
+`html.line` is the same text on one line. `d.text(id)` is one node's.
+
+### Selectors
+
+`d.select(sel)` answers the elements CSS selector `sel` matches, in document order;
+`d.select_in(id, sel)` those under `id`, and `d.select_first(sel)` the first. Supported: type
+(`p`, `*`), `#id`, `.class`, attribute tests (`[href]`, `[rel=alternate]`, `~=`, `^=`, `$=`, `*=`,
+`|=`, quoted or bare values), `:first-child`, `:last-child`, `:only-child`, `:nth-child(n)`,
+`:empty`, combinators (descendant, `>`, `+`, `~`), lists (`a, b`), and a leading `>` for
+children of where it's run (`> li`). `html.Selector.parse(s)` answers why a selector isn't one.
+
+### `@derive(html.Extract)`: typed queries
+
+A struct whose fields say what to read from a page, each with a selector:
+
+```blood
+@derive(html.Extract)
+pub struct readme.Blog {
+    @html.Extract(select: "head > title")
+    title: Option<str>
+    @html.Extract(select: "link[rel=alternate]", attr: "href")
+    feeds: Vec<html.Url>
+    @html.Extract(select: "article")
+    posts: Vec<readme.Post>
+}
+
+@derive(html.Extract)
+pub struct readme.Post {
+    @html.Extract(select: "h2")
+    title: str
+    @html.Extract(select: "time", attr: "datetime")
+    published: Option<str>
+}
+
+let blog = html.extract<readme.Blog>(page)
+```
+
+A field's selector runs where the struct is read: the document for `html.extract`, each match
+for a nested struct. Its type says how many matches it takes: a `Vec` every one, an `Option` the
+first if any, anything else the first, which must be there (else the struct reads as `None`).
+With `attr`, a match gives that attribute: an `html.Url` for a URL attribute (only URLs it may
+hold are kept), a `u64` or `i64` for a number attribute, a `bool` for a boolean one (whether the
+first match has it), an enum whose variants name the values (or a `str`) for one with a fixed
+set, a `str` for any other. Without, its text: a `str`, a number or an enum; a `bool` for whether
+anything matches; another `html.Extract` struct, read at each match.
+
+The deriver checks each selector against the spec and each field's type against what it reads.
+These don't compile:
+
+- an element or attribute the spec doesn't know (`artcle`, `p[href]`), or a value a fixed-value
+  attribute can't hold (`input[type=bogus]`);
+- a selector that never matches: `ul > p`, `a a`, `img span`, `form form`, and `table > tr` (once
+  parsed, a table's rows are in a `tbody`);
+- an `attr` the element doesn't have, or a type that doesn't fit it: a `str` for an `href`, a
+  `str` for a `width`, a `u64` for a `checked`; and `html.SafeHtml` for markup from a page, which
+  isn't safe until `html.clean` makes it so.
+
+### `html.clean`: a sanitizer the spec defines
+
+```blood
+@derive(Copy, html.Policy)
+pub enum readme.Summary { P, A, Em, Strong, Code, Pre, Ul, Ol, Li, Br, Img, Blockquote }
+
+let safe = html.clean<readme.Summary>("<p onclick=\"x()\">Hi <a href=\"javascript:y()\">there</a><script>z()</script></p>")
+// "<p>Hi there</p>", an html.SafeHtml a template may hold
+```
+
+A policy is an enum of the elements to keep (`H2` is `h2`). The deriver refuses a name that isn't
+an element, and the elements a cleaned fragment can't safely hold: `script`, `style`, `iframe`,
+`object`, `embed`, forms and their controls, `svg`, `math`, media, and the document's own.
+Cleaning parses the markup and writes the body's content again:
+
+- An element the policy keeps, where its parent may hold it (else its content stands in its
+  place), with the attributes it may carry: its own from the spec, and `title`, `lang` and
+  `dir`; never an `on*` handler, `style`, `id`, `class`, `name`, `target`, `form`, ARIA or `data-*`.
+  Each is kept only with a value it may hold: a URL that's relative, `http`, `https` or `mailto`,
+  a number that's one, a fixed value that's among its values, a language tag, a date.
+- Another element's content in its place; what's never shown (`script`, `style`, `template`,
+  `iframe`, `object`, `svg`, form controls, media) dropped with its content; comments dropped.
+- An `a` without a URL it keeps loses its tag, an `img` without one goes, and an `img` without
+  `alt` gets `alt=""`. Text where only elements may stand goes.
+
+What it writes passes `html.check`.
 
 ## References
 
@@ -233,27 +345,83 @@ full syntax of `pattern` (it's read for balance, not compiled) or of media featu
 what a `{{...}}` in a date, a language tag or a MIME type holds. Templates don't
 write `frameset` or the obsolete elements.
 
+### `html.check`: the rules, for any markup
+
+`html.check(src)` holds markup that isn't a template (a page in a file, another tool's output) to
+the rules templates are held to, and answers the first problem as an `html.Problem` (its `line`
+and `reason`), or `None`. It's a whole page when it starts with `<!doctype html>`, else flow
+content; `html.check_as(src, .Phrasing)` (or `.Items`, `.Page`) says which. It reads strictly, as
+templates are read: attribute values quoted, elements closed in order. `d.check()` checks a
+parsed document as the parser repaired it.
+
+```blood
+let problem = html.check("<div>\n<p>\n<div>x</div></p></div>")
+// .Some(html.Problem { line: 3, reason: "<div> can't stand here: this holds phrasing content" })
+```
+
+### Templates as lenses
+
+Every template reads back what it renders: `@derive(html.Template)` (and `Inline`, `Item`,
+`Document`) also derives `html.Extract`, whose `extract_at` matches a page against the template
+and reads the struct from what its holes captured.
+
+```blood
+@derive(html.Template)
+@html.Template(src: """
+    <article><h2>{{title}}</h2>{{#if draft}}<p class="draft">Draft</p>{{/if}}
+    <ul>{{#each tags as t}}<li>{{t}}</li>{{/each}}</ul></article>
+    """)
+pub struct readme.Card {
+    title: str
+    draft: bool
+    tags: Vec<str>
+}
+
+let card = readme.Card { title: "Lenses", draft: true, tags: ["html", "blood"] }
+let page = html.render(card).into_str()
+let back = html.extract<readme.Card>(page)    // .Some(card), field for field
+```
+
+The template is parsed as a page is (with markers for its holes and blocks), so it's compared with
+the page after the same repairs. An element matches an element of its name that has the
+template's attributes; text matches text, whitespace runs matching any; a hole captures the text
+in its place (the shortest that lets the rest match), or all of an element it's the whole content
+of; `{{#each}}` repeats while it can, `{{#if}}` tries its first branch, then the second, and
+`{{#match}}` its cases in order. A nested template is matched where its hole is.
+
+Fields come back by type: a `str`, an `html.Url`, a number; a `bool` from `{{#if}}` or a
+boolean attribute; an `Option` from `{{#if x as v}}`; a `Vec` from `{{#each}}`; an enum from the
+`{{#match}}` case (or `{{else}}`) or the attribute value; structs, nested templates or not; an
+`html.SafeHtml` as the text it held, escaped. A template whose fields can't all be read from a
+page (a `Map`, an enum with payloads) reads as `None`.
+
+A fragment template reads from what node `node` holds: `html.Extract.extract_at<T>(d, node)`
+(`html.extract` reads a fragment from the body, an `html.Item` from the list it's given).
+
 ## Testing
 
 ```sh
-blood test     # unit tests, the corpus, and jsoup in Docker when a daemon answers
+blood test
 blood check && blood lint
 ```
 
 | File | Covers |
 |---|---|
-| `html_tests.blood` | Text, whitespace, raw text, truncated markup, references, tags, a rendered page's id problems |
-| `corpus_tests.blood` | `html.text` of each file in `fixtures/corpus` against `fixtures/expected`: jsoup 1.24.1's `Document.text()` of it |
-| `jsoup_tests.blood` | Runs jsoup in Docker on the corpus, so `fixtures/expected` can't go stale |
+| `html_tests.blood` | `html.text` and `html.line`, references, tags, a rendered page's id problems |
+| `parse_tests.blood` | The tree: head and body, implied end tags, void elements, raw text, tables, SVG and MathML, queries |
+| `select_tests.blood` | Selectors: types, ids, classes, attributes, combinators, pseudo-classes, what isn't one |
+| `extract_tests.blood`, `extract_refusal_tests.blood` | `@derive(html.Extract)`, and what it refuses (on a schema built in the test) |
+| `clean_tests.blood` | `html.clean` and policies: what's kept, what goes, where content fits, that the result checks |
+| `check_tests.blood` | `html.check`, `html.check_as` and `d.check()` |
+| `corpus_tests.blood` | `html.text` of each file in `fixtures/corpus` against `fixtures/expected`, its reviewed output |
 | `write_tests.blood` | URLs, escaping, trusted markup |
 | `template_tests.blood` | Templates: holes, blocks (`each`, `if` on a `bool` or an `Option`, `match`), nesting, escaping, documents, tables, forms, media, scripts |
 | `template_refusal_tests.blood` | What templates refuse, with the deriver run on a schema built in the test |
+| `lens_tests.blood` | Templates reading back what they render: lists, nested templates, options, enums, tables, pages |
 | `readme_tests.blood` | This README's examples |
 
 The committed corpus holds items from the Rust and Go blogs (licensed for redistribution), three
-web pages and eight files of edge cases. A wider one, 89 documents from 15 other news and blog feeds and sites,
-was checked too, but isn't redistributed: put such files in the gitignored `fixtures/local/corpus`
-and the tests check them as well. `tools/jsoup-expected.sh` rewrites the expected text with
-Docker. One difference from
-jsoup is deliberate: `&#xD800;` (a surrogate) is U+FFFD, as the HTML standard says, where
-jsoup writes `?`.
+web pages and eight files of edge cases. More documents can go in the gitignored
+`fixtures/local/corpus`, and the tests check them as well. When `html.text` changes,
+`HTML_WRITE_EXPECTED=1 blood test corpus_tests.blood` writes the expected text afresh; review the
+diff before committing it.
