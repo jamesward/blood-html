@@ -1,0 +1,419 @@
+/// Typed queries: a struct whose fields say what to read from a page, each with a selector, the
+/// deriver checking every selector against `spec.blood` and every field's type against what the
+/// selector gives.
+///
+///     @derive(html.Extract)
+///     pub struct PageInfo {
+///         @html.Extract(select: "head > title")
+///         title: Option<str>
+///         @html.Extract(select: "link[rel=alternate]", attr: "href")
+///         feeds: Vec<html.Url>
+///         @html.Extract(select: "article")
+///         posts: Vec<Post>
+///     }
+///
+/// A field's `select` is a selector (`html.Selector`) run where the struct is read: the document
+/// for `html.extract`, a match for a nested struct. Its type says how many matches it takes: a
+/// `Vec` is every one, an `Option` the first if any, and anything else the first, which must be
+/// there (else the struct isn't read: `None`). What a match gives:
+///
+/// - With `attr`: that attribute, which the selected element must have. A URL attribute (`href`,
+///   `src`) is an `html.Url` (only the URLs it may hold are kept); a number attribute (`width`,
+///   `colspan`) a `u64` or `i64`; a boolean attribute (`disabled`) a `bool`, whether the first
+///   match has it; an attribute with a fixed set of values (`type`, `dir`) an enum whose
+///   variants name them, or a `str`; any other a `str`.
+/// - Without: its text (`innerText`) as a `str`, a number, or an enum; a `bool` for whether any
+///   element matches; another `html.Extract` struct read at each match.
+///
+/// Refused when compiled: a selector that doesn't parse, names an element or attribute the spec
+/// doesn't know, tests a fixed-value attribute for a value it can't hold, or can never match
+/// (`ul > p`; `table > tr`, whose rows are in a `tbody` once parsed; `a a`); an `attr` the
+/// element doesn't have; and a field type that doesn't fit (`str` for an `href`, `SafeHtml` for
+/// markup from a page, which isn't safe: `html.clean` makes it so).
+namespace html
+
+/// What `@html.Extract(...)` on a field carries.
+pub struct html.ExtractAttrs {
+    /// The selector.
+    pub select: str = ""
+    /// The attribute to read, or `""` for the text.
+    pub attr: str = ""
+}
+
+/// A struct read from a document.
+@deriver(html.derive_extract, attrs: html.ExtractAttrs, uses: [html.ex_nodes, html.ex_texts, html.ex_attrs, html.ex_urls, html.ex_u64s, html.ex_i64s, html.ex_has, html.ex_any, html.ex_each, html.first, html.first_str, html.is_some, html.unwrap_some, std.Option])
+pub trait html.Extract {
+    /// Reads `Self` at node `node` of `doc`: `None` when a field that must be there isn't.
+    fn extract_at(doc: html.Doc, node: u64) -> Option<Self>
+}
+
+/// `T` read from document `src`.
+pub fn html.extract<T: html.Extract>(src: str) -> Option<T> {
+    let d = html.parse(src)
+    html.Extract.extract_at<T>(d, 0)
+}
+
+/// `T` read from a parsed document.
+pub fn html.Doc.extract<T: html.Extract>(d: html.Doc) -> Option<T> { html.Extract.extract_at<T>(d, 0) }
+
+// The generated code's helpers.
+
+pub fn html.ex_nodes(d: html.Doc, node: u64, sel: str) -> Vec<u64> { d.select_in(node, sel) }
+
+pub fn html.ex_texts(d: html.Doc, nodes: Vec<u64>) -> Vec<str> {
+    let out: Vec<str> = []
+    for n in nodes { out.push(d.text(n)) }
+    out
+}
+
+pub fn html.ex_attrs(d: html.Doc, nodes: Vec<u64>, name: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for n in nodes { if d.attr(n, name) is .Some(v) { out.push(v) } }
+    out
+}
+
+pub fn html.ex_urls(v: Vec<str>) -> Vec<html.Url> {
+    let out: Vec<html.Url> = []
+    for s in v { if html.Url.parse(s.trim()) is .Some(u) { out.push(u) } }
+    out
+}
+
+pub fn html.ex_u64s(v: Vec<str>) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for s in v { if (try std.num.parse_u64(s.trim())).ok() is .Some(n) { out.push(n) } }
+    out
+}
+
+pub fn html.ex_i64s(v: Vec<str>) -> Vec<i64> {
+    let out: Vec<i64> = []
+    for s in v { if (try std.num.parse_i64(s.trim())).ok() is .Some(n) { out.push(n) } }
+    out
+}
+
+/// Whether the first of `nodes` has attribute `name`.
+pub fn html.ex_has(d: html.Doc, nodes: Vec<u64>, name: str) -> bool {
+    if nodes.is_empty() { return false }
+    d.attr(nodes[0], name).is_some()
+}
+
+/// Whether anything matched.
+pub fn html.ex_any(nodes: Vec<u64>) -> bool { !nodes.is_empty() }
+
+/// `T` read at each of `nodes`, the ones it can be.
+pub fn html.ex_each<T: html.Extract>(d: html.Doc, nodes: Vec<u64>) -> Vec<T> {
+    let out: Vec<T> = []
+    for n in nodes { if html.Extract.extract_at<T>(d, n) is .Some(v) { out.push(v) } }
+    out
+}
+
+pub fn html.first<T: std.Clone>(v: Vec<T>) -> Option<T> { if v.is_empty() { .None } else { .Some(v[0].clone()) } }
+
+/// The first of `v` in lower case and trimmed, or `""`.
+pub fn html.first_str(v: Vec<str>) -> str { if v.is_empty() { "" } else { v[0].trim().lower() } }
+
+// ── The deriver ─────────────────────────────────────────────────────────────────────────────
+
+priv fn ex_refuse(field: str, reason: str) -> std.meta.Refused { std.meta.Refused { field: field.clone(), reason: "`${field}`: ${reason}" } }
+
+/// An element a selector names: an HTML one, an SVG or MathML one, or a custom one.
+priv fn known_element(tag: str) -> Option<html.Element> {
+    let t = tag.lower()
+    if html.element(t) is .Some(e) { return .Some(e) }
+    if html.math_element(t) is .Some(e) { return .Some(e) }
+    for n in svg_names() { if n.lower() == t { return html.svg_element(n) } }
+    .None
+}
+
+priv fn svg_names() -> Vec<str> {
+    ["svg", "g", "defs", "symbol", "use", "title", "desc", "metadata", "switch", "view", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "tspan", "textPath", "image", "a", "linearGradient", "radialGradient", "stop", "clipPath", "mask", "pattern", "marker", "filter", "mpath"]
+}
+
+/// Whether an element named `tag` may carry attribute `name`.
+priv fn carries(e: html.Element, name: str) -> bool {
+    e.custom || e.foreign_attrs() || html.is_global_attr(name) || e.attrs.contains(name)
+}
+
+/// SVG and MathML elements take any attribute.
+priv fn html.Element.foreign_attrs(e: html.Element) -> bool { e.holds == .Svg || e.holds == .Math }
+
+/// Checks a selector can match something in a parsed document, as `spec.blood` describes one.
+priv fn check_selector(field: str, sel: html.Selector) fails { std.meta.Refused } {
+    for c in sel.alternatives {
+        let tags: Vec<Option<html.Element>> = []
+        for comp in c.compounds {
+            let e = if comp.tag.is_empty() { Option<html.Element>.None } else {
+                Option<html.Element>.Some(known_element(comp.tag) ?? fail ex_refuse(field, "no element `${comp.tag}`"))
+            }
+            for t in comp.attrs {
+                if e is .Some(el) {
+                    if !carries(el, t.name) { fail ex_refuse(field, "<${el.name}> has no attribute `${t.name}`") }
+                    let allowed = for (n, vs) in el.values { if n == t.name { break vs.clone() } } else { html.global_values(t.name) }
+                    if t.op == "=" && !allowed.is_empty() && !allowed.contains(t.value.lower()) { fail ex_refuse(field, "`[${t.name}=${t.value}]` never matches: `${t.name}` is one of ${std.text.join(allowed, ", ")}") }
+                } else if !html.is_attr_name(t.name) && !t.name.contains(":") {
+                    fail ex_refuse(field, "`[${t.name}]` isn't an attribute name")
+                }
+            }
+            tags.push(e)
+        }
+        for k in 0..c.combinators.len() {
+            let .Some(a) = tags[k] else { continue }
+            let .Some(b) = tags[k + 1] else { continue }
+            match c.combinators[k] {
+                .Child => {
+                    if a.name == "table" && (b.name == "tr" || b.name == "td" || b.name == "th") { fail ex_refuse(field, "`table > ${b.name}` never matches: a parsed table holds its rows in a <tbody>; write `table > tbody > tr` or `table ${b.name}`") }
+                    if (a.name == "tbody" || a.name == "thead" || a.name == "tfoot") && (b.name == "td" || b.name == "th") { fail ex_refuse(field, "`${a.name} > ${b.name}` never matches: cells are in a <tr>") }
+                    let ok = a.holds == .Transparent || a.holds == .Svg || a.holds == .Math || html.may_hold(a.holds, b) || (a.name == "html" && (b.name == "head" || b.name == "body"))
+                    if !ok { fail ex_refuse(field, "`${a.name} > ${b.name}` never matches: <${a.name}> never holds <${b.name}>") }
+                },
+                .Descendant => {
+                    if a.holds is .Nothing | .Empty | .Text | .Raw { fail ex_refuse(field, "`${a.name} ${b.name}` never matches: <${a.name}> holds no elements") }
+                    if a.excludes.contains(b.name) || (b.interactive && (a.name == "a" || a.name == "button")) { fail ex_refuse(field, "`${a.name} ${b.name}` never matches: <${b.name}> can't be inside <${a.name}>") }
+                },
+                _ => {},
+            }
+        }
+    }
+}
+
+/// The elements a selector's matches may be (its alternatives' last compounds), `None` for one
+/// that names none.
+priv fn selected_elements(sel: html.Selector) -> Vec<Option<html.Element>> {
+    let out: Vec<Option<html.Element>> = []
+    for c in sel.alternatives {
+        let last = c.compounds[c.compounds.len() - 1]
+        out.push(if last.tag.is_empty() { Option<html.Element>.None } else { known_element(last.tag) })
+    }
+    out
+}
+
+/// How many matches a field takes.
+@derive(Copy, Eq)
+priv enum Arity { Many, Maybe, One }
+
+/// What a field reads, from its type.
+priv enum Want {
+    Str
+    U64
+    I64
+    Bool
+    Url
+    Enum { def: std.meta.Def, variants: Vec<str> }
+    Nested
+}
+
+priv fn want_of(s: std.meta.Schema, field: str, ty: std.meta.Ty) -> Want fails { std.meta.Refused } {
+    match std.meta.ty_node(s, ty) {
+        .Str | .Text { .. } => .Str,
+        .Bool => .Bool,
+        .Scalar { kind } => match kind {
+            .U64 => .U64,
+            .I64 => .I64,
+            .Bool => .Bool,
+            _ => fail ex_refuse(field, "a number is read as a `u64` or `i64`"),
+        },
+        .Named { def, .. } => {
+            let info = std.meta.def_info(s, def)
+            if info.path == "html.Url" { return .Url }
+            if info.path == "html.SafeHtml" { fail ex_refuse(field, "markup from a page isn't safe: read its text, or make it safe with `html.clean`") }
+            if info.shape is .Enum { variants, .. } {
+                let names: Vec<str> = []
+                for v in variants {
+                    if !v.fields.is_empty() { fail ex_refuse(field, "an enum read from a page has no payloads") }
+                    names.push(v.name.clone())
+                }
+                return .Enum { def, variants: names }
+            }
+            if info.shape is .Struct { .. } {
+                if !std.meta.has_impl(s, ty) { fail ex_refuse(field, "${info.path} doesn't derive html.Extract") }
+                return .Nested
+            }
+            fail ex_refuse(field, "${info.path} can't be read from a page")
+        },
+        _ => fail ex_refuse(field, "this type can't be read from a page"),
+    }
+}
+
+/// The field's arity and the type it holds one of.
+priv fn arity_of(s: std.meta.Schema, ty: std.meta.Ty) -> (Arity, std.meta.Ty) {
+    if std.meta.ty_node(s, ty) is .Named { def, args } {
+        let info = std.meta.def_info(s, def)
+        if info.name == "Vec" && args.len() == 1 { return (.Many, args[0]) }
+        if info.name == "Option" && args.len() == 1 { return (.Maybe, args[0]) }
+    }
+    (.One, ty)
+}
+
+/// The value a variant named `variant` reads from: `allowed`'s (as templates map them), else its
+/// name in lower case.
+priv fn variant_text(variant: str, allowed: Vec<str>) -> str {
+    if enum_value(variant, allowed) is .Some(v) { return v }
+    let kebab = enum_value(variant, [kebab_of(variant)]) ?? variant.lower()
+    kebab
+}
+
+priv fn kebab_of(variant: str) -> str {
+    let out = ""
+    for i in 0..variant.len() {
+        let c = variant.byte(i)
+        if c >= 'A' && c <= 'Z' {
+            if i > 0 { out.push("-") }
+            out.push(variant[i..i + 1].lower())
+        } else if c == '_' { out.push("-") } else { out.push(variant[i..i + 1]) }
+    }
+    out
+}
+
+priv struct ExUses {
+    nodes: std.meta.Def
+    texts: std.meta.Def
+    attrs: std.meta.Def
+    urls: std.meta.Def
+    u64s: std.meta.Def
+    i64s: std.meta.Def
+    has: std.meta.Def
+    any: std.meta.Def
+    each: std.meta.Def
+    first: std.meta.Def
+    first_str: std.meta.Def
+    is_some: std.meta.Def
+    unwrap: std.meta.Def
+    option: std.meta.Def
+}
+
+/// The deriver of `html.Extract`.
+@budget(max_steps: 200000000)
+pub fn html.derive_extract(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let info = std.meta.def_info(s, s.target)
+    let .Struct { linear: false, fields } = info.shape else { fail std.meta.Refused { field: "", reason: "html.Extract is derived for a non-linear struct" } }
+    let u = ExUses {
+        nodes: std.meta.declared_use(s, "html.ex_nodes")?,
+        texts: std.meta.declared_use(s, "html.ex_texts")?,
+        attrs: std.meta.declared_use(s, "html.ex_attrs")?,
+        urls: std.meta.declared_use(s, "html.ex_urls")?,
+        u64s: std.meta.declared_use(s, "html.ex_u64s")?,
+        i64s: std.meta.declared_use(s, "html.ex_i64s")?,
+        has: std.meta.declared_use(s, "html.ex_has")?,
+        any: std.meta.declared_use(s, "html.ex_any")?,
+        each: std.meta.declared_use(s, "html.ex_each")?,
+        first: std.meta.declared_use(s, "html.first")?,
+        first_str: std.meta.declared_use(s, "html.first_str")?,
+        is_some: std.meta.declared_use(s, "html.is_some")?,
+        unwrap: std.meta.declared_use(s, "html.unwrap_some")?,
+        option: std.meta.declared_use(s, "std.Option")?,
+    }
+    let b = std.meta.builder(s)
+    // (local name, its type, its value, required)
+    let lets: Vec<(str, std.meta.Ty, std.meta.Expr, bool)> = []
+    for k in 0..fields.len() {
+        let f = fields[k]
+        let sel_text = std.meta.attr_str(f.attrs, "select", "")?
+        let attr = std.meta.attr_str(f.attrs, "attr", "")?.lower()
+        if sel_text.is_empty() { fail ex_refuse(f.name, "needs `@html.Extract(select: \"...\")`") }
+        let sel = match html.Selector.parse(sel_text) {
+            .Ok(x) => x,
+            .Err(why) => fail ex_refuse(f.name, why),
+        }
+        check_selector(f.name, sel)?
+        let (arity, inner) = arity_of(s, f.ty)
+        let want = want_of(s, f.name, inner)?
+        let selected = selected_elements(sel)
+        // What the attribute is, on every element the selector may select.
+        let is_url = false
+        let is_bool = false
+        let number = html.Number.No
+        let allowed: Vec<str> = []
+        if !attr.is_empty() {
+            for o in selected {
+                let .Some(e) = o else { continue }
+                if !carries(e, attr) { fail ex_refuse(f.name, "<${e.name}> has no attribute `${attr}`") }
+                if e.urls.contains(attr) || attr == "href" && e.custom { is_url = true }
+                if e.booleans.contains(attr) || html.is_global_boolean(attr) { is_bool = true }
+                if html.number_of(e.name, attr) != .No { number = html.number_of(e.name, attr) }
+                let vs = for (n, v) in e.values { if n == attr { break v.clone() } } else { html.global_values(attr) }
+                if !vs.is_empty() { allowed = vs }
+            }
+            if allowed.is_empty() { allowed = html.global_values(attr) }
+        }
+        let doc = std.meta.param(mut b, 0u32)
+        let node = std.meta.param(mut b, 1u32)
+        let nf = u.nodes
+        let nodes = quote { $nf($doc, $node, $sel_text) }
+        let strs = if attr.is_empty() {
+            let tf = u.texts
+            let doc2 = std.meta.param(mut b, 0u32)
+            quote { $tf($doc2, $nodes) }
+        } else {
+            let af = u.attrs
+            let doc2 = std.meta.param(mut b, 0u32)
+            quote { $af($doc2, $nodes, $attr) }
+        }
+        // Each kind's checks, and the list of values it reads.
+        if !attr.is_empty() {
+            if is_url && !(want is .Url) { fail ex_refuse(f.name, "`${attr}` is a URL: read it as an `html.Url`") }
+            if is_bool && !(want is .Bool) { fail ex_refuse(f.name, "`${attr}` is boolean: read it as a `bool`") }
+            if number != .No && !(want is .U64 | .I64) { fail ex_refuse(f.name, "`${attr}` is a number: read it as a `u64` or `i64`") }
+            if (want is .Url) && !is_url { fail ex_refuse(f.name, "`${attr}` isn't a URL attribute") }
+            if (want is .Bool) && !is_bool { fail ex_refuse(f.name, "`${attr}` isn't a boolean attribute") }
+            if want is .Nested { fail ex_refuse(f.name, "an attribute is text, not a struct") }
+        }
+        if (want is .Bool) && arity != .One { fail ex_refuse(f.name, "a `bool` is read once: whether ${if attr.is_empty() { "anything matches" } else { "the first match has it" }}") }
+        if (want is .Enum { .. }) && arity == .Many { fail ex_refuse(f.name, "an enum is read from the first match: make it an `Option` or one value") }
+        let value = match want {
+            .Str => strs,
+            .Url => { let g = u.urls; quote { $g($strs) } },
+            .U64 => { let g = u.u64s; quote { $g($strs) } },
+            .I64 => { let g = u.i64s; quote { $g($strs) } },
+            .Bool => if attr.is_empty() { let g = u.any; quote { $g($nodes) } } else { let g = u.has; let doc3 = std.meta.param(mut b, 0u32); quote { $g($doc3, $nodes, $attr) } },
+            .Nested => { let g = u.each; let doc3 = std.meta.param(mut b, 0u32); quote { $g($doc3, $nodes) } },
+            .Enum { def, variants } => {
+                let fs = u.first_str
+                let scrut = quote { $fs($strs) }
+                let arms: Vec<std.meta.MatchArm> = []
+                let seen: Vec<str> = []
+                for vn in variants {
+                    let text = variant_text(vn, allowed)
+                    if !allowed.is_empty() && !allowed.contains(text) { fail ex_refuse(f.name, "variant `${vn}` names none of ${std.text.join(allowed, ", ")}") }
+                    if seen.contains(text) { fail ex_refuse(f.name, "two variants name `${text}`") }
+                    seen.push(text.clone())
+                    let pat = std.meta.str_pat(mut b, text)
+                    let v = std.meta.enum_unit(mut b, def, vn)
+                    arms.push(std.meta.arm(mut b, pat, quote { std.Option.Some { value: $v } }))
+                }
+                let wild = std.meta.wild_pat(mut b)
+                arms.push(std.meta.arm(mut b, wild, quote { std.Option.None }))
+                std.meta.match_expr(mut b, scrut, arms)
+            },
+        }
+        // A Vec is every value; an Option or one value is the first.
+        let is_list = arity == .Many
+        let done = if is_list || (want is .Bool) || (want is .Enum { .. }) { value } else { let g = u.first; quote { $g($value) } }
+        let required = arity == .One && !(want is .Bool)
+        let ty = if required || (arity == .One && (want is .Enum { .. })) {
+            std.meta.push_ty(mut b, std.meta.TyNode.Named { def: u.option, args: [inner] })
+        } else { f.ty }
+        lets.push(("html_x${k}", ty, done, required))
+    }
+    // The struct, when every field that must be there is.
+    let inits: Vec<std.meta.FieldInit> = []
+    let cond = std.meta.bool_lit(mut b, true)
+    for k in 0..fields.len() {
+        let (name, _, _, required) = lets[k]
+        let l = std.meta.local(mut b, name)
+        let v = if required { let g = u.unwrap; quote { $g($l) } } else { l }
+        inits.push(std.meta.FieldInit { name: fields[k].name.clone(), value: v })
+        if required {
+            let l2 = std.meta.local(mut b, name)
+            let g = u.is_some
+            cond = quote { $cond && $g($l2) }
+        }
+    }
+    let init = std.meta.push_expr(mut b, std.meta.ExprNode.StructInit { ty: s.target, type_args: [], fields: inits })
+    let body = quote { if $cond { std.Option.Some { value: $init } } else { std.Option.None } }
+    loop (k: u64 = fields.len()) {
+        if k == 0 { break }
+        let (name, ty, value, _) = lets[k - 1]
+        body = std.meta.let_expr(mut b, name, ty, value, body)
+        continue(k - 1)
+    }
+    std.meta.emit_one(b, "extract_at", .Default, body)
+}

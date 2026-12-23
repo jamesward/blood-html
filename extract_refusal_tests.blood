@@ -1,0 +1,98 @@
+/// What `@derive(html.Extract)` refuses, run on a schema built here: a struct with one field of
+/// type `ty` (0 str, 1 bool, 2 u64, 3 Url, 4 Vec<str>, 5 SafeHtml, 6 Option<Url>, 7 Plain (a
+/// struct that doesn't derive it), 8 Dir (`Ltr`, `Rtl`, `Sideways`), 9 u32).
+namespace html
+
+priv fn xinfo(name: str, path: str, move shape: std.meta.DefShape) -> std.meta.DefInfo {
+    std.meta.DefInfo { name: name.clone(), has_origin: true, shape, path: path.clone(), generic_path: "", type_args: [], doc: "" }
+}
+
+priv fn xschema(ty: u64, select: str, attr: str) -> std.meta.Schema {
+    let attrs: Vec<std.meta.AttrArg> = [std.meta.AttrArg { key: "select", value: .Str { value: select.clone() } }]
+    if !attr.is_empty() { attrs.push(std.meta.AttrArg { key: "attr", value: .Str { value: attr.clone() } }) }
+    let field = std.meta.Field { name: "f", ty: std.meta.Ty { id: ty }, born: "f", attrs, refined: .None }
+    let defs: Vec<std.meta.DefInfo> = [
+        xinfo("Page", "test.Page", .Struct { linear: false, fields: [field] }),
+        xinfo("Extract", "html.Extract", .Trait { fns: [] }),
+        xinfo("Url", "html.Url", .Struct { linear: false, fields: [] }),
+        xinfo("Vec", "std.Vec", .Struct { linear: false, fields: [] }),
+        xinfo("SafeHtml", "html.SafeHtml", .Struct { linear: false, fields: [] }),
+        xinfo("Option", "std.Option", .Enum { linear: false, variants: [] }),
+        xinfo("Plain", "test.Plain", .Struct { linear: false, fields: [] }),
+        xinfo("Dir", "test.Dir", .Enum { linear: false, variants: [std.meta.Variant { name: "Ltr", fields: [], attrs: [] }, std.meta.Variant { name: "Rtl", fields: [], attrs: [] }, std.meta.Variant { name: "Sideways", fields: [], attrs: [] }] }),
+    ]
+    let uses: Vec<std.meta.Def> = []
+    for h in ["html.ex_nodes", "html.ex_texts", "html.ex_attrs", "html.ex_urls", "html.ex_u64s", "html.ex_i64s", "html.ex_has", "html.ex_any", "html.ex_each", "html.first", "html.first_str", "html.is_some", "html.unwrap_some"] {
+        uses.push(std.meta.Def { id: defs.len() })
+        defs.push(xinfo(h, h, .Other))
+    }
+    uses.push(std.meta.Def { id: 5 })
+    std.meta.Schema {
+        target: std.meta.Def { id: 0 },
+        trait_def: std.meta.Def { id: 1 },
+        defs,
+        types: [
+            .Str,
+            .Bool,
+            .Scalar { kind: .U64 },
+            .Named { def: std.meta.Def { id: 2 }, args: [] },
+            .Named { def: std.meta.Def { id: 3 }, args: [std.meta.Ty { id: 0 }] },
+            .Named { def: std.meta.Def { id: 4 }, args: [] },
+            .Named { def: std.meta.Def { id: 5 }, args: [std.meta.Ty { id: 3 }] },
+            .Named { def: std.meta.Def { id: 6 }, args: [] },
+            .Named { def: std.meta.Def { id: 7 }, args: [] },
+            .Scalar { kind: .U32 },
+        ],
+        implemented: [],
+        uses,
+        layouts: [],
+    }
+}
+
+priv fn xrefusal(ty: u64, select: str, attr: str = "") -> str {
+    try {
+        let _ = html.derive_extract(xschema(ty, select, attr))?
+        ""
+    } catch {
+        std.meta.Refused { reason, .. } => reason.clone(),
+    }
+}
+
+test "extract refusals: good fields pass" {
+    assert xrefusal(0, "head > title") == ""
+    assert xrefusal(4, "ul > li") == ""
+    assert xrefusal(6, "a[rel=bookmark]", "href") == ""
+    assert xrefusal(2, "img", "width") == ""
+    assert xrefusal(1, "input", "checked") == ""
+    assert xrefusal(1, ".premium") == ""
+    assert xrefusal(0, "html", "dir") == ""
+    assert xrefusal(0, "table > tbody > tr > td") == ""
+    assert xrefusal(0, "svg circle", "r") == ""
+}
+
+test "extract refusals: selectors" {
+    assert xrefusal(0, "artcle h2").contains("no element `artcle`")
+    assert xrefusal(0, "p[href]").contains("<p> has no attribute `href`")
+    assert xrefusal(0, "ul > p").contains("`ul > p` never matches: <ul> never holds <p>")
+    assert xrefusal(0, "table > tr").contains("holds its rows in a <tbody>")
+    assert xrefusal(0, "tbody > td").contains("cells are in a <tr>")
+    assert xrefusal(0, "a a").contains("<a> can't be inside <a>")
+    assert xrefusal(0, "img span").contains("<img> holds no elements")
+    assert xrefusal(0, "form form").contains("<form> can't be inside <form>")
+    assert xrefusal(0, "input[type=bogus]").contains("never matches: `type` is one of")
+    assert xrefusal(0, "p >").contains("a combinator with nothing after it")
+    assert xrefusal(0, "").contains("needs `@html.Extract(select:")
+}
+
+test "extract refusals: types" {
+    assert xrefusal(0, "a", "href").contains("`href` is a URL: read it as an `html.Url`")
+    assert xrefusal(3, "a", "title").contains("`title` isn't a URL attribute")
+    assert xrefusal(0, "img", "width").contains("`width` is a number")
+    assert xrefusal(2, "input", "checked").contains("`checked` is boolean")
+    assert xrefusal(1, "input", "name").contains("`name` isn't a boolean attribute")
+    assert xrefusal(0, "p", "href").contains("<p> has no attribute `href`")
+    assert xrefusal(5, "div").contains("markup from a page isn't safe")
+    assert xrefusal(7, "div").contains("test.Plain doesn't derive html.Extract")
+    assert xrefusal(9, "td").contains("a number is read as a `u64` or `i64`")
+    assert xrefusal(8, "html", "dir").contains("variant `Sideways` names none of ltr, rtl, auto")
+}

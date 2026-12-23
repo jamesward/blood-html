@@ -1,0 +1,100 @@
+/// Checking markup with the rules templates are held to, when it isn't a template: a page or a
+/// fragment written by hand, by another tool, or kept in a file.
+namespace html
+
+/// What's wrong with a document: its line, and why.
+@derive(Eq, std.Show)
+pub struct html.Problem {
+    pub line: u64
+    pub reason: str
+}
+
+/// The first thing in `src` that templates refuse, or `None` when it passes: a whole page when
+/// it starts with `<!doctype html>`, else flow content. It's read strictly, as a template is:
+/// attribute values quoted, elements closed in order, every rule in `spec.blood` (content
+/// models, attributes, URLs, ARIA, value syntax, ids and the references to them).
+pub fn html.check(src: str) -> Option<html.Problem> {
+    let page = src.trim().lower().starts_with("<!doctype html>")
+    // `{{` has no meaning here: written as references, it's text.
+    let text = src.replace("{{", "&#123;&#123;")
+    let result = try { html.derive_template(check_schema(text, if page { "html.Document" } else { "html.Template" }))? }
+    match result {
+        .Ok(_) => .None,
+        .Err(std.meta.Refused { reason, .. }) => .Some(problem_of(reason)),
+    }
+}
+
+/// `html.check` for content of one kind: `html.Inline` for phrasing content (what a `p` holds),
+/// `html.Item` for list items.
+pub fn html.check_as(src: str, kind: html.Content) -> Option<html.Problem> {
+    let trait_path = match kind {
+        .Flow => "html.Template",
+        .Phrasing => "html.Inline",
+        .Items => "html.Item",
+        .Page => "html.Document",
+    }
+    let result = try { html.derive_template(check_schema(src.replace("{{", "&#123;&#123;"), trait_path))? }
+    match result {
+        .Ok(_) => .None,
+        .Err(std.meta.Refused { reason, .. }) => .Some(problem_of(reason)),
+    }
+}
+
+/// What markup is: the kinds templates are.
+@derive(Copy, Eq)
+pub enum html.Content {
+    /// Flow content: what a `div` holds.
+    Flow
+    /// Phrasing content: what a `p` holds.
+    Phrasing
+    /// List items: what a `ul` holds.
+    Items
+    /// A whole page.
+    Page
+}
+
+priv fn problem_of(reason: str) -> html.Problem {
+    // `template line N: why`
+    if reason.starts_with("template line ") {
+        let rest = reason[14..reason.len()]
+        let colon = (try rest.find(": ")).ok() ?? return html.Problem { line: 0, reason: reason.clone() }
+        let n = (try std.num.parse_u64(rest[0..colon])).ok() ?? 0
+        return html.Problem { line: n, reason: rest[colon + 2..rest.len()].clone() }
+    }
+    html.Problem { line: 0, reason: reason.clone() }
+}
+
+priv fn check_def(name: str, path: str, move shape: std.meta.DefShape) -> std.meta.DefInfo {
+    std.meta.DefInfo { name: name.clone(), has_origin: true, shape, path: path.clone(), generic_path: "", type_args: [], doc: "" }
+}
+
+/// A schema for a template with no fields, holding `src`, derived as `trait_path`.
+priv fn check_schema(src: str, trait_path: str) -> std.meta.Schema {
+    let helpers = ["html.put_raw", "html.put_text", "html.put_u64", "html.put_i64", "html.put_safe", "html.put_url", "html.count", "html.put_template", "html.put_inline", "html.put_item", "std.bytes.Bytes", "html.is_some", "html.unwrap_some", "html.Template"]
+    let defs: Vec<std.meta.DefInfo> = [
+        check_def("Markup", "html.Markup", .Struct { linear: false, fields: [] }),
+        check_def("Template", trait_path, .Trait { fns: [] }),
+    ]
+    let uses: Vec<std.meta.Def> = []
+    for h in helpers {
+        uses.push(std.meta.Def { id: defs.len() })
+        defs.push(check_def(h, h, .Other))
+    }
+    std.meta.Schema {
+        target: std.meta.Def { id: 0 },
+        trait_def: std.meta.Def { id: 1 },
+        defs,
+        types: [],
+        implemented: [],
+        uses,
+        layouts: [],
+        def_attrs: [[std.meta.AttrArg { key: "src", value: .Str { value: src.clone() } }]],
+    }
+}
+
+/// `html.check` on the document as parsed: what the parser repaired (an unclosed `p`, a row
+/// outside a `tbody`) passes, and what it couldn't (an unknown element, a `javascript:` link, an
+/// `aria-*` typo, a missing `title`) doesn't.
+pub fn html.Doc.check(d: html.Doc) -> Option<html.Problem> {
+    html.check("<!doctype html>\n${d.outer_html(d.root())}")
+}

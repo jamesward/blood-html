@@ -1,0 +1,51 @@
+namespace html
+
+priv fn names(d: html.Doc, ids: Vec<u64>) -> str {
+    let out: Vec<str> = []
+    for i in ids {
+        let id = d.attr(i, "id") ?? ""
+        out.push(if id.is_empty() { d.name(i) } else { "${d.name(i)}#${id}" })
+    }
+    std.text.join(out, " ")
+}
+
+test "select: types, ids, classes and attributes" {
+    let d = html.parse("<div id=\"a\" class=\"x y\"><p id=\"p1\">1</p><p id=\"p2\" class=\"y\">2</p><a id=\"l\" href=\"https://x.dev/a\" rel=\"me nofollow\" hreflang=\"en-US\">l</a></div>")
+    assert names(d, d.select("p")) == "p#p1 p#p2"
+    assert names(d, d.select("#p2")) == "p#p2"
+    assert names(d, d.select(".y")) == "div#a p#p2"
+    assert names(d, d.select("div.x.y")) == "div#a"
+    assert names(d, d.select("[href]")) == "a#l"
+    assert names(d, d.select("a[href^=https]")) == "a#l"
+    assert names(d, d.select("a[href$='/a']")) == "a#l"
+    assert names(d, d.select("a[href*=\"x.dev\"]")) == "a#l"
+    assert names(d, d.select("a[rel~=me]")) == "a#l"
+    assert names(d, d.select("a[hreflang|=en]")) == "a#l"
+    assert names(d, d.select("a[rel=me]")) == ""
+    assert names(d, d.select("*")).starts_with("html head body div#a")
+}
+
+test "select: combinators, pseudo-classes and lists" {
+    let d = html.parse("<ul id=\"u\"><li id=\"1\">a</li><li id=\"2\"><b>b</b></li><li id=\"3\"></li></ul><p id=\"after\">x</p><p id=\"later\">y</p>")
+    assert names(d, d.select("ul > li")) == "li#1 li#2 li#3"
+    assert names(d, d.select("ul b")) == "b"
+    assert names(d, d.select("body > b")) == ""
+    assert names(d, d.select("ul + p")) == "p#after"
+    assert names(d, d.select("ul ~ p")) == "p#after p#later"
+    assert names(d, d.select("li:first-child")) == "li#1"
+    assert names(d, d.select("li:last-child")) == "li#3"
+    assert names(d, d.select("li:nth-child(2)")) == "li#2"
+    assert names(d, d.select("li:empty")) == "li#3"
+    assert names(d, d.select("b:only-child")) == "b"
+    assert names(d, d.select("b, p#later")) == "b p#later"
+    let ul = d.select_first("ul") ?? return assert false
+    assert names(d, d.select_in(ul, "> li")) == "li#1 li#2 li#3"
+    assert names(d, d.select_in(ul, "b")) == "b"
+}
+
+test "select: what isn't a selector" {
+    for bad in ["", "p >", "> ", "a[", "a[]", "#", "p:hover", "li:nth-child(x)", "li:nth-child(0)", "p,", "a ++ b"] {
+        assert html.Selector.parse(bad).is_err()
+    }
+    assert html.parse("<p>x</p>").select("p:hover").is_empty()
+}

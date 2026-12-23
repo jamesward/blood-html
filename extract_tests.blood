@@ -1,0 +1,73 @@
+namespace html
+
+@derive(html.Extract)
+pub struct html.TestBlogPost {
+    @html.Extract(select: "h2")
+    title: str
+    @html.Extract(select: "a[rel=bookmark]", attr: "href")
+    link: Option<html.Url>
+    @html.Extract(select: "time", attr: "datetime")
+    at: Option<str>
+    @html.Extract(select: ".tag")
+    tags: Vec<str>
+}
+
+@derive(Copy, Eq, std.Show)
+pub enum html.TestBlogDir {
+    Ltr
+    Rtl
+    Auto
+}
+
+@derive(html.Extract)
+pub struct html.TestBlog {
+    @html.Extract(select: "head > title")
+    title: Option<str>
+    @html.Extract(select: "link[rel=alternate]", attr: "href")
+    feeds: Vec<html.Url>
+    @html.Extract(select: "meta[name=description]", attr: "content")
+    description: Option<str>
+    @html.Extract(select: "html", attr: "dir")
+    dir: Option<html.TestBlogDir>
+    @html.Extract(select: "img", attr: "width")
+    widths: Vec<u64>
+    @html.Extract(select: "input[type=checkbox]", attr: "checked")
+    checked: bool
+    @html.Extract(select: ".premium")
+    premium: bool
+    @html.Extract(select: "article")
+    posts: Vec<html.TestBlogPost>
+}
+
+priv const TEST_PAGE: str = """
+<!doctype html><html dir="rtl"><head><title>Blog</title>
+<link rel="alternate" type="application/rss+xml" href="/feed.xml"><link rel="alternate" href="javascript:alert(1)">
+<meta name="description" content="A &amp; B"></head>
+<body><img src="/a.png" alt="" width="16"><img src="/b.png" alt="" width="wide"><input type="checkbox" checked>
+<article><h2>One</h2><a rel="bookmark" href="/1">#</a><time datetime="2026-12-23">today</time><span class="tag">a</span><span class="tag">b</span></article>
+<article><p>No title: not read.</p></article>
+<article><h2>Two <em>bold</em></h2></article>
+</body></html>
+"""
+
+test "extract: a page's fields, nested structs, and what can't be read" {
+    let p = html.extract<html.TestBlog>(TEST_PAGE) ?? return assert false
+    assert p.title == .Some("Blog")
+    assert p.feeds.len() == 1
+    assert p.feeds[0].as_str() == "/feed.xml"
+    assert p.description == .Some("A & B")
+    assert p.dir == .Some(.Rtl)
+    assert p.widths == [16]
+    assert p.checked
+    assert !p.premium
+    assert p.posts.len() == 2
+    assert p.posts[0].title == "One"
+    assert (p.posts[0].link ?? return assert false).as_str() == "/1"
+    assert p.posts[0].at == .Some("2026-12-23")
+    assert p.posts[0].tags == ["a", "b"]
+    assert p.posts[1].title == "Two bold"
+    assert p.posts[1].link.is_none()
+    // A required field that isn't there: nothing is read.
+    assert html.extract<html.TestBlogPost>("<p>none</p>").is_none()
+}
+

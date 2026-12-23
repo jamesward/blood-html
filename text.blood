@@ -21,9 +21,25 @@ pub fn html.line(doc: str) -> str { html.collapse(html.text(doc)) }
 
 /// The text node `id` renders, as `html.text` gives it.
 pub fn html.Doc.text(d: html.Doc, id: u64) -> str {
+    // An element that isn't rendered (a `title`, a `script`) gives its text content.
+    if d.nodes[id].kind == .Element && text_hidden(d, id) { return d.text_content(id) }
     let w = TextOut {}
     text_render(d, id, false, mut w)
     w.out.to_str() ?? ""
+}
+
+/// The text of node `id`'s text nodes, in order, as written.
+pub fn html.Doc.text_content(d: html.Doc, id: u64) -> str {
+    let out = std.bytes.Bytes.new()
+    let stack: Vec<u64> = [id]
+    while !stack.is_empty() {
+        let n = stack.pop() ?? break
+        let node = d.nodes[n]
+        if node.kind == .Text { out.push_str(node.text) }
+        let c = node.children
+        for k in 0..c.len() { stack.push(c[c.len() - 1 - k]) }
+    }
+    out.to_str() ?? ""
 }
 
 /// The rendered text being written.

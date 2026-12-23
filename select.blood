@@ -1,0 +1,331 @@
+/// Selectors: finding elements in a parsed document, CSS's way. Supported: type (`p`, `*`),
+/// `#id`, `.class`, attributes (`[href]`, `[rel=alternate]`, `~=`, `^=`, `$=`, `*=`, `|=`, quoted
+/// or bare values), `:first-child`, `:last-child`, `:only-child`, `:nth-child(n)`, `:empty`,
+/// combinators (descendant, `>`, `+`, `~`), and lists (`a, b`). A selector may start with `>`
+/// to mean children of where it's run (`> li`).
+namespace html
+
+/// One attribute test: `[name]`, or `[name op value]`.
+pub struct html.AttrTest {
+    pub name: str
+    /// `""` (has it), `=`, `~=`, `^=`, `$=`, `*=` or `|=`.
+    pub op: str = ""
+    pub value: str = ""
+}
+
+/// A pseudo-class.
+@derive(Copy, Eq)
+pub enum html.Pseudo {
+    FirstChild
+    LastChild
+    OnlyChild
+    NthChild { n: u64 }
+    Empty
+}
+
+/// One compound selector: `a.nav[href^=https]:first-child`.
+pub struct html.Compound {
+    /// The element name, or `""` for any.
+    pub tag: str = ""
+    pub ids: Vec<str> = []
+    pub classes: Vec<str> = []
+    pub attrs: Vec<html.AttrTest> = []
+    pub pseudos: Vec<html.Pseudo> = []
+}
+
+/// How two compounds relate.
+@derive(Copy, Eq)
+pub enum html.Combinator {
+    Descendant
+    Child
+    Next
+    Later
+}
+
+/// A complex selector: compounds joined by combinators, `combinators[i]` between
+/// `compounds[i]` and `compounds[i + 1]`. `rooted`: it started with `>`.
+pub struct html.Complex {
+    pub compounds: Vec<html.Compound>
+    pub combinators: Vec<html.Combinator> = []
+    pub rooted: bool = false
+}
+
+/// Why a selector doesn't parse.
+pub struct html.SelectorError {
+    pub why: str
+}
+
+/// A parsed selector list.
+pub struct html.Selector {
+    pub alternatives: Vec<html.Complex>
+}
+
+/// `s` as a selector, or why it isn't one.
+pub fn html.Selector.parse(s: str) -> Result<html.Selector, str> {
+    let alts: Vec<html.Complex> = []
+    for part in split_top(s, ',') {
+        let c = parse_complex(part.trim())
+        match c {
+            .Ok(cx) => alts.push(cx),
+            .Err(why) => return .Err(why),
+        }
+    }
+    if alts.is_empty() { return .Err("an empty selector") }
+    .Ok(html.Selector { alternatives: alts })
+}
+
+/// Splits `s` at `sep` outside brackets, parentheses and quotes.
+priv fn split_top(s: str, sep: u8) -> Vec<str> {
+    let out: Vec<str> = []
+    let depth: u64 = 0
+    let quote: u8 = 0
+    let start: u64 = 0
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        if quote != 0 {
+            if c == quote { quote = 0 }
+            continue
+        }
+        if c == '"' || c == '\'' { quote = c }
+        else if c == '[' || c == '(' { depth += 1 }
+        else if (c == ']' || c == ')') && depth > 0 { depth -= 1 }
+        else if c == sep && depth == 0 {
+            out.push(s[start..i].clone())
+            start = i + 1
+        }
+    }
+    out.push(s[start..s.len()].clone())
+    out
+}
+
+priv fn is_ident_byte(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c >= 0x80 }
+
+priv fn parse_complex(s: str) -> Result<html.Complex, str> {
+    if s.is_empty() { return .Err("an empty selector") }
+    let c = html.Complex { compounds: [] }
+    let i: u64 = 0
+    let n = s.len()
+    let pending: Option<html.Combinator> = .None
+    // A leading `>`: children of where it's run.
+    while i < n && s.byte(i) == ' ' { i += 1 }
+    if i < n && s.byte(i) == '>' {
+        c.rooted = true
+        i += 1
+    }
+    loop {
+        // Whitespace, then an explicit combinator or a compound.
+        let saw_space = false
+        while i < n && (s.byte(i) == ' ' || s.byte(i) == '\t' || s.byte(i) == '\n') { i += 1; saw_space = true }
+        if i >= n { break }
+        let b = s.byte(i)
+        if b == '>' || b == '+' || b == '~' {
+            if c.compounds.is_empty() || pending.is_some() { return .Err("`${s}`: a combinator with nothing before it") }
+            pending = .Some(if b == '>' { html.Combinator.Child } else if b == '+' { html.Combinator.Next } else { html.Combinator.Later })
+            i += 1
+            continue
+        }
+        if !c.compounds.is_empty() {
+            let comb = pending ?? (if saw_space { html.Combinator.Descendant } else { return .Err("`${s}`: expected a combinator") })
+            c.combinators.push(comb)
+        }
+        pending = .None
+        let parsed = try parse_compound(s, i)
+        let (compound, next) = match parsed {
+            .Ok(x) => x,
+            .Err(e) => return .Err(e.why),
+        }
+        c.compounds.push(compound)
+        i = next
+    }
+    if pending.is_some() { return .Err("`${s}`: a combinator with nothing after it") }
+    if c.compounds.is_empty() { return .Err("an empty selector") }
+    .Ok(c)
+}
+
+/// The compound at `s[i..]`, and where it ends.
+priv fn parse_compound(s: str, start: u64) -> (html.Compound, u64) fails { html.SelectorError } {
+    let n = s.len()
+    let i = start
+    let out = html.Compound {}
+    if i < n && s.byte(i) == '*' {
+        i += 1
+    } else {
+        let j = i
+        while j < n && is_ident_byte(s.byte(j)) { j += 1 }
+        if j > i { out.tag = s[i..j].clone() }
+        i = j
+    }
+    let any = out.tag.len() > 0 || (start < n && s.byte(start) == '*')
+    let parts: u64 = 0
+    loop {
+        if i >= n { break }
+        let b = s.byte(i)
+        if b == '#' || b == '.' {
+            let j = i + 1
+            while j < n && is_ident_byte(s.byte(j)) { j += 1 }
+            if j == i + 1 { fail html.SelectorError { why: "`${s}`: a `#` or `.` without a name" } }
+            if b == '#' { out.ids.push(s[i + 1..j].clone()) } else { out.classes.push(s[i + 1..j].clone()) }
+            i = j
+        } else if b == '[' {
+            let close = (try s.find_from("]", i)).ok() ?? fail html.SelectorError { why: "`${s}`: `[` without `]`" }
+            out.attrs.push(parse_attr_test(s[i + 1..close].trim(), s)?)
+            i = close + 1
+        } else if b == ':' {
+            let j = i + 1
+            while j < n && (is_ident_byte(s.byte(j))) { j += 1 }
+            let name = s[i + 1..j].lower()
+            if name == "nth-child" {
+                if j >= n || s.byte(j) != '(' { fail html.SelectorError { why: "`${s}`: write `:nth-child(n)`" } }
+                let close = (try s.find_from(")", j)).ok() ?? fail html.SelectorError { why: "`${s}`: `:nth-child(` without `)`" }
+                let num = (try std.num.parse_u64(s[j + 1..close].trim())).ok() ?? fail html.SelectorError { why: "`${s}`: `:nth-child()` takes a number" }
+                if num == 0 { fail html.SelectorError { why: "`${s}`: `:nth-child()` counts from 1" } }
+                out.pseudos.push(.NthChild { n: num })
+                i = close + 1
+            } else {
+                let p = match name {
+                    "first-child" => html.Pseudo.FirstChild,
+                    "last-child" => html.Pseudo.LastChild,
+                    "only-child" => html.Pseudo.OnlyChild,
+                    "empty" => html.Pseudo.Empty,
+                    _ => fail html.SelectorError { why: "`${s}`: `:${name}` isn't a pseudo-class this package knows" },
+                }
+                out.pseudos.push(p)
+                i = j
+            }
+        } else {
+            break
+        }
+        parts += 1
+    }
+    if !any && parts == 0 { fail html.SelectorError { why: "`${s}`: expected an element name, `*`, `#`, `.`, `[` or `:` at `${s[start..n]}`" } }
+    (out, i)
+}
+
+priv fn parse_attr_test(inner: str, whole: str) -> html.AttrTest fails { html.SelectorError } {
+    let ops = ["~=", "^=", "$=", "*=", "|=", "="]
+    for op in ops {
+        let at = (try inner.find(op)).ok() ?? continue
+        let name = inner[0..at].trim().lower()
+        let raw = inner[at + op.len()..inner.len()].trim()
+        let value = if raw.len() >= 2 && ((raw.starts_with("\"") && raw.ends_with("\"")) || (raw.starts_with("'") && raw.ends_with("'"))) { raw[1..raw.len() - 1].clone() } else { raw.clone() }
+        if name.is_empty() { fail html.SelectorError { why: "`${whole}`: `[${inner}]` names no attribute" } }
+        return html.AttrTest { name, op: op.clone(), value }
+    }
+    if inner.is_empty() { fail html.SelectorError { why: "`${whole}`: `[]` names no attribute" } }
+    html.AttrTest { name: inner.lower() }
+}
+
+// ── Matching ────────────────────────────────────────────────────────────────────────────────
+
+priv fn element_siblings(d: html.Doc, id: u64) -> Vec<u64> {
+    let p = d.nodes[id].parent
+    d.nodes[p].children.filter { c => d.nodes[c].kind == .Element }
+}
+
+priv fn attr_matches(d: html.Doc, id: u64, t: html.AttrTest) -> bool {
+    let .Some(v) = d.attr(id, t.name) else { return false }
+    match t.op {
+        "" => true,
+        "=" => v == t.value,
+        "~=" => v.split(" ").contains(t.value),
+        "^=" => !t.value.is_empty() && v.starts_with(t.value),
+        "$=" => !t.value.is_empty() && v.ends_with(t.value),
+        "*=" => !t.value.is_empty() && v.contains(t.value),
+        "|=" => v == t.value || v.starts_with("${t.value}-"),
+        _ => false,
+    }
+}
+
+/// Whether element `id` matches compound `c`.
+pub fn html.Doc.matches_compound(d: html.Doc, id: u64, c: html.Compound) -> bool {
+    let n = d.nodes[id]
+    if n.kind != .Element { return false }
+    if !c.tag.is_empty() && n.name.lower() != c.tag.lower() { return false }
+    for want in c.ids { if d.attr(id, "id") != .Some(want.clone()) { return false } }
+    if !c.classes.is_empty() {
+        let classes = (d.attr(id, "class") ?? "").split(" ")
+        for want in c.classes { if !classes.contains(want) { return false } }
+    }
+    for t in c.attrs { if !attr_matches(d, id, t) { return false } }
+    for p in c.pseudos {
+        let sibs = element_siblings(d, id)
+        let at = for k in 0..sibs.len() { if sibs[k] == id { break k } } else { 0 }
+        let ok = match p {
+            .FirstChild => at == 0,
+            .LastChild => at + 1 == sibs.len(),
+            .OnlyChild => sibs.len() == 1,
+            .NthChild { n: k } => at + 1 == k,
+            .Empty => n.children.is_empty() || (for ch in n.children { if d.nodes[ch].kind == .Element || (d.nodes[ch].kind == .Text && !d.nodes[ch].text.is_empty()) { break false } } else { true }),
+        }
+        if !ok { return false }
+    }
+    true
+}
+
+/// Whether element `id` matches complex selector `c`'s compounds up to `k`, run from `scope`.
+priv fn matches_from(d: html.Doc, id: u64, c: html.Complex, k: u64, scope: u64) -> bool {
+    if !d.matches_compound(id, c.compounds[k]) { return false }
+    if k == 0 { return !c.rooted || d.nodes[id].parent == scope }
+    let comb = c.combinators[k - 1]
+    match comb {
+        .Child => {
+            let p = d.nodes[id].parent
+            d.nodes[p].kind == .Element && matches_from(d, p, c, k - 1, scope)
+        },
+        .Descendant => {
+            let p = d.nodes[id].parent
+            loop (a: u64 = p) {
+                if d.nodes[a].kind != .Element { break false }
+                if matches_from(d, a, c, k - 1, scope) { break true }
+                if a == 0 { break false }
+                continue(d.nodes[a].parent)
+            }
+        },
+        .Next | .Later => {
+            let sibs = element_siblings(d, id)
+            let at = for j in 0..sibs.len() { if sibs[j] == id { break j } } else { 0 }
+            if at == 0 { return false }
+            if comb == .Next { return matches_from(d, sibs[at - 1], c, k - 1, scope) }
+            for j in 0..at { if matches_from(d, sibs[j], c, k - 1, scope) { return true } }
+            false
+        },
+    }
+}
+
+/// Whether element `id` matches `sel`.
+pub fn html.Doc.matches(d: html.Doc, id: u64, sel: html.Selector) -> bool {
+    for c in sel.alternatives { if matches_from(d, id, c, c.compounds.len() - 1, d.nodes[id].parent) { return true } }
+    false
+}
+
+/// The elements under `scope` that `sel` matches, in document order.
+pub fn html.Doc.select_with(d: html.Doc, scope: u64, sel: html.Selector) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for e in d.descendants(scope) {
+        for c in sel.alternatives {
+            if matches_from(d, e, c, c.compounds.len() - 1, scope) {
+                out.push(e)
+                break
+            }
+        }
+    }
+    out
+}
+
+/// The elements under `scope` that selector `sel` matches, in document order; none when `sel`
+/// isn't a selector.
+pub fn html.Doc.select_in(d: html.Doc, scope: u64, sel: str) -> Vec<u64> {
+    match html.Selector.parse(sel) {
+        .Ok(s) => d.select_with(scope, s),
+        .Err(_) => [],
+    }
+}
+
+/// The elements selector `sel` matches, in document order.
+pub fn html.Doc.select(d: html.Doc, sel: str) -> Vec<u64> { d.select_in(0, sel) }
+
+/// The first element selector `sel` matches.
+pub fn html.Doc.select_first(d: html.Doc, sel: str) -> Option<u64> {
+    let all = d.select(sel)
+    if all.is_empty() { .None } else { .Some(all[0]) }
+}
