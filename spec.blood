@@ -528,3 +528,325 @@ pub fn html.is_safe_srcset(srcset: str) -> bool {
     }
     true
 }
+
+// ── ARIA: which roles each state or property applies to ─────────────────────────────────────
+
+/// The roles ARIA attribute `attr` applies to, or `[]` when it's global (any role).
+pub fn html.aria_roles_for(attr: str) -> Vec<str> {
+    match attr {
+        "aria-activedescendant" => ["application", "combobox", "grid", "group", "listbox", "menu", "menubar", "radiogroup", "row", "searchbox", "spinbutton", "tablist", "textbox", "toolbar", "tree", "treegrid"],
+        "aria-autocomplete" | "aria-placeholder" => ["combobox", "searchbox", "textbox"],
+        "aria-multiline" => ["searchbox", "textbox"],
+        "aria-checked" => ["checkbox", "menuitemcheckbox", "menuitemradio", "option", "radio", "switch", "treeitem"],
+        "aria-colcount" | "aria-rowcount" => ["grid", "table", "treegrid"],
+        "aria-colindex" | "aria-colindextext" | "aria-colspan" | "aria-rowspan" => ["cell", "columnheader", "gridcell", "rowheader"],
+        "aria-rowindex" | "aria-rowindextext" => ["cell", "columnheader", "gridcell", "row", "rowheader"],
+        "aria-expanded" => ["application", "button", "checkbox", "columnheader", "combobox", "gridcell", "link", "listbox", "menuitem", "menuitemcheckbox", "menuitemradio", "row", "rowheader", "switch", "tab", "treeitem"],
+        "aria-level" => ["heading", "listitem", "row", "treeitem"],
+        "aria-modal" => ["alertdialog", "dialog"],
+        "aria-multiselectable" => ["grid", "listbox", "tablist", "tree", "treegrid"],
+        "aria-orientation" => ["listbox", "menu", "menubar", "radiogroup", "scrollbar", "separator", "slider", "tablist", "toolbar", "tree", "treegrid"],
+        "aria-posinset" | "aria-setsize" => ["article", "listitem", "menuitem", "menuitemcheckbox", "menuitemradio", "option", "radio", "row", "tab", "treeitem"],
+        "aria-pressed" => ["button"],
+        "aria-readonly" => ["checkbox", "columnheader", "combobox", "grid", "gridcell", "listbox", "menuitemcheckbox", "menuitemradio", "radiogroup", "rowheader", "searchbox", "slider", "spinbutton", "switch", "textbox", "treegrid"],
+        "aria-required" => ["checkbox", "columnheader", "combobox", "gridcell", "listbox", "radiogroup", "rowheader", "searchbox", "spinbutton", "switch", "textbox", "tree", "treegrid"],
+        "aria-selected" => ["columnheader", "gridcell", "option", "row", "rowheader", "tab", "treeitem"],
+        "aria-sort" => ["columnheader", "rowheader"],
+        "aria-valuemax" | "aria-valuemin" | "aria-valuenow" | "aria-valuetext" => ["meter", "progressbar", "scrollbar", "separator", "slider", "spinbutton"],
+        "aria-errormessage" => ["application", "checkbox", "columnheader", "combobox", "gridcell", "listbox", "radiogroup", "rowheader", "searchbox", "slider", "spinbutton", "switch", "textbox", "tree", "treegrid"],
+        _ => [],
+    }
+}
+
+/// Whether role `role` may not be named (`aria-label`, `aria-labelledby`, `aria-braillelabel`).
+pub fn html.aria_names_prohibited(role: str) -> bool {
+    match role {
+        "caption" | "code" | "deletion" | "emphasis" | "generic" | "insertion" | "paragraph" | "presentation" | "none" | "strong" | "subscript" | "superscript" => true,
+        _ => false,
+    }
+}
+
+/// The role element `name` has without a `role` attribute (HTML-AAM), given its `href`, the
+/// types it may have (an `input`'s), and whether it's a multiple or sized `select`; `""` when
+/// it has none this package knows.
+priv fn html.implicit_role(name: str, has_href: bool, input_types: Vec<str>, list_select: bool) -> Vec<str> {
+    let one = match name {
+        "a" | "area" => if has_href { "link" } else { "generic" },
+        "article" => "article",
+        "aside" => "complementary",
+        "blockquote" => "blockquote",
+        "button" => "button",
+        "caption" => "caption",
+        "code" => "code",
+        "datalist" => "listbox",
+        "del" | "s" => "deletion",
+        "details" | "fieldset" | "optgroup" | "address" => "group",
+        "dfn" => "term",
+        "dialog" => "dialog",
+        "div" | "span" | "b" | "i" | "u" | "bdi" | "bdo" | "pre" | "q" | "samp" | "small" | "data" => "generic",
+        "em" => "emphasis",
+        "figure" => "figure",
+        "form" => "form",
+        "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => "heading",
+        "hr" => "separator",
+        "img" => "img",
+        "ins" => "insertion",
+        "li" => "listitem",
+        "main" => "main",
+        "mark" => "mark",
+        "math" => "math",
+        "menu" | "ol" | "ul" => "list",
+        "meter" => "meter",
+        "nav" => "navigation",
+        "option" => "option",
+        "output" => "status",
+        "p" => "paragraph",
+        "progress" => "progressbar",
+        "search" => "search",
+        "select" => if list_select { "listbox" } else { "combobox" },
+        "strong" => "strong",
+        "sub" => "subscript",
+        "sup" => "superscript",
+        "table" => "table",
+        "tbody" | "thead" | "tfoot" => "rowgroup",
+        "td" => "cell",
+        "textarea" => "textbox",
+        "th" => "columnheader",
+        "time" => "time",
+        "tr" => "row",
+        "input" => {
+            let out: Vec<str> = []
+            for t in input_types {
+                let r = match t {
+                    "checkbox" => "checkbox",
+                    "radio" => "radio",
+                    "range" => "slider",
+                    "number" => "spinbutton",
+                    "button" | "submit" | "reset" | "image" => "button",
+                    "search" => "searchbox",
+                    "email" | "tel" | "text" | "url" => "textbox",
+                    _ => "",
+                }
+                if r.is_empty() { return [] }
+                out.push(r)
+            }
+            return out
+        },
+        _ => "",
+    }
+    if one.is_empty() { [] } else { [one] }
+}
+
+// ── Attribute value syntax ──────────────────────────────────────────────────────────────────
+
+/// What kind of number an attribute holds.
+@derive(Copy, Eq)
+pub enum html.Number {
+    /// Not a number.
+    No
+    /// A non-negative integer (`width`, `maxlength`).
+    NonNegative
+    /// A positive integer (`colspan`, `span`, `rows`).
+    Positive
+    /// An integer (`tabindex`, `start`).
+    Integer
+    /// A floating-point number (`meter`'s `value`).
+    Float
+}
+
+/// The kind of number `attr` holds on element `name`.
+pub fn html.number_of(name: str, attr: str) -> html.Number {
+    match attr {
+        "tabindex" => .Integer,
+        "width" | "height" => if name == "svg" { .No } else { .NonNegative },
+        "colspan" | "span" | "rows" | "cols" | "size" => .Positive,
+        "rowspan" | "maxlength" | "minlength" | "aria-level" | "aria-colcount" | "aria-rowcount" | "aria-colindex" | "aria-rowindex" | "aria-colspan" | "aria-rowspan" | "aria-posinset" | "aria-setsize" => .NonNegative,
+        "start" => .Integer,
+        "value" => if name == "li" { .Integer } else if name == "meter" || name == "progress" { .Float } else { .No },
+        "min" | "max" | "low" | "high" | "optimum" => if name == "meter" || name == "progress" { .Float } else { .No },
+        "aria-valuemax" | "aria-valuemin" | "aria-valuenow" => .Float,
+        _ => .No,
+    }
+}
+
+priv fn html.all_digits(s: str) -> bool {
+    if s.is_empty() { return false }
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        if !(c >= '0' && c <= '9') { return false }
+    }
+    true
+}
+
+/// Whether `s` is a number of kind `kind`, as HTML writes it.
+pub fn html.is_number(s: str, kind: html.Number) -> bool {
+    match kind {
+        .No => true,
+        .NonNegative => html.all_digits(s),
+        .Positive => html.all_digits(s) && (for i in 0..s.len() { if s.byte(i) != '0' { break true } } else { false }),
+        .Integer => if s.starts_with("-") { html.all_digits(s[1..s.len()]) } else { html.all_digits(s) },
+        .Float => html.is_float(s),
+    }
+}
+
+/// A valid floating-point number: an optional `-`, digits, an optional fraction, an optional
+/// exponent (`1`, `-0.5`, `.5`, `2e3`).
+pub fn html.is_float(s: str) -> bool {
+    let t = if s.starts_with("-") { s[1..s.len()].clone() } else { s.clone() }
+    let e = (try t.lower().find("e")).ok()
+    let (mant, exp) = match e {
+        .Some(at) => (t[0..at].clone(), t[at + 1..t.len()].clone()),
+        .None => (t.clone(), ""),
+    }
+    let dot = (try mant.find(".")).ok()
+    let ok_mant = match dot {
+        .Some(at) => {
+            let a = mant[0..at]
+            let b = mant[at + 1..mant.len()]
+            (a.is_empty() || html.all_digits(a)) && html.all_digits(b)
+        },
+        .None => html.all_digits(mant),
+    }
+    if !ok_mant { return false }
+    if e.is_some() {
+        let x = if exp.starts_with("-") || exp.starts_with("+") { exp[1..exp.len()].clone() } else { exp.clone() }
+        return html.all_digits(x)
+    }
+    true
+}
+
+priv fn html.num_in(s: str, lo: u64, hi: u64) -> bool {
+    if !html.all_digits(s) { return false }
+    let n = (try std.num.parse_u64(s)).ok() ?? return false
+    n >= lo && n <= hi
+}
+
+priv fn html.is_date(s: str) -> bool {
+    let p = s.split("-")
+    p.len() == 3 && p[0].len() >= 4 && html.all_digits(p[0]) && p[1].len() == 2 && html.num_in(p[1], 1, 12) && p[2].len() == 2 && html.num_in(p[2], 1, 31)
+}
+
+priv fn html.is_time(s: str) -> bool {
+    let p = s.split(":")
+    if p.len() < 2 || p.len() > 3 { return false }
+    if !(p[0].len() == 2 && html.num_in(p[0], 0, 23) && p[1].len() == 2 && html.num_in(p[1], 0, 59)) { return false }
+    if p.len() == 3 {
+        let sec = p[2]
+        let dot = (try sec.find(".")).ok()
+        let whole = match dot { .Some(at) => sec[0..at].clone(), .None => sec.clone() }
+        if !(whole.len() == 2 && html.num_in(whole, 0, 59)) { return false }
+        if dot is .Some(at) {
+            let frac = sec[at + 1..sec.len()]
+            if frac.is_empty() || frac.len() > 3 || !html.all_digits(frac) { return false }
+        }
+    }
+    true
+}
+
+priv fn html.is_zone(s: str) -> bool {
+    if s == "Z" { return true }
+    if !(s.starts_with("+") || s.starts_with("-")) { return false }
+    let r = s[1..s.len()]
+    if r.len() == 5 && r.byte(2) == ':' { return html.num_in(r[0..2], 0, 23) && html.num_in(r[3..5], 0, 59) }
+    if r.len() == 4 { return html.num_in(r[0..2], 0, 23) && html.num_in(r[2..4], 0, 59) }
+    false
+}
+
+/// Whether `s` is a valid `datetime` value: a year, month, date, yearless date, week, time,
+/// local or global date and time, time zone, or duration (HTML's "valid date string with
+/// optional time", and the `time` element's other forms).
+pub fn html.is_datetime(s: str) -> bool {
+    if s.is_empty() { return false }
+    if html.all_digits(s) { return s.len() >= 4 }
+    let dash = s.split("-")
+    if dash.len() == 2 && dash[0].len() >= 4 && html.all_digits(dash[0]) {
+        if dash[1].len() == 2 && html.num_in(dash[1], 1, 12) { return true }
+        if dash[1].len() == 3 && dash[1].starts_with("W") && html.num_in(dash[1][1..3], 1, 53) { return true }
+    }
+    if s.starts_with("--") { return html.is_date("2000-${s[2..s.len()]}") }
+    if html.is_date(s) || html.is_time(s) || html.is_zone(s) || html.is_duration(s) { return true }
+    // A date and a time, with a zone or not.
+    let sep = (try s.find("T")).ok() ?? (try s.find(" ")).ok() ?? std.u64.MAX
+    if sep != std.u64.MAX {
+        let d = s[0..sep]
+        let rest = s[sep + 1..s.len()]
+        if !html.is_date(d) { return false }
+        if html.is_time(rest) { return true }
+        if rest.ends_with("Z") { return html.is_time(rest[0..rest.len() - 1]) }
+        let z = (try rest.find("+")).ok() ?? (try rest.find_from("-", 1)).ok() ?? return false
+        return html.is_time(rest[0..z]) && html.is_zone(rest[z..rest.len()])
+    }
+    false
+}
+
+/// An ISO 8601 duration (`PT4H18M3S`, `P2D`), or HTML's other form (`4h 18m 3s`).
+pub fn html.is_duration(s: str) -> bool {
+    if s.starts_with("P") {
+        let body = s[1..s.len()]
+        if body.is_empty() { return false }
+        let in_time = false
+        let digits = ""
+        let any = false
+        for i in 0..body.len() {
+            let c = body.byte(i)
+            if c >= '0' && c <= '9' || c == '.' { digits.push(body[i..i + 1]); continue }
+            if c == 'T' {
+                if in_time || !digits.is_empty() { return false }
+                in_time = true
+                continue
+            }
+            if digits.is_empty() || !html.is_float(digits) { return false }
+            let ok = if in_time { c == 'H' || c == 'M' || c == 'S' } else { c == 'D' }
+            if !ok { return false }
+            if c != 'S' && digits.contains(".") { return false }
+            digits = ""
+            any = true
+        }
+        return any && digits.is_empty()
+    }
+    let parts = s.split(" ").filter { p => !p.is_empty() }
+    if parts.is_empty() { return false }
+    for p in parts {
+        if p.len() < 2 { return false }
+        let unit = p.byte(p.len() - 1)
+        let n = p[0..p.len() - 1]
+        if !(unit == 'w' || unit == 'd' || unit == 'h' || unit == 'm' || unit == 's') { return false }
+        if !(html.all_digits(n) || (unit == 's' && html.is_float(n) && !n.starts_with("-"))) { return false }
+    }
+    true
+}
+
+/// Whether `s` is a BCP 47 language tag, as far as its shape goes (`en`, `pt-BR`,
+/// `zh-Hant-TW`), or `""` (unknown).
+pub fn html.is_lang(s: str) -> bool {
+    if s.is_empty() { return true }
+    let parts = s.split("-")
+    for i in 0..parts.len() {
+        let p = parts[i]
+        if p.is_empty() || p.len() > 8 { return false }
+        for k in 0..p.len() {
+            let c = p.byte(k)
+            if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) { return false }
+        }
+        if i == 0 {
+            let letters = for k in 0..p.len() { let c = p.byte(k); if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) { break false } } else { true }
+            if !letters { return false }
+            if p.len() == 1 && p.lower() != "x" && p.lower() != "i" { return false }
+        }
+    }
+    true
+}
+
+/// Whether `coords` suits an `area` of `shape`: numbers, 4 for `rect`, 3 for `circle`, an even
+/// count of at least 6 for `poly`, none for `default`.
+pub fn html.is_coords(coords: str, shape: str) -> bool {
+    let nums = coords.split(",")
+    if coords.trim().is_empty() { return shape == "default" }
+    for n in nums { if !html.is_float(n.trim()) { return false } }
+    match shape {
+        "rect" | "" => nums.len() == 4,
+        "circle" => nums.len() == 3,
+        "poly" => nums.len() >= 6 && nums.len() % 2 == 0,
+        _ => false,
+    }
+}

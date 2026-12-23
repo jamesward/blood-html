@@ -223,7 +223,7 @@ test "template refusals: scripts, lists, details and global attributes" {
     assert refusal("<details><summary>s</summary><p>x</p></details>") == ""
     assert refusal("<summary>s</summary>").contains("<summary> can't stand here")
     assert refusal("<p dir=\"up\">x</p>").contains("`dir` is one of ltr, rtl, auto")
-    assert refusal("<p tabindex=\"0\" data-x=\"1\" aria-label=\"y\" inert>x</p>") == ""
+    assert refusal("<nav tabindex=\"0\" data-x=\"1\" aria-label=\"y\" inert>x</nav>") == ""
     assert refusal("<p><bdo>x</bdo></p>").contains("<bdo> needs `dir`")
     assert refusal("<p><meter>x</meter></p>").contains("<meter> needs `value`")
 }
@@ -304,7 +304,7 @@ test "template refusals: references in a page" {
     assert page("<table><tr><th id=\"h\">H</th><td headers=\"h g\">x</td></tr></table>").contains("no element has id `g`")
     assert page("<form id=\"f\"></form><button form=\"f\">x</button>") == ""
     assert page("<div id=\"f\"></div><button form=\"f\">x</button>").contains("`form` names a <form>")
-    assert page("<p aria-labelledby=\"a b\" id=\"a\">x</p>").contains("no element has id `b`")
+    assert page("<section aria-labelledby=\"a b\" id=\"a\">x</section>").contains("no element has id `b`")
     assert page("<p><a href=\"#missing\">x</a></p>").contains("no element has id `missing`")
     assert page("<p><a href=\"#\">x</a> <a href=\"#top\">y</a></p>") == ""
     // An id written as a {{...}} could be anything: references aren't checked then.
@@ -366,3 +366,47 @@ test "template refusals: holes in attributes with a fixed set of values" {
     assert refusal("<p aria-live=\"loud\">x</p>").contains("`aria-live` is one of off, polite, assertive")
     assert refusal("<p role=\"{{stage}}\">x</p>").contains("variant `Beta` names none of alert")
 }
+
+test "template refusals: ARIA by role" {
+    assert refusal("<p aria-label=\"x\">y</p>").contains("role `paragraph` can't be named")
+    assert refusal("<div aria-label=\"x\">y</div>").contains("role `generic` can't be named")
+    assert refusal("<div role=\"region\" aria-label=\"x\">y</div>") == ""
+    assert refusal("<p><a href=\"/\" aria-label=\"Home\">h</a></p>") == ""
+    assert refusal("<p><button aria-pressed=\"true\">b</button></p>") == ""
+    assert refusal("<p><a href=\"/\" aria-pressed=\"true\">b</a></p>").contains("`aria-pressed` doesn't apply to role `link`")
+    assert refusal("<p><input type=\"checkbox\" aria-checked=\"true\"></p>") == ""
+    assert refusal("<p><input type=\"text\" aria-checked=\"true\"></p>").contains("doesn't apply to role `textbox`")
+    assert refusal("<p><input type=\"{{pick}}\" aria-checked=\"true\"></p>") == ""
+    assert refusal("<h2 aria-level=\"3\">x</h2>") == ""
+    assert refusal("<section aria-level=\"3\">x</section>") == ""
+    assert refusal("<div role=\"slider\" aria-valuenow=\"5\" aria-valuemin=\"0\" aria-valuemax=\"10\" tabindex=\"0\">x</div>") == ""
+    assert refusal("<div role=\"button\" aria-valuenow=\"5\">x</div>").contains("doesn't apply to role `button`")
+    assert refusal("<table><tr><th aria-sort=\"ascending\">h</th><td aria-sort=\"none\">c</td></tr></table>").contains("doesn't apply to role `cell`")
+    assert refusal("<div role=\"{{stage}}\">x</div>").contains("variant `Beta` names none of alert")
+    assert refusal("<div aria-hidden=\"true\" aria-live=\"polite\">x</div>") == ""
+}
+
+test "template refusals: value syntax" {
+    assert refusal("<p><img src=\"/a\" alt=\"\" width=\"10px\"></p>").contains("`width` is a non-negative integer")
+    assert refusal("<p><img src=\"/a\" alt=\"\" width=\"{{name}}\"></p>").contains("`name` is str; `width` takes a non-negative integer")
+    assert refusal("<p><img src=\"/a\" alt=\"\" width=\"{{n}}\" height=\"20\"></p>") == ""
+    assert refusal("<table><tr><td colspan=\"0\">x</td></tr></table>").contains("`colspan` is a positive integer")
+    assert refusal("<p tabindex=\"-1\">x</p>") == ""
+    assert refusal("<p tabindex=\"one\">x</p>").contains("`tabindex` is an integer")
+    assert refusal("<p><meter value=\"0.5\" min=\"-1\" max=\"1e1\">x</meter></p>") == ""
+    assert refusal("<p><meter value=\"half\">x</meter></p>").contains("`value` is a number")
+    assert refusal("<p><time datetime=\"2026-12-23\">x</time> <time datetime=\"14:30\">y</time> <time datetime=\"2026-12-23T14:30:05.25+01:00\">z</time> <time datetime=\"PT2H30M\">w</time> <time datetime=\"2026-W52\">v</time> <time datetime=\"4h 18m 3.5s\">u</time> <time datetime=\"--12-25\">t</time></p>") == ""
+    assert refusal("<p><time datetime=\"23 Dec 2026\">x</time></p>").contains("not a date, time")
+    assert refusal("<p><time datetime=\"2026-13-01\">x</time></p>").contains("not a date, time")
+    assert refusal("<p><time datetime=\"25:00\">x</time></p>").contains("not a date, time")
+    assert refusal("<p lang=\"pt-BR\">x</p><p lang=\"zh-Hant-TW\">y</p><p lang=\"\">z</p>") == ""
+    assert refusal("<p lang=\"english language\">x</p>").contains("not a language tag")
+    assert refusal("<p><map name=\"m\"><area alt=\"a\" href=\"/\" shape=\"circle\" coords=\"5,5,5\"><area alt=\"b\" href=\"/\" coords=\"0,0,1,1\"></map></p>") == ""
+    assert refusal("<p><map name=\"m\"><area alt=\"a\" href=\"/\" shape=\"poly\" coords=\"0,0,1,1\"></map></p>").contains("a `poly` takes an even count of at least 6 numbers")
+    assert refusal("<p><a href=\"/\" target=\"_new\">x</a></p>").contains("a name starting with `_` is `_blank`")
+    assert refusal("<p><a href=\"/\" target=\"frame1\">x</a> <a href=\"/\" target=\"_self\">y</a></p>") == ""
+    assert refusal("<!doctype html><html><head><meta charset=\"latin1\"><title>t</title></head><body></body></html>", "html.Document").contains("a page's encoding is `utf-8`")
+    assert refusal("<!doctype html><html><head><meta name=\"description\"><title>t</title></head><body></body></html>", "html.Document").contains("<meta name> needs `content`")
+    assert refusal("<!doctype html><html><head><meta name=\"a\" charset=\"utf-8\"><title>t</title></head><body></body></html>", "html.Document").contains("a <meta> has one of")
+}
+

@@ -840,6 +840,32 @@ priv fn start_tag(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer, u:
             push_stmt(mut b, mut w, u, out, stmt)
             continue
         }
+        let number = if foreign { html.Number.No } else { html.number_of(e.name, lower_name) }
+        if number != .No && parts.len() == 1 {
+            if only_hole(parts) is .Some(path) {
+                let (x, ty) = resolve(mut b, s, u, scope, v, path, line)?
+                let k = kind_of(s, ty)
+                let ok = match number {
+                    .NonNegative | .Positive => k is .Unsigned,
+                    _ => k is .Unsigned | .Signed,
+                }
+                if !ok {
+                    let what = match number {
+                        .NonNegative => "a non-negative integer, an unsigned one",
+                        .Positive => "a positive integer, an unsigned one",
+                        .Integer => "an integer",
+                        _ => "a number, an integer one",
+                    }
+                    fail refuse(line, "<${name} ${a.name}=\"{{${path}}}\">: `${path}` is ${kind_name(k)}; `${a.name}` takes ${what}")
+                }
+                w.lit.push(" ${a.name}=\"")
+                let f = if k is .Signed { u.i64 } else { u.u64 }
+                push_stmt(mut b, mut w, u, out, quote { $f(mut $out, $x) })
+                w.lit.push("\"")
+                continue
+            }
+        }
+        if number != .No && parts.len() > 1 { fail refuse(line, "<${name} ${a.name}>: a number is written out, or is one `{{...}}`") }
         w.lit.push(" ${a.name}=\"")
         for i in 0..parts.len() {
             match parts[i] {
@@ -1008,10 +1034,13 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
                         let within = for f in frames { if f is .Element { name: anc, .. } && anc == e.inside { break true } } else { false }
                         if !within { fail refuse(line, "<${name}> belongs inside a <${e.inside}>") }
                     }
-                    if name == "input" {
-                        let kinds = input_kinds(mut b, s, u, scope, v, attrs, line)?
-                        check_input(attrs, kinds, line)?
+                    let kinds = if name == "input" { input_kinds(mut b, s, u, scope, v, attrs, line)? } else { Vec<str>.new() }
+                    if name == "input" { check_input(attrs, kinds, line)? }
+                    if !e.custom {
+                        let roles = roles_of(mut b, s, u, scope, v, name, attrs, kinds, line)?
+                        check_aria(name, attrs, roles, line)?
                     }
+                    check_values(name, attrs, line)?
                     if name == "main" && root == .Html {
                         if mains > 0 || in_each(frames) { fail refuse(line, "a page holds one <main>") }
                         mains += 1
@@ -1231,6 +1260,88 @@ priv fn input_kinds(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, scope:
         return out
     }
     ["text"]
+}
+
+/// The roles element `name` may have: its written `role`, each one the enum in its `{{role}}`
+/// names, or the role it has without one; `[]` when that isn't known.
+priv fn roles_of(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, scope: Vec<Binding>, v: std.meta.Expr, name: str, attrs: Vec<TAttr>, kinds: Vec<str>, line: u64) -> Vec<str> fails { std.meta.Refused } {
+    let has_href = false
+    let list_select = false
+    for a in attrs {
+        if a.name == "href" { has_href = true }
+        if a.name == "multiple" { list_select = true }
+        if a.name == "size" && a.value is .Some(parts) && literal_of(parts) != "1" && literal_of(parts) != "" { list_select = true }
+        if a.name != "role" { continue }
+        let .Some(parts) = a.value else { return [] }
+        let .Some(path) = only_hole(parts) else {
+            let words = html.decode_attr(literal_of(parts)).split(" ").filter { w => !w.is_empty() }
+            return if words.is_empty() { [] } else { [words[0].clone()] }
+        }
+        let (_, ty) = resolve(mut b, s, u, scope, v, path, line)?
+        let .Enum { variants, .. } = kind_of(s, ty) else { return [] }
+        let out: Vec<str> = []
+        for vn in variants { if enum_value(vn, html.global_values("role")) is .Some(r) { out.push(r) } }
+        return out
+    }
+    implicit_role(name, has_href, kinds, list_select)
+}
+
+/// Checks each ARIA attribute applies to every role the element may have, and that a role that
+/// can't be named isn't.
+priv fn check_aria(name: str, attrs: Vec<TAttr>, roles: Vec<str>, line: u64) fails { std.meta.Refused } {
+    for a in attrs {
+        if !a.name.starts_with("aria-") { continue }
+        let naming = a.name == "aria-label" || a.name == "aria-labelledby" || a.name == "aria-braillelabel"
+        let applies = html.aria_roles_for(a.name)
+        for r in roles {
+            if naming && html.aria_names_prohibited(r) { fail refuse(line, "<${name} ${a.name}>: role `${r}` can't be named; give the element a role that can, or name what's in it") }
+            if !applies.is_empty() && !applies.contains(r) { fail refuse(line, "<${name} ${a.name}>: `${a.name}` doesn't apply to role `${r}`") }
+        }
+    }
+}
+
+/// Checks the syntax of attribute values written out: numbers, dates and times, language tags,
+/// `coords`, browsing context names, and a `meta`'s attributes.
+priv fn check_values(name: str, attrs: Vec<TAttr>, line: u64) fails { std.meta.Refused } {
+    let shape = ""
+    for a in attrs { if a.name == "shape" && a.value is .Some(parts) { shape = html.decode_attr(literal_of(parts)).lower() } }
+    for a in attrs {
+        let .Some(parts) = a.value else { continue }
+        let has_hole = for p in parts { if p is .Hole { .. } { break true } } else { false }
+        if has_hole { continue }
+        let text = html.decode_attr(literal_of(parts))
+        let number = html.number_of(name, a.name)
+        if number != .No && !html.is_number(text, number) {
+            let what = match number {
+                .NonNegative => "a non-negative integer",
+                .Positive => "a positive integer",
+                .Integer => "an integer",
+                _ => "a number",
+            }
+            fail refuse(line, "<${name} ${a.name}=\"${text}\">: `${a.name}` is ${what}")
+        }
+        if a.name == "datetime" && !html.is_datetime(text) { fail refuse(line, "<${name} datetime=\"${text}\">: not a date, time, date and time, or duration (`2026-12-23`, `14:30`, `2026-12-23T14:30Z`, `PT2H`)") }
+        if (a.name == "lang" || a.name == "hreflang" || a.name == "srclang") && !html.is_lang(text) { fail refuse(line, "<${name} ${a.name}=\"${text}\">: not a language tag (`en`, `pt-BR`)") }
+        if a.name == "coords" && !html.is_coords(text, shape) { fail refuse(line, "<${name} coords=\"${text}\">: a `${if shape.is_empty() { "rect" } else { shape }}` takes ${if shape == "circle" { "3 numbers" } else if shape == "poly" { "an even count of at least 6 numbers" } else if shape == "default" { "none" } else { "4 numbers" }}") }
+        if (a.name == "target" || a.name == "formtarget") && text.starts_with("_") {
+            let t = text.lower()
+            if !(t == "_blank" || t == "_self" || t == "_parent" || t == "_top") { fail refuse(line, "<${name} ${a.name}=\"${text}\">: a name starting with `_` is `_blank`, `_self`, `_parent` or `_top`") }
+        }
+    }
+    if name == "meta" {
+        let kinds: Vec<str> = []
+        for a in attrs { if a.name == "name" || a.name == "http-equiv" || a.name == "charset" || a.name == "itemprop" || a.name == "property" { kinds.push(a.name.clone()) } }
+        if kinds.len() != 1 { fail refuse(line, "a <meta> has one of `name`, `http-equiv`, `charset`, `itemprop` or `property`") }
+        let has_content = for a in attrs { if a.name == "content" { break true } } else { false }
+        if kinds[0] == "charset" {
+            for a in attrs {
+                if a.name == "charset" && a.value is .Some(parts) && html.decode_attr(literal_of(parts)).lower() != "utf-8" { fail refuse(line, "<meta charset>: a page's encoding is `utf-8`") }
+            }
+            if has_content { fail refuse(line, "<meta charset> takes no `content`") }
+        } else if kinds[0] != "itemprop" && !has_content {
+            fail refuse(line, "<meta ${kinds[0]}> needs `content`")
+        }
+    }
 }
 
 /// Checks an `input`'s attributes suit each type it may have.
