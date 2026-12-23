@@ -578,6 +578,8 @@ priv fn holds_name(h: html.Holds) -> str {
         .Transparent => "what its parent holds",
         .Svg => "SVG",
         .Math => "MathML",
+        .Ruby => "phrasing content, <rt> and <rp>",
+        .Hgroup => "one heading, and <p>",
     }
 }
 
@@ -667,13 +669,27 @@ priv fn check_order(parent: str, before: Vec<str>, child: str, repeats: bool, li
         },
         "video" | "audio" => if child == "source" && seen.contains("track") { fail refuse(line, "<source> comes before <track> in <${parent}>") },
         "figure" => if child == "figcaption" && (repeats || seen.contains("figcaption")) { fail refuse(line, "<figure> holds one <figcaption>") },
+        "hgroup" => if is_heading(child) && (repeats || count_headings(seen) > 0) { fail refuse(line, "<hgroup> holds one heading") },
         _ => {},
     }
 }
 
+priv fn count_headings(names: Vec<str>) -> u64 {
+    let n: u64 = 0
+    for k in names { if is_heading(k) { n += 1 } }
+    n
+}
+
+priv fn is_heading(name: str) -> bool { name.len() == 2 && name.byte(0) == 'h' && name.byte(1) >= '1' && name.byte(1) <= '6' }
+
 /// Checks what element `name` held, as it closes.
-priv fn check_close(name: str, kids: Vec<str>, line: u64) fails { std.meta.Refused } {
+priv fn check_close(name: str, holds: html.Holds, kids: Vec<str>, line: u64) fails { std.meta.Refused } {
     let seen = plain(kids)
+    if name == "div" && holds == .Terms {
+        let terms = seen.filter { k => k != "#text" }
+        if terms.is_empty() || terms[0] != "dt" || terms[terms.len() - 1] != "dd" { fail refuse(line, "a <div> in a <dl> starts with a <dt> and ends with a <dd>") }
+        return
+    }
     match name {
         "picture" => if !seen.contains("img") { fail refuse(line, "<picture> needs an <img>, last") },
         "head" => if !seen.contains("title") { fail refuse(line, "<head> needs a <title>") },
@@ -685,8 +701,15 @@ priv fn check_close(name: str, kids: Vec<str>, line: u64) fails { std.meta.Refus
         },
         "dl" => {
             let terms = seen.filter { k => k != "#text" }
-            if !terms.is_empty() && (terms[0] != "dt" || terms[terms.len() - 1] != "dd") { fail refuse(line, "a <dl> starts with a <dt> and ends with a <dd>") }
+            let divs: u64 = 0
+            for k in terms { if k == "div" { divs += 1 } }
+            if divs > 0 {
+                if divs != terms.len() { fail refuse(line, "a <dl> groups all its <dt>s and <dd>s in <div>s, or none") }
+            } else if !terms.is_empty() && (terms[0] != "dt" || terms[terms.len() - 1] != "dd") {
+                fail refuse(line, "a <dl> starts with a <dt> and ends with a <dd>")
+            }
         },
+        "hgroup" => if count_headings(seen) == 0 { fail refuse(line, "<hgroup> needs a heading") },
         _ => {},
     }
 }
@@ -716,16 +739,20 @@ priv fn check_foreign_attrs(name: str, attrs: Vec<TAttr>, e: html.Element, line:
 
 /// Records a written `id`, refusing one given twice, or one written in a `{{#each}}` (where it
 /// would repeat).
-priv fn check_ids(frames: Vec<Frame>, mut ids: Vec<str>, attrs: Vec<TAttr>, name: str, line: u64) fails { std.meta.Refused } {
+priv fn check_ids(frames: Vec<Frame>, mut ids: Vec<(str, str)>, mut hole_ids: bool, attrs: Vec<TAttr>, name: str, line: u64) fails { std.meta.Refused } {
     for a in attrs {
         if a.name != "id" { continue }
         let .Some(parts) = a.value else { continue }
         let has_hole = for p in parts { if p is .Hole { .. } { break true } } else { false }
-        if has_hole { continue }
-        let id = literal_of(parts)
+        if has_hole {
+            hole_ids = true
+            continue
+        }
+        let id = html.decode_attr(literal_of(parts))
         if in_each(frames) { fail refuse(line, "<${name} id=\"${id}\"> is inside a `{{#each}}`, where it would repeat: make the id a `{{...}}`") }
-        if ids.contains(id) { fail refuse(line, "id `${id}` is given twice") }
-        ids.push(id)
+        if id.is_empty() || id.contains(" ") { fail refuse(line, "<${name} id=\"${id}\">: an id is one word") }
+        for (seen, _) in ids { if seen == id { fail refuse(line, "id `${id}` is given twice") } }
+        ids.push((id, name.clone()))
     }
 }
 
@@ -829,7 +856,7 @@ priv fn check_attrs(name: str, attrs: Vec<TAttr>, e: html.Element, line: u64) fa
         if seen.contains(a.name) { fail refuse(line, "<${name}> has `${a.name}` twice") }
         seen.push(a.name.clone())
         if a.name.starts_with("on") { fail refuse(line, "<${name} ${a.name}>: event handler attributes are never written") }
-        if !(html.is_global_attr(a.name) || e.attrs.contains(a.name)) { fail refuse(line, "<${name}> has no attribute `${a.name}`") }
+        if a.name == "style" || !(html.is_global_attr(a.name) || e.attrs.contains(a.name) || e.custom) { fail refuse(line, "<${name}> has no attribute `${a.name}`") }
         let is_bool = html.is_global_boolean(a.name) || e.booleans.contains(a.name)
         let is_url = e.urls.contains(a.name)
         match a.value {
@@ -881,8 +908,14 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
     let started = false
     // What each open element has held so far, innermost last.
     let kids: Vec<Vec<str>> = []
-    // The ids written out.
-    let ids: Vec<str> = []
+    // The ids written out, with their elements, and whether any id is a `{{...}}`.
+    let ids: Vec<(str, str)> = []
+    let hole_ids = false
+    // References to ids, checked at the end of a whole page: (attribute, value, element, line).
+    let refs: Vec<(str, str, str, u64)> = []
+    // Open `select`s: (frame index, multiple, literal `selected` options).
+    let selects: Vec<(u64, bool, u64)> = []
+    let mains: u64 = 0
     for lt in toks {
         let line = lt.line
         let holds = holding(frames, root)
@@ -923,6 +956,9 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
                     html.svg_element(orig) ?? fail refuse(line, "<${orig}> isn't an SVG element templates know")
                 } else if holds == .Math {
                     html.math_element(name) ?? fail refuse(line, "<${orig}> isn't a MathML element templates know")
+                } else if holds == .Terms && name == "div" {
+                    // A `div` in a `dl` groups a term and its descriptions.
+                    html.Element { name: "div", place: .Term, holds: .Terms }
                 } else {
                     html.element(name) ?? fail refuse(line, "<${name}> isn't an element this package writes")
                 }
@@ -939,8 +975,29 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
                     if name == "li" && parent_name(frames) != "ol" {
                         for a in attrs { if a.name == "value" { fail refuse(line, "<li value> is for an <ol>'s items") } }
                     }
+                    if !e.inside.is_empty() {
+                        let within = for f in frames { if f is .Element { name: anc, .. } && anc == e.inside { break true } } else { false }
+                        if !within { fail refuse(line, "<${name}> belongs inside a <${e.inside}>") }
+                    }
+                    if name == "input" { check_input(attrs, line)? }
+                    if name == "main" && root == .Html {
+                        if mains > 0 || in_each(frames) { fail refuse(line, "a page holds one <main>") }
+                        mains += 1
+                    }
+                    if name == "option" && !selects.is_empty() && has_bare(attrs, "selected") {
+                        let last = selects.len() - 1
+                        let (at, multiple, count) = selects[last]
+                        let repeats = loop (k: u64 = at + 1) {
+                            if k >= frames.len() { break false }
+                            if frames[k] is .Each { .. } { break true }
+                            continue(k + 1)
+                        }
+                        if !multiple && (count > 0 || repeats) { fail refuse(line, "a <select> without `multiple` has one `selected` <option>") }
+                        selects[last] = (at, multiple, count + 1)
+                    }
+                    note_refs(mut refs, name, attrs, line)
                 }
-                check_ids(frames, mut ids, attrs, name, line)?
+                check_ids(frames, mut ids, mut hole_ids, attrs, name, line)?
                 if !kids.is_empty() {
                     let last = kids.len() - 1
                     let repeats = looped(frames)
@@ -949,6 +1006,7 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
                 }
                 start_tag(mut b, s, mut w, u, out, scope, v, if foreign { orig } else { name }, attrs, tag_src, holes, e, foreign, line)?
                 if e.holds != .Nothing && !(foreign && self_closing) {
+                    if name == "select" && !in_foreign { selects.push((frames.len(), has_bare(attrs, "multiple"), 0)) }
                     frames.push(.Element { name: name.clone(), holds: e.holds, line })
                     kids.push([])
                 }
@@ -959,7 +1017,7 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
                 if !html.may_hold(holds, e) { fail refuse(line, "<${name}> can't stand here: this holds ${holds_name(holds)}") }
                 check_ancestors(frames, e, line)?
                 check_attrs(name, attrs, e, line)?
-                check_ids(frames, mut ids, attrs, name, line)?
+                check_ids(frames, mut ids, mut hole_ids, attrs, name, line)?
                 if !kids.is_empty() {
                     let last = kids.len() - 1
                     kids[last].push(name.clone())
@@ -969,11 +1027,13 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
             .End { name, orig } => {
                 if !(holds == .Svg || holds == .Math) && html.element(name) is .Some(k) && k.holds == .Nothing { fail refuse(line, "<${name}> is void: it has no end tag") }
                 let top = frames.pop() catch { _ => fail refuse(line, "</${name}> closes nothing") }
+                let closing_holds = if top is .Element { holds: h, .. } { h } else { html.Holds.Nothing }
                 match top {
                     .Element { name: open, .. } => {
                         if open != name { fail refuse(line, "</${name}> closes <${open}>: close </${open}> first") }
                         let held = kids.pop() ?? []
-                        check_close(name, held, line)?
+                        check_close(name, closing_holds, held, line)?
+                        if name == "select" { let _ = selects.pop() ?? (0, false, 0) }
                     },
                     .Each { line: l, .. } => fail refuse(line, "</${name}> inside the `{{#each}}` of line ${l}: close it with `{{/each}}` first"),
                     .If { line: l, .. } => fail refuse(line, "</${name}> inside the `{{#if}}` of line ${l}: close it with `{{/if}}` first"),
@@ -1106,8 +1166,86 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
         }
         fail refuse(l, "${frame_name(top)} isn't closed")
     }
+    if root == .Html && !hole_ids { check_refs(ids, refs)? }
     flush(mut b, mut w, u, out)
     std.meta.block_stmts(mut b, w.blocks.pop() ?? [])
+}
+
+/// Whether `attrs` has `name` written bare (or as `name=""`).
+priv fn has_bare(attrs: Vec<TAttr>, name: str) -> bool {
+    for a in attrs {
+        if a.name != name { continue }
+        return match a.value {
+            .None => true,
+            .Some(parts) => parts.is_empty(),
+        }
+    }
+    false
+}
+
+/// Checks an `input`'s attributes against its written `type` (`text` when there's none).
+priv fn check_input(attrs: Vec<TAttr>, line: u64) fails { std.meta.Refused } {
+    let kind = "text"
+    for a in attrs {
+        if a.name != "type" { continue }
+        let .Some(parts) = a.value else { continue }
+        for p in parts { if p is .Hole { .. } { return } }
+        kind = html.decode_attr(literal_of(parts)).lower()
+    }
+    for a in attrs {
+        let types = html.input_types_for(a.name)
+        if !types.is_empty() && !types.contains(kind) { fail refuse(line, "<input type=\"${kind}\"> takes no `${a.name}`") }
+    }
+}
+
+/// The attributes that name ids, and whether they hold a list of them.
+priv fn ref_attr(name: str) -> Option<bool> {
+    match name {
+        "for" | "list" | "form" | "popovertarget" | "commandfor" | "aria-activedescendant" | "aria-details" | "aria-errormessage" => .Some(false),
+        "headers" | "aria-labelledby" | "aria-describedby" | "aria-controls" | "aria-owns" | "aria-flowto" => .Some(true),
+        _ => .None,
+    }
+}
+
+/// Records the ids `attrs` names, written out, and an `a` or `area`'s `#fragment` link.
+priv fn note_refs(mut refs: Vec<(str, str, str, u64)>, name: str, attrs: Vec<TAttr>, line: u64) {
+    for a in attrs {
+        let .Some(parts) = a.value else { continue }
+        let has_hole = for p in parts { if p is .Hole { .. } { break true } } else { false }
+        if has_hole { continue }
+        let text = html.decode_attr(literal_of(parts))
+        let is_link = a.name == "href" && (name == "a" || name == "area") && text.starts_with("#")
+        if is_link || ref_attr(a.name).is_some() { refs.push((a.name.clone(), text, name.clone(), line)) }
+    }
+}
+
+/// Checks that each id a whole page names exists, on an element of the kind the attribute names.
+priv fn check_refs(ids: Vec<(str, str)>, refs: Vec<(str, str, str, u64)>) fails { std.meta.Refused } {
+    for (attr, value, elem, line) in refs {
+        let names: Vec<str> = []
+        if attr == "href" {
+            let frag = value[1..value.len()]
+            // `#` and `#top` go to the top of the page.
+            if frag.is_empty() || frag.lower() == "top" { continue }
+            names.push(frag.clone())
+        } else if ref_attr(attr) ?? false {
+            for n in value.split(" ") { if !n.is_empty() { names.push(n.clone()) } }
+        } else {
+            names.push(value.clone())
+        }
+        for n in names {
+            let target = for (id, e) in ids { if id == n { break Option<str>.Some(e.clone()) } } else { Option<str>.None }
+            let .Some(t) = target else { fail refuse(line, "<${elem} ${attr}=\"${value}\">: no element has id `${n}`") }
+            let want = match attr {
+                "for" => if html.is_labelable(t) { "" } else { "a labelable element (button, input, meter, output, progress, select or textarea)" },
+                "list" => if t == "datalist" { "" } else { "a <datalist>" },
+                "headers" => if t == "th" { "" } else { "a <th>" },
+                "form" => if t == "form" { "" } else { "a <form>" },
+                _ => "",
+            }
+            if !want.is_empty() { fail refuse(line, "<${elem} ${attr}=\"${value}\">: `${n}` is a <${t}>, and `${attr}` names ${want}") }
+        }
+    }
 }
 
 /// Ends the case being written in `{{#match}}` frame `f`, and starts case `name` (`"_"` for

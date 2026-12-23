@@ -39,6 +39,10 @@ pub enum html.Place {
     Summary
     /// First inside `fieldset`: `legend`.
     Legend
+    /// Inside `ruby`: `rt`, `rp`.
+    Ruby
+    /// Inside `hgroup`: headings and `p`.
+    Heading
 }
 
 /// What an element holds.
@@ -78,6 +82,10 @@ pub enum html.Holds {
     Details
     /// A `legend`, then flow content.
     Fieldset
+    /// Phrasing content, `rt` and `rp`.
+    Ruby
+    /// One heading, and `p` elements.
+    Hgroup
     /// Text only (`title`, `option`, `textarea`).
     Text
     /// Text taken as it stands, never a value (`style`, `script`).
@@ -110,6 +118,10 @@ pub struct html.Element {
     pub interactive: bool = false
     /// Elements that may never be inside it, at any depth.
     pub excludes: Vec<str> = []
+    /// An element it must be inside, at some depth (`area` in a `map`), or `""`.
+    pub inside: str = ""
+    /// A custom element (`my-card`): any lower-case attribute but an `on*` handler or `style`.
+    pub custom: bool = false
 }
 
 priv fn html.el(name: str, place: html.Place, holds: html.Holds) -> html.Element {
@@ -171,8 +183,10 @@ pub fn html.element(name: str) -> Option<html.Element> {
             ..html.el(name, .Script, .Raw)
         },
         // Sections and grouping.
-        "p" | "pre" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => html.el(name, .Flow, .Phrasing),
-        "div" | "main" | "figure" | "figcaption" | "hgroup" | "search" => html.el(name, .Flow, .Flow),
+        "pre" => html.el(name, .Flow, .Phrasing),
+        "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => html.el(name, .Flow, .Phrasing),
+        "div" | "main" | "figure" | "figcaption" | "search" => html.el(name, .Flow, .Flow),
+        "hgroup" => html.el(name, .Flow, .Hgroup),
         "section" => html.el(name, .Flow, .Flow),
         "article" | "aside" | "nav" => html.Element { excludes: ["main"], ..html.el(name, .Flow, .Flow) },
         "header" | "footer" => html.Element { excludes: ["header", "footer", "main"], ..html.el(name, .Flow, .Flow) },
@@ -199,6 +213,19 @@ pub fn html.element(name: str) -> Option<html.Element> {
         },
         "em" | "strong" | "code" | "span" | "small" | "b" | "i" | "u" | "s" | "kbd" | "samp" | "var" | "sub" | "sup" | "mark" | "abbr" | "cite" | "bdi" => html.el(name, .Phrasing, .Phrasing),
         "dfn" => html.Element { excludes: ["dfn"], ..html.el(name, .Phrasing, .Phrasing) },
+        "ruby" => html.el(name, .Phrasing, .Ruby),
+        "rt" => html.el(name, .Ruby, .Phrasing),
+        "rp" => html.el(name, .Ruby, .Text),
+        "slot" => html.Element { attrs: ["name"], ..html.el(name, .Phrasing, .Transparent) },
+        "map" => html.Element { attrs: ["name"], required: ["name"], ..html.el(name, .Phrasing, .Transparent) },
+        "area" => html.Element {
+            attrs: ["alt", "coords", "shape", "href", "target", "download", "rel", "referrerpolicy", "ping"],
+            urls: ["href"],
+            required: ["alt"],
+            values: [("shape", ["rect", "circle", "poly", "default"]), ("referrerpolicy", html.list(REFERRER))],
+            inside: "map",
+            ..html.el(name, .Phrasing, .Nothing)
+        },
         "bdo" => html.Element { required: ["dir"], ..html.el(name, .Phrasing, .Phrasing) },
         "q" => html.Element { attrs: ["cite"], urls: ["cite"], ..html.el(name, .Phrasing, .Phrasing) },
         "time" => html.Element { attrs: ["datetime"], ..html.el(name, .Phrasing, .Phrasing) },
@@ -305,9 +332,48 @@ pub fn html.element(name: str) -> Option<html.Element> {
         "output" => html.Element { attrs: ["for", "name", "form"], ..html.el(name, .Phrasing, .Phrasing) },
         "progress" => html.Element { attrs: ["value", "max"], excludes: ["progress"], ..html.el(name, .Phrasing, .Phrasing) },
         "meter" => html.Element { attrs: ["value", "min", "max", "low", "high", "optimum"], required: ["value"], excludes: ["meter"], ..html.el(name, .Phrasing, .Phrasing) },
-        _ => return .None,
+        _ => return html.custom_element(name),
     }
     .Some(e)
+}
+
+/// A custom element named `name`, if it's a valid custom element name: a lower-case letter, then
+/// lower-case letters, digits, `-`, `.` or `_`, with a `-`, and not one SVG and MathML reserve.
+pub fn html.custom_element(name: str) -> Option<html.Element> {
+    if !name.contains("-") || name.is_empty() { return .None }
+    let first = name.byte(0)
+    if !(first >= 'a' && first <= 'z') { return .None }
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        if !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '.' || c == '_') { return .None }
+    }
+    let reserved: Vec<str> = ["annotation-xml", "color-profile", "font-face", "font-face-src", "font-face-uri", "font-face-format", "font-face-name", "missing-glyph"]
+    if reserved.contains(name) { return .None }
+    .Some(html.Element { name: name.clone(), place: .Phrasing, holds: .Transparent, urls: ["href", "src", "action"], custom: true })
+}
+
+/// The elements a `label` may name with `for`.
+pub fn html.is_labelable(name: str) -> bool {
+    name == "button" || name == "input" || name == "meter" || name == "output" || name == "progress" || name == "select" || name == "textarea"
+}
+
+/// The `input` types an attribute applies to, or `[]` for all of them.
+pub fn html.input_types_for(attr: str) -> Vec<str> {
+    match attr {
+        "checked" => ["checkbox", "radio"],
+        "min" | "max" | "step" => ["date", "month", "week", "time", "datetime-local", "number", "range"],
+        "minlength" | "maxlength" | "pattern" | "size" => ["text", "search", "url", "tel", "email", "password"],
+        "placeholder" => ["text", "search", "url", "tel", "email", "password", "number"],
+        "multiple" => ["email", "file"],
+        "accept" | "capture" => ["file"],
+        "src" | "alt" | "width" | "height" => ["image"],
+        "formaction" | "formmethod" | "formnovalidate" | "formtarget" => ["submit", "image"],
+        "dirname" => ["text", "search"],
+        "list" => ["text", "search", "url", "tel", "email", "date", "month", "week", "time", "datetime-local", "number", "range", "color"],
+        "readonly" => ["text", "search", "url", "tel", "email", "password", "date", "month", "week", "time", "datetime-local", "number"],
+        "required" => ["text", "search", "url", "tel", "email", "password", "date", "month", "week", "time", "datetime-local", "number", "checkbox", "radio", "file"],
+        _ => [],
+    }
 }
 
 /// Whether `name` (lower case) is an attribute every element may carry.
@@ -368,12 +434,14 @@ pub fn html.may_hold(holds: html.Holds, e: html.Element) -> bool {
         .Media => place == .Source || place == .Track,
         .Details => place == .Summary || flow,
         .Fieldset => place == .Legend || flow,
+        .Ruby => place == .Phrasing || place == .Ruby || place == .Script,
+        .Hgroup => e.name == "p" || e.name == "h1" || e.name == "h2" || e.name == "h3" || e.name == "h4" || e.name == "h5" || e.name == "h6" || place == .Script,
         _ => false,
     }
 }
 
 /// Whether text that isn't all whitespace may be inside an element that holds `holds`.
-pub fn html.holds_text(holds: html.Holds) -> bool { holds is .Flow | .Phrasing | .Text | .Details | .Fieldset | .Svg | .Math }
+pub fn html.holds_text(holds: html.Holds) -> bool { holds is .Flow | .Phrasing | .Text | .Details | .Fieldset | .Svg | .Math | .Ruby }
 
 /// Whether an element that holds `holds` holds flow content (and so templates of it).
 pub fn html.holds_flow(holds: html.Holds) -> bool { holds is .Flow | .Details | .Fieldset }

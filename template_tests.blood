@@ -202,3 +202,28 @@ test "template: SVG, MathML, noscript, template, object and embed" {
     assert out.contains("<math display=\"block\"><mfrac><mi>x</mi><mn>2</mn></mfrac></math>")
     assert out.contains("<dl><dt>A</dt><dd>1</dd><dt>B</dt><dd>?</dd></dl>")
 }
+
+@derive(html.Document)
+@html.Document(src: """
+    <!doctype html>
+    <html lang="ja"><head><title>{{title}}</title></head>
+    <body><main id="top-of-page"><hgroup><h1>{{title}}</h1><p>Subtitle</p></hgroup>
+    <p><a href="#form">Jump</a> <ruby>漢<rp>(</rp><rt>kan</rt><rp>)</rp></ruby></p>
+    <dl><div><dt>A</dt><dd>1</dd></div><div><dt>B</dt><dd>2</dd></div></dl>
+    <form id="form"><label for="email">Email</label> <input id="email" type="email" list="hosts" required placeholder="you@x.dev">
+    <datalist id="hosts"><option value="a.dev"></option></datalist>
+    <select name="n"><option selected>One</option><option>Two</option></select></form>
+    <button form="form" type="submit">Send</button>
+    <p><map name="m"><area alt="A" href="/a" shape="rect" coords="0,0,1,1"></map><my-card heading="{{title}}" size="2"><slot name="x"></slot></my-card></p>
+    </main></body></html>
+    """)
+pub struct html.TestRefs {
+    title: str
+}
+
+test "template: references, ruby, hgroup, grouped dl, map and custom elements" {
+    let out = html.render_page(html.TestRefs { title: "<T>" }).into_str()
+    assert out.contains("<h1>&lt;T&gt;</h1>")
+    assert out.contains("<my-card heading=\"&lt;T&gt;\" size=\"2\"><slot name=\"x\"></slot></my-card>")
+    assert out.contains("<dl><div><dt>A</dt><dd>1</dd></div><div><dt>B</dt><dd>2</dd></div></dl>")
+}

@@ -288,3 +288,60 @@ test "template refusals: SVG and MathML" {
     assert refusal("<p><math display=\"wide\"></math></p>").contains("`display` is one of block, inline")
     assert refusal("<p><math display=\"block\"><mi>x</mi></math></p>") == ""
 }
+
+priv fn page(body: str) -> str { refusal("<!doctype html><html><head><title>t</title></head><body>${body}</body></html>", "html.Document") }
+
+test "template refusals: references in a page" {
+    assert page("<label for=\"e\">E</label><input id=\"e\">") == ""
+    assert page("<label for=\"nope\">E</label>").contains("<label for=\"nope\">: no element has id `nope`")
+    assert page("<p id=\"x\">x</p><label for=\"x\">E</label>").contains("`x` is a <p>, and `for` names a labelable element")
+    assert page("<input list=\"d\"><p id=\"d\">x</p>").contains("`list` names a <datalist>")
+    assert page("<table><tr><th id=\"h\">H</th><td headers=\"h g\">x</td></tr></table>").contains("no element has id `g`")
+    assert page("<form id=\"f\"></form><button form=\"f\">x</button>") == ""
+    assert page("<div id=\"f\"></div><button form=\"f\">x</button>").contains("`form` names a <form>")
+    assert page("<p aria-labelledby=\"a b\" id=\"a\">x</p>").contains("no element has id `b`")
+    assert page("<p><a href=\"#missing\">x</a></p>").contains("no element has id `missing`")
+    assert page("<p><a href=\"#\">x</a> <a href=\"#top\">y</a></p>") == ""
+    // An id written as a {{...}} could be anything: references aren't checked then.
+    assert page("<p id=\"{{name}}\"><label for=\"who-knows\">x</label></p>") == ""
+    // A fragment's references may point elsewhere in the page.
+    assert refusal("<label for=\"elsewhere\">x</label>") == ""
+    assert refusal("<p id=\"a b\">x</p>").contains("an id is one word")
+}
+
+test "template refusals: inputs, selects and main" {
+    assert refusal("<p><input type=\"text\" checked></p>").contains("<input type=\"text\"> takes no `checked`")
+    assert refusal("<p><input checked></p>").contains("<input type=\"text\"> takes no `checked`")
+    assert refusal("<p><input type=\"checkbox\" checked></p>") == ""
+    assert refusal("<p><input type=\"email\" min=\"1\"></p>").contains("takes no `min`")
+    assert refusal("<p><input type=\"number\" min=\"1\" max=\"9\" step=\"1\"></p>") == ""
+    assert refusal("<p><input type=\"hidden\" required></p>").contains("takes no `required`")
+    assert refusal("<p><input type=\"file\" accept=\"image/*\" multiple></p>") == ""
+    assert refusal("<p><input type=\"{{name}}\" checked></p>") == ""
+    assert refusal("<p><select><option selected>a</option><option selected>b</option></select></p>").contains("without `multiple` has one `selected`")
+    assert refusal("<p><select multiple><option selected>a</option><option selected>b</option></select></p>") == ""
+    assert refusal("<p><select>{{#each steps as s}}<option selected>{{s}}</option>{{/each}}</select></p>").contains("has one `selected`")
+    assert refusal("<p><select><option selected=\"{{beta}}\">a</option><option selected=\"{{beta}}\">b</option></select></p>") == ""
+    assert page("<main></main><main></main>").contains("a page holds one <main>")
+    assert page("{{#each steps as s}}<main></main>{{/each}}").contains("a page holds one <main>")
+}
+
+test "template refusals: grouped dl, hgroup, ruby, map and custom elements" {
+    assert refusal("<dl><div><dt>a</dt><dd>b</dd></div><dt>c</dt><dd>d</dd></dl>").contains("all its <dt>s and <dd>s in <div>s, or none")
+    assert refusal("<dl><div><dd>b</dd></div></dl>").contains("a <div> in a <dl> starts with a <dt>")
+    assert refusal("<dl><div><p>x</p></div></dl>").contains("this holds only <dt> and <dd>")
+    assert refusal("<hgroup><p>x</p></hgroup>").contains("<hgroup> needs a heading")
+    assert refusal("<hgroup><h1>a</h1><h2>b</h2></hgroup>").contains("<hgroup> holds one heading")
+    assert refusal("<hgroup><h1>a</h1><div>b</div></hgroup>").contains("this holds one heading, and <p>")
+    assert refusal("<p><rt>x</rt></p>").contains("<rt> can't stand here")
+    assert refusal("<p><ruby>a<rt>b</rt></ruby></p>") == ""
+    assert refusal("<p><area alt=\"a\" href=\"/\"></p>").contains("<area> belongs inside a <map>")
+    assert refusal("<p><map name=\"m\"><area href=\"/\"></map></p>").contains("<area> needs `alt`")
+    assert refusal("<p><map name=\"m\"><area alt=\"a\" href=\"javascript:x\"></map></p>").contains("a URL must be relative")
+    assert refusal("<p><my-card any-thing=\"1\">x</my-card></p>") == ""
+    assert refusal("<p><my-card onclick=\"x\">x</my-card></p>").contains("event handler")
+    assert refusal("<p><my-card style=\"x\">x</my-card></p>").contains("has no attribute `style`")
+    assert refusal("<p><my-card src=\"javascript:x\">x</my-card></p>").contains("a URL must be relative")
+    assert refusal("<p><font-face>x</font-face></p>").contains("isn't an element")
+    assert refusal("<p><mycard>x</mycard></p>").contains("isn't an element")
+}

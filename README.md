@@ -128,8 +128,9 @@ Templates know these elements, each with the attributes the HTML standard gives 
 |---|---|
 | Document | `html`, `head`, `body`, `title`, `base`, `meta`, `link`, `style`, `script`, `noscript`, `template` |
 | Sections and grouping | `section`, `article`, `nav`, `aside`, `header`, `footer`, `main`, `search`, `address`, `hgroup`, `h1`–`h6`, `p`, `pre`, `blockquote`, `div`, `figure`, `figcaption`, `hr`, `ul`, `ol`, `menu`, `li`, `dl`, `dt`, `dd`, `details`, `summary`, `dialog` |
-| Text | `a`, `em`, `strong`, `small`, `s`, `cite`, `q`, `dfn`, `abbr`, `data`, `time`, `code`, `var`, `samp`, `kbd`, `sub`, `sup`, `i`, `b`, `u`, `mark`, `bdi`, `bdo`, `br`, `wbr`, `ins`, `del`, `span` |
-| Embedded | `img`, `picture`, `source`, `video`, `audio`, `track`, `iframe`, `canvas`, `object`, `embed`, `svg`, `math` |
+| Text | `a`, `em`, `strong`, `small`, `s`, `cite`, `q`, `dfn`, `abbr`, `ruby`, `rt`, `rp`, `data`, `time`, `code`, `var`, `samp`, `kbd`, `sub`, `sup`, `i`, `b`, `u`, `mark`, `bdi`, `bdo`, `br`, `wbr`, `ins`, `del`, `span` |
+| Embedded | `img`, `picture`, `source`, `video`, `audio`, `track`, `iframe`, `canvas`, `object`, `embed`, `map`, `area`, `svg`, `math` |
+| Components | `slot`, and custom elements (`my-card`): a valid custom element name, holding what its parent may, with any lower-case attribute but an `on*` handler or `style`; `href`, `src` and `action` are URLs |
 | Tables | `table`, `caption`, `colgroup`, `col`, `thead`, `tbody`, `tfoot`, `tr`, `td`, `th` |
 | Forms | `form`, `fieldset`, `legend`, `label`, `input`, `button`, `select`, `datalist`, `optgroup`, `option`, `textarea`, `output`, `progress`, `meter` |
 
@@ -148,10 +149,17 @@ Beyond where each element stands and what it holds:
   directly, not both), then `tfoot`, with one `caption`, `thead` and `tfoot`. A `picture` holds
   `source`s, then one `img`, last. In `video` and `audio`, `source`s come before `track`s. A
   `figure` holds one `figcaption`, first or last. A `dl` starts with a `dt` and ends with a
-  `dd`. Something written in a `{{#each}}` counts as repeating, so a `<caption>` there is
+  `dd`, or groups them all in `div`s, each of which does. An `hgroup` holds one heading, and `p`s.
+  `rt` and `rp` stand in a `ruby`, and `area` inside a `map`. A page holds one `main`. Something written in a `{{#each}}` counts as repeating, so a `<caption>` there is
   refused.
-- **Ids.** An `id` written out is given once in a template, and never inside a `{{#each}}`,
-  where it would repeat: make it a `{{...}}` there.
+- **Ids.** An `id` written out is one word, given once in a template, and never inside a
+  `{{#each}}`, where it would repeat: make it a `{{...}}` there.
+- **References** (in an `html.Document`, whose ids are all written out). Each id an attribute
+  names exists: `label for` (on a labelable element: `button`, `input`, `meter`, `output`,
+  `progress`, `select` or `textarea`), `list` (a `datalist`), `headers` (`th`s), `form` (a
+  `form`), `aria-labelledby`, `aria-describedby`, `aria-controls` and the other ARIA references,
+  `popovertarget`, `commandfor`, and an `a` or `area`'s `#fragment` link (`#` and `#top` aside).
+  A template of part of a page may name ids elsewhere in it, so its references aren't checked.
 - **Attributes.** HTML attribute names are lower case. An attribute with a fixed set of values
   (`input type`, `form method`, `button type`, `th scope`, `track kind`, `loading`, `preload`,
   `crossorigin`, `referrerpolicy`, `dir`, ...) must be written with one of them; a `{{...}}` in
@@ -163,7 +171,12 @@ Beyond where each element stands and what it holds:
   `srcdoc`; `object` needs `data` and `embed` `src`, all URLs.
 - **Tags.** Only a void element (`br`, `img`, `input`, ...) may be written self-closed in HTML:
   `<div/>` would leave the `div` open. `script` holds its text as it stands, like `style`, and
-  its `src` is a URL. `title`, `option` and `textarea` hold only text.
+  its `src` is a URL. `title`, `option`, `rp` and `textarea` hold only text.
+- **Forms.** An `input`'s attributes suit its `type` (`text` when it has none): `checked` only
+  for `checkbox` and `radio`, `min`, `max` and `step` for dates, times, numbers and ranges,
+  `minlength`, `maxlength`, `pattern` and `size` for text-like types, `multiple` for `email` and
+  `file`, `accept` for `file`, `src` and `alt` for `image`, and so on. A `select` without
+  `multiple` has at most one `selected` option written out.
 - **SVG and MathML** are foreign content: element names keep their case (`linearGradient`),
   elements may be self-closed (`<path d="..."/>`), and attributes are any but an `on*` handler or
   `style`. In SVG, `href` and `xlink:href` are URLs, checked like an `a`'s. MathML takes no
@@ -172,9 +185,9 @@ Beyond where each element stands and what it holds:
   `foreignObject` and animation elements (which can set any attribute, `href` included) aren't.
   A hole in foreign content is text, never markup.
 
-Not checked: which `option` is selected, that a `label for` names an `id` that exists, and the
-finer content models: a `dl` can't yet group its `dt`s and `dd`s in `div`s, and `ruby` isn't known.
-Templates don't write custom elements, `slot`, `frameset`, or the obsolete elements.
+Not checked: that a `{{...}}` value fits an attribute with a fixed set of values, ARIA roles and
+the attributes each allows, and that an `id` written as a `{{...}}` is unique. Templates don't
+write `frameset` or the obsolete elements.
 
 ## Testing
 
