@@ -93,11 +93,36 @@ test "template: a document" {
     assert html.render_page(page).as_str() == "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>A &amp; B</title>\n<style>\nbody { margin: 0 }\n</style>\n</head>\n<body>\n\n<main><p>hi</p></main>\n</body>\n</html>"
 }
 
-test "template: a builder takes a template" {
-    let link = html.TestLink { name: "x", url: url("/x") }
-    let out = html.fragment { f =>
-        f.p { p => p.render(link) }
-        f.render(link)
-    }
-    assert out.as_str() == "<p><a href=\"/x\">x</a></p><a href=\"/x\">x</a>"
+@derive(Copy, Eq)
+pub enum html.TestStage {
+    Beta
+    Stable
+    Gone
+}
+
+@derive(html.Inline)
+@html.Inline(src: """
+    {{name}}{{#if version as v}} v{{v}}{{else}} (no release){{/if}}{{#if note as n}}: <em>{{n.text}}</em>{{/if}}
+    {{#match stage}}
+      {{#case Beta}}<b>beta</b>{{#case Stable}}stable{{else}}<s>gone</s>
+    {{/match}}
+    """)
+pub struct html.TestProject {
+    name: str
+    version: Option<u64>
+    note: Option<html.TestNote>
+    stage: html.TestStage
+}
+
+pub struct html.TestNote {
+    text: str
+}
+
+test "template: Option and enum blocks" {
+    let a = html.TestProject { name: "a", version: .Some(2), note: .Some(html.TestNote { text: "<new>" }), stage: .Beta }
+    assert html.render(a).as_str() == "a v2: <em>&lt;new&gt;</em>\n<b>beta</b>"
+    let b = html.TestProject { name: "b", version: .None, note: .None, stage: .Stable }
+    assert html.render(b).as_str() == "b (no release)\nstable"
+    let c = html.TestProject { name: "c", version: .None, note: .None, stage: .Gone }
+    assert html.render(c).as_str() == "c (no release)\n<s>gone</s>\n"
 }

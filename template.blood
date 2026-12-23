@@ -19,43 +19,46 @@
 ///   `Inline` one inside phrasing content, an `Item` one inside a list). In an attribute it's text; a URL attribute (`href`,
 ///   `src`, `cite`) takes an `html.Url`, which may be followed by relative text (`{{base}}health`);
 ///   a boolean attribute (`hidden`, `reversed`) takes a `bool` and is written bare when it holds.
-/// - `{{#each list as name}}...{{/each}}` over a `Vec`; `{{#if flag}}...{{else}}...{{/if}}` on a
-///   `bool`. Blocks stand between elements, and close inside the element they opened in.
+/// - `{{#each list as name}}...{{/each}}` over a `Vec`. `{{#if flag}}...{{else}}...{{/if}}` on a
+///   `bool`, or on an `Option` (whether it holds a value): `{{#if found as v}}` names the value
+///   `v` until `{{else}}` or `{{/if}}`. `{{#match kind}}{{#case Beta}}...{{#case Stable}}...{{/match}}`
+///   on an enum without payloads, one `{{#case}}` per variant or an `{{else}}` for the rest. Blocks
+///   stand between elements, and close inside the element (or case) they opened in.
 /// - Elements close in order (`</b></p>`, never `</p></b>`), void ones (`br`, `img`, `meta`) have no
 ///   end tag, attributes are the element's own or global ones, never an `on*` handler or `style`,
 ///   and a URL attribute written as text must be relative, `http`, `https` or `mailto`.
 /// - `style` holds its text as it stands, with no holes. Comments are left out.
 namespace html
 
-/// What `@html.Template(...)`, `@html.Inline(...)` and `@html.Document(...)` carry.
+/// What `@html.Template(...)`, `@html.Inline(...)`, `@html.Item(...)` and `@html.Document(...)` carry.
 pub struct html.TemplateAttrs {
     /// The template.
     pub src: str = ""
 }
 
 /// A template of flow content.
-@deriver(html.derive_template, attrs: html.TemplateAttrs, uses: [html.put_raw, html.put_text, html.put_u64, html.put_i64, html.put_safe, html.put_url, html.count, html.put_template, html.put_inline, html.put_item, std.bytes.Bytes])
+@deriver(html.derive_template, attrs: html.TemplateAttrs, uses: [html.put_raw, html.put_text, html.put_u64, html.put_i64, html.put_safe, html.put_url, html.count, html.put_template, html.put_inline, html.put_item, std.bytes.Bytes, html.is_some, html.unwrap_some])
 pub trait html.Template {
     /// Appends the template, filled from `v`.
     fn render(v: Self, mut out: std.bytes.Bytes)
 }
 
 /// A template of phrasing content.
-@deriver(html.derive_template, attrs: html.TemplateAttrs, uses: [html.put_raw, html.put_text, html.put_u64, html.put_i64, html.put_safe, html.put_url, html.count, html.put_template, html.put_inline, html.put_item, std.bytes.Bytes, html.Template], outputs: ["default", "impl html.Template for {T}"])
+@deriver(html.derive_template, attrs: html.TemplateAttrs, uses: [html.put_raw, html.put_text, html.put_u64, html.put_i64, html.put_safe, html.put_url, html.count, html.put_template, html.put_inline, html.put_item, std.bytes.Bytes, html.is_some, html.unwrap_some, html.Template], outputs: ["default", "impl html.Template for {T}"])
 pub trait html.Inline {
     /// Appends the template, filled from `v`.
     fn render_inline(v: Self, mut out: std.bytes.Bytes)
 }
 
 /// A template of list items: what a `ul` or `ol` holds.
-@deriver(html.derive_template, attrs: html.TemplateAttrs, uses: [html.put_raw, html.put_text, html.put_u64, html.put_i64, html.put_safe, html.put_url, html.count, html.put_template, html.put_inline, html.put_item, std.bytes.Bytes])
+@deriver(html.derive_template, attrs: html.TemplateAttrs, uses: [html.put_raw, html.put_text, html.put_u64, html.put_i64, html.put_safe, html.put_url, html.count, html.put_template, html.put_inline, html.put_item, std.bytes.Bytes, html.is_some, html.unwrap_some])
 pub trait html.Item {
     /// Appends the items, filled from `v`.
     fn render_items(v: Self, mut out: std.bytes.Bytes)
 }
 
 /// A template of a whole page.
-@deriver(html.derive_template, attrs: html.TemplateAttrs, uses: [html.put_raw, html.put_text, html.put_u64, html.put_i64, html.put_safe, html.put_url, html.count, html.put_template, html.put_inline, html.put_item, std.bytes.Bytes])
+@deriver(html.derive_template, attrs: html.TemplateAttrs, uses: [html.put_raw, html.put_text, html.put_u64, html.put_i64, html.put_safe, html.put_url, html.count, html.put_template, html.put_inline, html.put_item, std.bytes.Bytes, html.is_some, html.unwrap_some])
 pub trait html.Document {
     /// Appends the page, filled from `v`.
     fn render_page(v: Self, mut out: std.bytes.Bytes)
@@ -117,9 +120,13 @@ priv enum Tok {
     Raw { name: str, attrs: Vec<TAttr>, src: str }
     Each { list: str, name: str }
     EndEach
-    If { cond: str }
+    /// `{{#if cond}}`, or `{{#if cond as name}}` on an `Option`.
+    If { cond: str, name: str }
     Else
     EndIf
+    Match { path: str }
+    Case { name: str }
+    EndMatch
 }
 
 priv struct Located {
@@ -222,12 +229,34 @@ priv fn scan(src: str) -> Vec<Located> fails { std.meta.Refused } {
                 check_path(words[2], line)?
                 if words[2].contains(".") { fail refuse(line, "`{{#each}}` names one item: `as ${words[2]}` isn't a name") }
                 Tok.Each { list: words[0].clone(), name: words[2].clone() }
+            } else if inner == "/match" {
+                Tok.EndMatch
+            } else if inner.starts_with("#match ") {
+                let path = inner[7..inner.len()].trim()
+                check_path(path, line)?
+                Tok.Match { path }
+            } else if inner.starts_with("#case ") {
+                let name = inner[6..inner.len()].trim()
+                check_path(name, line)?
+                if name.contains(".") { fail refuse(line, "`{{#case ${name}}}` names one variant") }
+                Tok.Case { name }
             } else if inner.starts_with("#if ") {
-                let cond = inner[4..inner.len()].trim()
-                check_path(cond, line)?
-                Tok.If { cond }
+                let words: Vec<str> = []
+                let rest = inner[4..inner.len()].clone()
+                for w in rest.split(" ") { if !w.is_empty() { words.push(w.clone()) } }
+                if words.len() == 1 {
+                    check_path(words[0], line)?
+                    Tok.If { cond: words[0].clone(), name: "" }
+                } else if words.len() == 3 && words[1] == "as" {
+                    check_path(words[0], line)?
+                    check_path(words[2], line)?
+                    if words[2].contains(".") { fail refuse(line, "`{{#if ... as ${words[2]}}}` names one value") }
+                    Tok.If { cond: words[0].clone(), name: words[2].clone() }
+                } else {
+                    fail refuse(line, "write `{{#if flag}}`, or `{{#if option as name}}`")
+                }
             } else {
-                fail refuse(line, "unknown block `{{${inner}}}`: blocks are `{{#each}}`, `{{#if}}`, `{{else}}`, `{{/each}}` and `{{/if}}`")
+                fail refuse(line, "unknown block `{{${inner}}}`: blocks are `{{#each}}`, `{{#if}}`, `{{#match}}`, `{{#case}}`, `{{else}}`, `{{/each}}`, `{{/if}}` and `{{/match}}`")
             }
             out.push(Located { tok, line })
             i = close + 2
@@ -327,6 +356,9 @@ priv enum Kind {
     Url
     Safe
     Vec { elem: std.meta.Ty }
+    Opt { elem: std.meta.Ty }
+    /// An enum, with its variants' names, and whether any carries fields.
+    Enum { def: std.meta.Def, variants: Vec<str>, payload: bool }
     /// A struct: another template, or a value with fields.
     Struct { def: std.meta.Def }
     Other { name: str }
@@ -347,7 +379,17 @@ priv fn kind_of(s: std.meta.Schema, ty: std.meta.Ty) -> Kind {
             if info.path == "html.Url" { return .Url }
             if info.path == "html.SafeHtml" { return .Safe }
             if info.name == "Vec" && args.len() == 1 { return .Vec { elem: args[0] } }
+            if info.name == "Option" && args.len() == 1 { return .Opt { elem: args[0] } }
             if info.shape is .Struct { .. } { return .Struct { def } }
+            if info.shape is .Enum { variants, .. } {
+                let names: Vec<str> = []
+                let payload = false
+                for v in variants {
+                    names.push(v.name.clone())
+                    if !v.fields.is_empty() { payload = true }
+                }
+                return .Enum { def, variants: names, payload }
+            }
             .Other { name: info.path.clone() }
         },
         _ => .Other { name: "this type" },
@@ -363,21 +405,25 @@ priv fn kind_name(k: Kind) -> str {
         .Url => "html.Url",
         .Safe => "html.SafeHtml",
         .Vec { .. } => "a Vec",
+        .Opt { .. } => "an Option",
+        .Enum { .. } => "an enum",
         .Struct { .. } => "a struct",
         .Other { name } => name.clone(),
     }
 }
 
-/// A `{{#each}}` name in scope: the list it walks and its index local.
+/// A name in scope: a `{{#each}}` item (the list it walks and its index local), or the value of
+/// a `{{#if option as name}}` (`some`, and `list` is the option).
 priv struct Binding {
     name: str
     list: str
     index: str
     elem: std.meta.Ty
+    some: bool = false
 }
 
 /// The expression for `path`, and its type.
-priv fn resolve(mut b: std.meta.Builder, s: std.meta.Schema, scope: Vec<Binding>, v: std.meta.Expr, path: str, line: u64) -> (std.meta.Expr, std.meta.Ty) fails { std.meta.Refused } {
+priv fn resolve(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, scope: Vec<Binding>, v: std.meta.Expr, path: str, line: u64) -> (std.meta.Expr, std.meta.Ty) fails { std.meta.Refused } {
     let segs = path.split(".")
     let head = segs[0]
     // The innermost `{{#each}}` name first, then the struct's fields.
@@ -388,9 +434,14 @@ priv fn resolve(mut b: std.meta.Builder, s: std.meta.Schema, scope: Vec<Binding>
     }
     let (expr, ty) = match found {
         .Some(bd) => {
-            let (list, _) = resolve(mut b, s, scope_before(scope, bd.name), v, bd.list, line)?
-            let idx = std.meta.local(mut b, bd.index)
-            (std.meta.push_expr(mut b, std.meta.ExprNode.Index { base: list, index: idx }), bd.elem)
+            let (list, _) = resolve(mut b, s, u, scope_before(scope, bd.name), v, bd.list, line)?
+            if bd.some {
+                let f = u.unwrap_some
+                (quote { $f($list) }, bd.elem)
+            } else {
+                let idx = std.meta.local(mut b, bd.index)
+                (std.meta.push_expr(mut b, std.meta.ExprNode.Index { base: list, index: idx }), bd.elem)
+            }
         },
         .None => {
             let f = for f in s.fields() { if f.name == head { break Option<std.meta.Field>.Some(f.clone()) } } else { Option<std.meta.Field>.None }
@@ -437,13 +488,18 @@ priv struct Uses {
     template: std.meta.Def
     inline: std.meta.Def
     item: std.meta.Def
+    is_some: std.meta.Def
+    unwrap_some: std.meta.Def
 }
 
 /// What's open: an element, or a block whose statements are collected until it closes.
 priv enum Frame {
     Element { name: str, holds: html.Holds, line: u64 }
     Each { binding: Binding, line: u64 }
-    If { cond: std.meta.Expr, line: u64, then: Vec<std.meta.Expr>, has_else: bool }
+    /// `bound`: it named its option's value, which is in scope until `{{else}}`.
+    If { cond: std.meta.Expr, line: u64, then: Vec<std.meta.Expr>, has_else: bool, bound: bool }
+    /// `current`: the case being written (`""` before the first, `"_"` for `{{else}}`).
+    Match { scrut: std.meta.Expr, def: std.meta.Def, variants: Vec<str>, cases: Vec<(str, Vec<std.meta.Expr>)>, current: str, line: u64 }
 }
 
 /// The statements being written, and the literal markup not yet written.
@@ -495,7 +551,7 @@ priv fn holds_name(h: html.Holds) -> str {
 
 /// Writes a hole standing as content.
 priv fn content_hole(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer, u: Uses, out: std.meta.Expr, scope: Vec<Binding>, v: std.meta.Expr, path: str, holds: html.Holds, line: u64) fails { std.meta.Refused } {
-    let (e, ty) = resolve(mut b, s, scope, v, path, line)?
+    let (e, ty) = resolve(mut b, s, u, scope, v, path, line)?
     if holds == .List && kind_of(s, ty) is .Struct { .. } {
         let f = u.item
         push_stmt(mut b, mut w, u, out, quote { $f(mut $out, $e) })
@@ -511,6 +567,8 @@ priv fn content_hole(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer,
         .Struct { .. } if holds == .Phrasing => { let f = u.inline; quote { $f(mut $out, $e) } },
         .Struct { .. } | .Safe => fail refuse(line, "`{{${path}}}` is markup, and this element holds only text"),
         .Url => { let f = u.url; quote { $f(mut $out, $e) } },
+        .Opt { .. } => fail refuse(line, "`{{${path}}}` is an Option: write `{{#if ${path} as value}}{{value}}{{/if}}`"),
+        .Enum { .. } => fail refuse(line, "`{{${path}}}` is an enum: write `{{#match ${path}}}{{#case ...}}...{{/match}}`"),
         k => fail refuse(line, "`{{${path}}}` is ${kind_name(k)}, which a template can't write as content"),
     }
     push_stmt(mut b, mut w, u, out, call)
@@ -559,7 +617,7 @@ priv fn start_tag(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer, u:
         }
         if is_bool {
             let .Some(path) = only_hole(parts) else { fail refuse(line, "<${name} ${a.name}>: a boolean attribute's value is one `{{flag}}`") }
-            let (cond, ty) = resolve(mut b, s, scope, v, path, line)?
+            let (cond, ty) = resolve(mut b, s, u, scope, v, path, line)?
             if !(kind_of(s, ty) is .Bool) { fail refuse(line, "<${name} ${a.name}=\"{{${path}}}\">: `${path}` must be a bool") }
             let raw = u.raw
             let text = " ${a.name}"
@@ -574,7 +632,7 @@ priv fn start_tag(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer, u:
                     w.lit.push(text)
                 },
                 .Hole { path } => {
-                    let (x, ty) = resolve(mut b, s, scope, v, path, line)?
+                    let (x, ty) = resolve(mut b, s, u, scope, v, path, line)?
                     let k = kind_of(s, ty)
                     if is_url {
                         if i != 0 { fail refuse(line, "<${name} ${a.name}>: only the start of a URL can be a `{{...}}`") }
@@ -674,11 +732,12 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
                     .Element { name: open, .. } => if open != name { fail refuse(line, "</${name}> closes <${open}>: close </${open}> first") },
                     .Each { line: l, .. } => fail refuse(line, "</${name}> inside the `{{#each}}` of line ${l}: close it with `{{/each}}` first"),
                     .If { line: l, .. } => fail refuse(line, "</${name}> inside the `{{#if}}` of line ${l}: close it with `{{/if}}` first"),
+                    .Match { line: l, .. } => fail refuse(line, "</${name}> inside the `{{#match}}` of line ${l}: close it with `{{/match}}` first"),
                 }
                 w.lit.push("</${name}>")
             },
             .Each { list, name } => {
-                let (_, ty) = resolve(mut b, s, scope, v, list, line)?
+                let (_, ty) = resolve(mut b, s, u, scope, v, list, line)?
                 let .Vec { elem } = kind_of(s, ty) else { fail refuse(line, "`{{#each ${list}}}`: `${list}` must be a Vec") }
                 let binding = Binding { name: name.clone(), list: list.clone(), index: "html_i_${loops}", elem }
                 loops += 1
@@ -694,7 +753,7 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
                 flush(mut b, mut w, u, out)
                 let body = w.blocks.pop() ?? []
                 scope.truncate(scope.len() - 1)
-                let (list, _) = resolve(mut b, s, scope, v, binding.list, line)?
+                let (list, _) = resolve(mut b, s, u, scope, v, binding.list, line)?
                 let idx = std.meta.local(mut b, binding.index)
                 let count = u.count
                 let inner = std.meta.block_stmts(mut b, body)
@@ -710,27 +769,43 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
                 let lp = std.meta.push_expr(mut b, std.meta.ExprNode.TailLoop { inits, body: step })
                 push_stmt(mut b, mut w, u, out, lp)
             },
-            .If { cond } => {
-                let (c, ty) = resolve(mut b, s, scope, v, cond, line)?
-                if !(kind_of(s, ty) is .Bool) { fail refuse(line, "`{{#if ${cond}}}`: `${cond}` must be a bool") }
+            .If { cond, name } => {
+                let (c, ty) = resolve(mut b, s, u, scope, v, cond, line)?
+                let k = kind_of(s, ty)
+                let check = match k {
+                    .Bool => if !name.is_empty() { fail refuse(line, "`{{#if ${cond} as ${name}}}`: `${cond}` is a bool, with no value to name") } else { c },
+                    .Opt { elem } => {
+                        if !name.is_empty() { scope.push(Binding { name: name.clone(), list: cond.clone(), index: "", elem, some: true }) }
+                        let f = u.is_some
+                        quote { $f($c) }
+                    },
+                    other => fail refuse(line, "`{{#if ${cond}}}`: `${cond}` is ${kind_name(other)}; `{{#if}}` takes a bool or an Option"),
+                }
                 flush(mut b, mut w, u, out)
                 w.blocks.push([])
-                frames.push(.If { cond: c, line, then: [], has_else: false })
+                frames.push(.If { cond: check, line, then: [], has_else: false, bound: !name.is_empty() })
             },
             .Else => {
-                let top = frames.pop() catch { _ => fail refuse(line, "`{{else}}` outside an `{{#if}}`") }
+                let top = frames.pop() catch { _ => fail refuse(line, "`{{else}}` outside an `{{#if}}` or `{{#match}}`") }
+                if top is .Match { .. } {
+                    frames.push(next_case(mut b, mut w, u, out, move top, "_", line)?)
+                    continue
+                }
                 let top_name = frame_name(top)
-                let .If { cond, line: l, has_else, .. } = move top else { fail refuse(line, "`{{else}}` inside ${top_name}") }
+                let .If { cond, line: l, has_else, bound, .. } = move top else { fail refuse(line, "`{{else}}` inside ${top_name}") }
                 if has_else { fail refuse(line, "a second `{{else}}` for the `{{#if}}` of line ${l}") }
+                // The option's value isn't there in `{{else}}`.
+                if bound { scope.truncate(scope.len() - 1) }
                 flush(mut b, mut w, u, out)
                 let then = w.blocks.pop() ?? []
                 w.blocks.push([])
-                frames.push(.If { cond, line: l, then, has_else: true })
+                frames.push(.If { cond, line: l, then, has_else: true, bound: false })
             },
             .EndIf => {
                 let top = frames.pop() catch { _ => fail refuse(line, "`{{/if}}` closes nothing") }
                 let top_name = frame_name(top)
-                let .If { cond, then, has_else, .. } = move top else { fail refuse(line, "`{{/if}}` closes ${top_name}") }
+                let .If { cond, then, has_else, bound, .. } = move top else { fail refuse(line, "`{{/if}}` closes ${top_name}") }
+                if bound { scope.truncate(scope.len() - 1) }
                 flush(mut b, mut w, u, out)
                 let last = w.blocks.pop() ?? []
                 let none: Vec<std.meta.Expr> = []
@@ -738,6 +813,41 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
                 let tb = std.meta.block_stmts(mut b, t)
                 let eb = std.meta.block_stmts(mut b, e)
                 push_stmt(mut b, mut w, u, out, quote { if $cond { $tb } else { $eb } })
+            },
+            .Match { path } => {
+                let (x, ty) = resolve(mut b, s, u, scope, v, path, line)?
+                let .Enum { def, variants, payload } = kind_of(s, ty) else { fail refuse(line, "`{{#match ${path}}}`: `${path}` must be an enum") }
+                if payload { fail refuse(line, "`{{#match ${path}}}`: its variants carry fields; `{{#match}}` takes an enum without payloads") }
+                flush(mut b, mut w, u, out)
+                w.blocks.push([])
+                frames.push(.Match { scrut: x, def, variants, cases: [], current: "", line })
+            },
+            .Case { name } => {
+                let top = frames.pop() catch { _ => fail refuse(line, "`{{#case ${name}}}` outside a `{{#match}}`") }
+                if !(top is .Match { .. }) { fail refuse(line, "`{{#case ${name}}}` inside ${frame_name(top)}") }
+                frames.push(next_case(mut b, mut w, u, out, move top, name, line)?)
+            },
+            .EndMatch => {
+                let top = frames.pop() catch { _ => fail refuse(line, "`{{/match}}` closes nothing") }
+                let top_name = frame_name(top)
+                if !(top is .Match { .. }) { fail refuse(line, "`{{/match}}` closes ${top_name}") }
+                let closed = next_case(mut b, mut w, u, out, move top, "", line)?
+                let .Match { scrut, def, variants, cases, line: l, .. } = move closed else { fail refuse(line, "`{{/match}}` closes ${top_name}") }
+                let has_else = for c in cases { if c.0 == "_" { break true } } else { false }
+                if !has_else {
+                    for vn in variants {
+                        let covered = for c in cases { if c.0 == vn { break true } } else { false }
+                        if !covered { fail refuse(l, "`{{#match}}` has no `{{#case ${vn}}}`, nor an `{{else}}`") }
+                    }
+                }
+                let arms: Vec<std.meta.MatchArm> = []
+                for c in cases {
+                    let pat = if c.0 == "_" { std.meta.wild_pat(mut b) } else { std.meta.push_pat(mut b, std.meta.PatNode.Variant { ty: def, variant: c.0.clone(), fields: [] }) }
+                    let body = std.meta.block_stmts(mut b, c.1)
+                    arms.push(std.meta.arm(mut b, pat, body))
+                }
+                let m = std.meta.match_expr(mut b, scrut, arms)
+                push_stmt(mut b, mut w, u, out, m)
             },
         }
     }
@@ -747,6 +857,7 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
             .Element { line, .. } => line,
             .Each { line, .. } => line,
             .If { line, .. } => line,
+            .Match { line, .. } => line,
         }
         fail refuse(l, "${frame_name(top)} isn't closed")
     }
@@ -754,11 +865,42 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
     std.meta.block_stmts(mut b, w.blocks.pop() ?? [])
 }
 
+/// Ends the case being written in `{{#match}}` frame `f`, and starts case `name` (`"_"` for
+/// `{{else}}`, `""` at `{{/match}}`). Only whitespace may come before the first case.
+priv fn next_case(mut b: std.meta.Builder, mut w: Writer, u: Uses, out: std.meta.Expr, move f: Frame, name: str, line: u64) -> Frame fails { std.meta.Refused } {
+    let .Match { scrut, def, variants, cases, current, line: l } = move f else { fail refuse(line, "not in a `{{#match}}`") }
+    if current.is_empty() {
+        if !w.lit.trim().is_empty() || !(w.blocks[w.blocks.len() - 1].is_empty()) { fail refuse(l, "only whitespace comes between `{{#match}}` and its first `{{#case}}`") }
+        w.lit = ""
+        let _ = w.blocks.pop() ?? []
+    } else {
+        flush(mut b, mut w, u, out)
+        let body = w.blocks.pop() ?? []
+        cases.push((current.clone(), body))
+    }
+    if !name.is_empty() {
+        if name == "_" {
+            if for c in cases { if c.0 == "_" { break true } } else { false } { fail refuse(line, "a second `{{else}}` for the `{{#match}}` of line ${l}") }
+        } else {
+            if !variants.contains(name) { fail refuse(line, "`{{#case ${name}}}`: the enum has no variant `${name}`") }
+            for c in cases {
+                if c.0 == name { fail refuse(line, "`{{#case ${name}}}` twice") }
+                if c.0 == "_" { fail refuse(line, "`{{#case ${name}}}` after `{{else}}`") }
+            }
+        }
+        w.blocks.push([])
+    } else if current.is_empty() {
+        fail refuse(l, "`{{#match}}` has no `{{#case}}`")
+    }
+    .Match { scrut, def, variants, cases, current: name.clone(), line: l }
+}
+
 priv fn frame_name(f: Frame) -> str {
     match f {
         .Element { name, .. } => "<${name}>",
         .Each { .. } => "`{{#each}}`",
         .If { .. } => "`{{#if}}`",
+        .Match { .. } => "`{{#match}}`",
     }
 }
 
@@ -781,6 +923,8 @@ pub fn html.derive_template(s: std.meta.Schema) -> std.meta.DerivePlan fails { s
         template: std.meta.declared_use(s, "html.put_template")?,
         inline: std.meta.declared_use(s, "html.put_inline")?,
         item: std.meta.declared_use(s, "html.put_item")?,
+        is_some: std.meta.declared_use(s, "html.is_some")?,
+        unwrap_some: std.meta.declared_use(s, "html.unwrap_some")?,
     }
     let trimmed = src.trim()
     if root == .Html && !trimmed.lower().starts_with("<!doctype html>") { fail refuse(1, "an html.Document starts with `<!doctype html>`") }

@@ -1,5 +1,5 @@
-/// The elements this package writes, and what each may hold and carry: what a template is checked
-/// against when the program is compiled, and what the builders follow.
+/// The elements templates may hold, where each may stand and what it may hold and carry: what a
+/// template is checked against when the program is compiled.
 namespace html
 
 /// Where an element may stand.

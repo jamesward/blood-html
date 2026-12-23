@@ -1,6 +1,7 @@
 /// What `@derive(html.Template)` refuses, run against a schema built here: a struct with fields
 /// `name: str`, `url: html.Url`, `beta: bool`, `steps: Vec<str>`, `n: u64`, `link: Link` (a
-/// struct with `label: str`) and `body: html.SafeHtml`.
+/// struct with `label: str`), `body: html.SafeHtml`, `maybe: Option<str>`, `stage: Stage` (`Beta`,
+/// `Stable`) and `shape: Shape` (an enum whose `Dot` carries a field).
 namespace html
 
 priv fn info(name: str, path: str, move shape: std.meta.DefShape) -> std.meta.DefInfo {
@@ -12,15 +13,18 @@ priv fn fld(name: str, ty: u64) -> std.meta.Field {
 }
 
 priv fn mock_schema(src: str, trait_path: str) -> std.meta.Schema {
-    let helpers = ["html.put_raw", "html.put_text", "html.put_u64", "html.put_i64", "html.put_safe", "html.put_url", "html.count", "html.put_template", "html.put_inline", "html.put_item", "std.bytes.Bytes", "html.Template"]
-    // Types: 0 str, 1 bool, 2 u64, 3 Url, 4 Vec<str>, 5 Link, 6 SafeHtml.
+    let helpers = ["html.put_raw", "html.put_text", "html.put_u64", "html.put_i64", "html.put_safe", "html.put_url", "html.count", "html.put_template", "html.put_inline", "html.put_item", "std.bytes.Bytes", "html.is_some", "html.unwrap_some", "html.Template"]
+    // Types: 0 str, 1 bool, 2 u64, 3 Url, 4 Vec<str>, 5 Link, 6 SafeHtml, 7 Option<str>, 8 Stage, 9 Shape.
     let defs: Vec<std.meta.DefInfo> = [
-        info("Page", "test.Page", .Struct { linear: false, fields: [fld("name", 0), fld("url", 3), fld("beta", 1), fld("steps", 4), fld("n", 2), fld("link", 5), fld("body", 6)] }),
+        info("Page", "test.Page", .Struct { linear: false, fields: [fld("name", 0), fld("url", 3), fld("beta", 1), fld("steps", 4), fld("n", 2), fld("link", 5), fld("body", 6), fld("maybe", 7), fld("stage", 8), fld("shape", 9)] }),
         info("Template", trait_path, .Trait { fns: [] }),
         info("Url", "html.Url", .Struct { linear: false, fields: [] }),
         info("Vec", "std.Vec", .Struct { linear: false, fields: [] }),
         info("Link", "test.Link", .Struct { linear: false, fields: [fld("label", 0)] }),
         info("SafeHtml", "html.SafeHtml", .Struct { linear: false, fields: [] }),
+        info("Option", "std.Option", .Enum { linear: false, variants: [] }),
+        info("Stage", "test.Stage", .Enum { linear: false, variants: [std.meta.Variant { name: "Beta", fields: [], attrs: [] }, std.meta.Variant { name: "Stable", fields: [], attrs: [] }] }),
+        info("Shape", "test.Shape", .Enum { linear: false, variants: [std.meta.Variant { name: "Dot", fields: [fld("r", 2)], attrs: [] }] }),
     ]
     let uses: Vec<std.meta.Def> = []
     for h in helpers {
@@ -40,6 +44,9 @@ priv fn mock_schema(src: str, trait_path: str) -> std.meta.Schema {
             .Named { def: std.meta.Def { id: 3 }, args: [std.meta.Ty { id: 0 }] },
             .Named { def: std.meta.Def { id: 4 }, args: [] },
             .Named { def: std.meta.Def { id: 5 }, args: [] },
+            .Named { def: std.meta.Def { id: 6 }, args: [std.meta.Ty { id: 0 }] },
+            .Named { def: std.meta.Def { id: 7 }, args: [] },
+            .Named { def: std.meta.Def { id: 8 }, args: [] },
         ],
         implemented: [],
         uses,
@@ -109,7 +116,7 @@ test "template refusals: holes and blocks" {
     assert refusal("<ul>{{name}}</ul>").contains("stands where only elements may")
     assert refusal("<p>{{#each name as x}}{{/each}}</p>").contains("`name` must be a Vec")
     assert refusal("<p>{{#each steps}}{{/each}}</p>").contains("write `{{#each list as name}}`")
-    assert refusal("<p>{{#if n}}{{/if}}</p>").contains("`n` must be a bool")
+    assert refusal("<p>{{#if n}}{{/if}}</p>").contains("`{{#if}}` takes a bool or an Option")
     assert refusal("<p>{{#if beta}}</p>").contains("</p> inside the `{{#if}}` of line 1")
     assert refusal("{{/if}}").contains("closes nothing")
     assert refusal("{{#if beta}}{{else}}{{else}}{{/if}}").contains("a second `{{else}}`")
@@ -125,5 +132,29 @@ test "template refusals: holes and blocks" {
 test "template refusals: steps out of an each are the outer list's" {
     // `s` is the item; after `{{/each}}` it's gone again.
     assert refusal("<div>{{#each steps as s}}<p>{{s}}</p>{{/each}}<p>{{s}}</p></div>").contains("no field `s`")
+}
+
+
+test "template refusals: Option and enum blocks" {
+    assert refusal("<p>{{#if maybe as m}}{{m}}{{else}}none{{/if}} {{#match stage}} {{#case Beta}}b{{#case Stable}}s{{/match}}</p>") == ""
+    assert refusal("<p>{{#if maybe}}x{{/if}}{{#match stage}}{{#case Beta}}b{{else}}other{{/match}}</p>") == ""
+    assert refusal("<p>{{maybe}}</p>").contains("is an Option: write `{{#if maybe as value}}")
+    assert refusal("<p>{{stage}}</p>").contains("is an enum: write `{{#match stage}}")
+    assert refusal("<p>{{#if maybe as m}}x{{else}}{{m}}{{/if}}</p>").contains("no field `m`")
+    assert refusal("<p>{{#if maybe as m}}x{{/if}}{{m}}</p>").contains("no field `m`")
+    assert refusal("<p>{{#if beta as b}}x{{/if}}</p>").contains("is a bool, with no value to name")
+    assert refusal("<p>{{#if n}}x{{/if}}</p>").contains("takes a bool or an Option")
+    assert refusal("<p>{{#if maybe or m}}x{{/if}}</p>").contains("write `{{#if flag}}`")
+    assert refusal("<p>{{#match stage}}{{#case Beta}}b{{/match}}</p>").contains("has no `{{#case Stable}}`, nor an `{{else}}`")
+    assert refusal("<p>{{#match stage}}{{#case Beta}}b{{#case Nope}}{{/match}}</p>").contains("no variant `Nope`")
+    assert refusal("<p>{{#match stage}}{{#case Beta}}b{{#case Beta}}{{/match}}</p>").contains("`{{#case Beta}}` twice")
+    assert refusal("<p>{{#match stage}}{{else}}x{{#case Beta}}{{/match}}</p>").contains("after `{{else}}`")
+    assert refusal("<p>{{#match stage}}x{{#case Beta}}b{{#case Stable}}s{{/match}}</p>").contains("only whitespace comes between")
+    assert refusal("<p>{{#match stage}}{{/match}}</p>").contains("has no `{{#case}}`")
+    assert refusal("<p>{{#match n}}{{/match}}</p>").contains("`n` must be an enum")
+    assert refusal("<p>{{#match shape}}{{#case Dot}}{{/match}}</p>").contains("takes an enum without payloads")
+    assert refusal("{{#case Beta}}").contains("outside a `{{#match}}`")
+    assert refusal("<div>{{#match stage}}{{#case Beta}}<p>{{#case Stable}}</p>{{/match}}</div>").contains("`{{#case Stable}}` inside <p>")
+    assert refusal("<div>{{#match stage}}{{#case Beta}}</div>{{/match}}").contains("</div> inside the `{{#match}}` of line 1")
 }
 

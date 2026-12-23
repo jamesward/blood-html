@@ -12,30 +12,6 @@ test "readme: text and tags" {
     assert html.decode("&#128;") == "\u{20ac}"
 }
 
-test "readme: builders" {
-    let docs = html.Url.parse("https://example.com/docs") ?? return assert false
-    let name = "<Ann>"
-    let steps = ["one", "two"]
-    let page = html.document(lang: "en") { d =>
-        d.head { h =>
-            h.charset_utf8()
-            h.title("Hello")
-        }
-        d.body { b =>
-            b.h1 { p => p.text("Hello") }
-            b.p(class: "lede") { p =>
-                p.text("Read the ")
-                p.a(docs) { a => a.text("docs") }
-                p.text(", ${name}.")
-            }
-            b.ul { l =>
-                for step in steps { l.li { i => i.text(step) } }
-            }
-        }
-    }
-    assert page.as_str() == "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>Hello</title></head><body><h1>Hello</h1><p class=\"lede\">Read the <a href=\"https://example.com/docs\">docs</a>, &lt;Ann&gt;.</p><ul><li>one</li><li>two</li></ul></body></html>"
-}
-
 @derive(html.Item)
 @html.Item(src: """
     <li><a href="{{url}}">{{name}}</a>{{#if beta}} <span class="beta">beta</span>{{/if}}

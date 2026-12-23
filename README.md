@@ -2,8 +2,8 @@
 
 HTML for [Blood](https://github.com/anomalyco/blood), read and written. Reading: the text of a
 document or fragment, character references decoded as HTML defines them, and start tags with
-their attributes. Writing: typed builders and templates checked when the program is compiled,
-with every value escaped. Package and namespace `html`. Pure Blood, no I/O.
+their attributes. Writing: templates checked when the program is compiled, with every value
+escaped. Package and namespace `html`. Pure Blood, no I/O.
 
 > Blood is pre-alpha, and so is this library.
 
@@ -60,52 +60,9 @@ an attribute without a value reads as `""`.
 
 ## Writing HTML
 
-Two ways, which mix: builders, where each element is a method of the content it may stand in,
-and templates, HTML that the compiler checks against a struct's fields. Either way a value is
-escaped for where it stands, and only an `html.SafeHtml` reaches the page as markup.
-
-### Builders
-
-```blood
-let page = html.document(lang: "en") { d =>
-    d.head { h =>
-        h.charset_utf8()
-        h.title("Hello")
-    }
-    d.body { b =>
-        b.h1 { p => p.text("Hello") }
-        b.p(class: "lede") { p =>
-            p.text("Read the ")
-            p.a(docs) { a => a.text("docs") }
-            p.text(", ${name}.")
-        }
-        b.ul { l =>
-            for step in steps { l.li { i => i.text(step) } }
-        }
-    }
-}
-```
-
-- **Content is a type.** `html.Flow` (what `body`, `div` and `li` hold), `html.Phrasing` (what
-  `p`, `h1`, `a` and `em` hold), `html.List` (what `ul` and `ol` hold: only `li`), `html.Head`
-  and `html.Page`. An element is a method only of the content it may stand in, and its closure
-  gets the content it holds, so `p.div`, `l.p` or `h.p` doesn't compile. `a` holds what its
-  parent does.
-- **Attributes are typed.** Global ones (`id`, `class`, `title`, `lang`, `hidden`) are labeled
-  arguments on every element: `b.p(class: "lede") { ... }`. Required ones come first: `a` takes
-  its `href` and `img` its `src` (each an `html.Url`) and `alt`: `p.a(docs, target: .Some(.Blank))`,
-  `p.img(logo, "Logo")`. `target` is an `html.Target` and `rel` a list of `html.Rel`.
-- **`html.Url`** is a URL an attribute may hold: `html.Url.parse(s)` answers `None` unless it's
-  relative or `http`, `https` or `mailto`, so a `javascript:` URL can't be made. `u.join("health")`
-  appends relative text.
-- **Text is escaped**: `text(s)` writes `& < > " '` as references. `safe(v)` writes an
-  `html.SafeHtml`, which only a builder, a template, or `html.SafeHtml.trusted(s)` (markup the
-  program wrote itself, such as a stylesheet) makes. `h.style(...)` takes one.
-- `html.document(...)` answers the page as an `html.SafeHtml`, `<!doctype html>` first;
-  `html.fragment { f => ... }` answers flow content on its own. `v.as_str()` or `v.into_str()`
-  gives the text.
-
-### Templates
+HTML is written with templates: HTML on a struct, which the compiler checks against the
+elements this package knows and the struct's fields. Every value is escaped for where it
+stands, and only an `html.SafeHtml` reaches the page as markup.
 
 ```blood
 @derive(html.Item)
@@ -136,17 +93,22 @@ compile error naming its line:
 - **What a template is:** `html.Template` is flow content (what a `div` holds), rendered with
   `html.render(v)`. `html.Inline` is phrasing content, and is a `Template` too. `html.Item` is
   list items, rendered with `html.render_items(v)`. `html.Document` is a whole page,
-  `<!doctype html>` first, rendered with `html.render_page(v)`. Builders take templates too:
-  `f.render(v)`, `p.render(v)` for an `Inline`, `l.render(v)` for an `Item`.
+  `<!doctype html>` first, rendered with `html.render_page(v)`. Each answers an `html.SafeHtml`:
+  `v.as_str()` or `v.into_str()` gives the text.
 - **Holes:** `{{name}}` is a field, a `{{#each}}` item, or a field of one (`{{item.title}}`). As
   content, a `str`, an `html.Url` or an integer is escaped text, an `html.SafeHtml` is markup, and
   a struct is another template: an `Inline` inside phrasing content, an `Item` inside a list, a
   `Template` elsewhere. In an attribute, a hole is text or a number. A URL attribute (`href`,
   `src`, `cite`) takes an `html.Url`, which relative text may follow (`{{base}}health`). A
   boolean attribute (`hidden`, `reversed`) takes a `bool` and is written bare when it holds.
-- **Blocks:** `{{#each list as name}}...{{/each}}` over a `Vec`, and
-  `{{#if flag}}...{{else}}...{{/if}}` on a `bool`. A block stands between elements and closes
-  inside the element it opened in.
+- **Blocks** stand between elements, and close inside the element (or case) they opened in:
+  - `{{#each list as name}}...{{/each}}` over a `Vec`.
+  - `{{#if flag}}...{{else}}...{{/if}}` on a `bool`, or on an `Option`, for whether it holds a
+    value. `{{#if found as v}}` names the value `v` until `{{else}}` or `{{/if}}`; an `Option` is
+    never written as it stands.
+  - `{{#match stage}}{{#case Beta}}...{{#case Stable}}...{{/match}}` on an enum without payloads:
+    a `{{#case}}` for each variant, or an `{{else}}` for the rest. Only whitespace comes before
+    the first case.
 - **Markup:** elements close in order (`</b></p>`, never `</p></b>`), each stands where its
   content model allows (`<li>` only in a list, no `<div>` in a `<p>`), void elements (`br`,
   `img`, `meta`) have no end tag, attributes are quoted and are the element's own or global ones,
@@ -155,8 +117,12 @@ compile error naming its line:
   its references are decoded. A `<` in text is written `&lt;`.
 - `<style>` holds its text as it stands, with no holes. Comments are left out. Everything else
   is written as the template has it, whitespace included.
+- **Values:** `html.Url.parse(s)` answers `None` unless `s` is relative or `http`, `https` or
+  `mailto`, so a `javascript:` URL can't be made; `u.join("health")` appends relative text.
+  `html.SafeHtml.trusted(s)` is the one way to put markup the program wrote itself (a stylesheet,
+  say) in a template's hole; `html.escape(s)` escapes text for HTML.
 
-The builders and templates know about 60 elements: the document, head (`title`, `meta`, `link`,
+Templates know about 60 elements: the document, head (`title`, `meta`, `link`,
 `style`), sections, headings, paragraphs, lists, `pre`, `blockquote`, `hr`, `a`, `img`, `br`,
 and the inline ones (`em`, `strong`, `code`, `span`, `small`, `time`, ...). Forms, tables,
 `script`, media and embedded content aren't written yet.
@@ -173,8 +139,8 @@ blood check && blood lint
 | `html_tests.blood` | Text, whitespace, raw text, truncated markup, references, tags |
 | `corpus_tests.blood` | `html.text` of each file in `fixtures/corpus` against `fixtures/expected`: jsoup 1.24.1's `Document.text()` of it |
 | `jsoup_tests.blood` | Runs jsoup in Docker on the corpus, so `fixtures/expected` can't go stale |
-| `build_tests.blood` | Builders: documents, lists, links, images, URLs, escaping |
-| `template_tests.blood` | Templates: holes, blocks, nesting, escaping, documents, templates in builders |
+| `write_tests.blood` | URLs, escaping, trusted markup |
+| `template_tests.blood` | Templates: holes, blocks (`each`, `if` on a `bool` or an `Option`, `match`), nesting, escaping, documents |
 | `template_refusal_tests.blood` | What templates refuse, with the deriver run on a schema built in the test |
 | `readme_tests.blood` | This README's examples |
 
