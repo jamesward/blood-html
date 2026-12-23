@@ -11,7 +11,7 @@ priv fn jsoup_image(files: Vec<testcontainers.File>) needs { testcontainers.Engi
 @timeout(ms: 900000)
 test "jsoup: the corpus's expected text is jsoup's, and html.text gives it" {
     provide { std.sys.Host, std.tasks.Tasks = std.tasks.PoolTasks, testcontainers.Engine.Live } {
-        if !testcontainers.available() { return }
+        if !testcontainers.should_run()? { return }
         let files: Vec<testcontainers.File> = [
             testcontainers.File { path: "Dockerfile", text: std.sys.Fs.read_text("tools/jsoup/Dockerfile")? },
             testcontainers.File { path: "Main.java", text: std.sys.Fs.read_text("tools/jsoup/Main.java")? },
