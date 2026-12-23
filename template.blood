@@ -37,28 +37,28 @@ pub struct html.TemplateAttrs {
 }
 
 /// A template of flow content.
-@deriver(html.derive_template, attrs: html.TemplateAttrs, uses: [html.put_raw, html.put_text, html.put_u64, html.put_i64, html.put_safe, html.put_url, html.count, html.put_template, html.put_inline, html.put_item, std.bytes.Bytes, html.is_some, html.unwrap_some])
+@deriver(html.derive_template, attrs: html.TemplateAttrs, uses: [html.put_raw, html.put_text, html.put_u64, html.put_i64, html.put_safe, html.put_url, html.count, html.put_template, html.put_inline, html.put_item, std.bytes.Bytes, html.is_some, html.unwrap_some, html.Lens, html.lens_read, html.LensSpec, html.spec_new, html.spec_with, html.k_field, html.k_some, html.k_item, html.cap_or_empty, html.cap_flag, html.cap_bool, html.cap_count, html.cap_enum, html.url_or_empty, html.u64_or_zero, html.i64_or_zero, html.safe_text, html.vec_new, html.vec_with, std.Option, html.Extract], outputs: ["default", "impl html.Lens for {T}", "impl html.Extract for {T}"])
 pub trait html.Template {
     /// Appends the template, filled from `v`.
     fn render(v: Self, mut out: std.bytes.Bytes)
 }
 
 /// A template of phrasing content.
-@deriver(html.derive_template, attrs: html.TemplateAttrs, uses: [html.put_raw, html.put_text, html.put_u64, html.put_i64, html.put_safe, html.put_url, html.count, html.put_template, html.put_inline, html.put_item, std.bytes.Bytes, html.is_some, html.unwrap_some, html.Template], outputs: ["default", "impl html.Template for {T}"])
+@deriver(html.derive_template, attrs: html.TemplateAttrs, uses: [html.put_raw, html.put_text, html.put_u64, html.put_i64, html.put_safe, html.put_url, html.count, html.put_template, html.put_inline, html.put_item, std.bytes.Bytes, html.is_some, html.unwrap_some, html.Lens, html.lens_read, html.LensSpec, html.spec_new, html.spec_with, html.k_field, html.k_some, html.k_item, html.cap_or_empty, html.cap_flag, html.cap_bool, html.cap_count, html.cap_enum, html.url_or_empty, html.u64_or_zero, html.i64_or_zero, html.safe_text, html.vec_new, html.vec_with, std.Option, html.Extract, html.Template], outputs: ["default", "impl html.Template for {T}", "impl html.Lens for {T}", "impl html.Extract for {T}"])
 pub trait html.Inline {
     /// Appends the template, filled from `v`.
     fn render_inline(v: Self, mut out: std.bytes.Bytes)
 }
 
 /// A template of list items: what a `ul` or `ol` holds.
-@deriver(html.derive_template, attrs: html.TemplateAttrs, uses: [html.put_raw, html.put_text, html.put_u64, html.put_i64, html.put_safe, html.put_url, html.count, html.put_template, html.put_inline, html.put_item, std.bytes.Bytes, html.is_some, html.unwrap_some])
+@deriver(html.derive_template, attrs: html.TemplateAttrs, uses: [html.put_raw, html.put_text, html.put_u64, html.put_i64, html.put_safe, html.put_url, html.count, html.put_template, html.put_inline, html.put_item, std.bytes.Bytes, html.is_some, html.unwrap_some, html.Lens, html.lens_read, html.LensSpec, html.spec_new, html.spec_with, html.k_field, html.k_some, html.k_item, html.cap_or_empty, html.cap_flag, html.cap_bool, html.cap_count, html.cap_enum, html.url_or_empty, html.u64_or_zero, html.i64_or_zero, html.safe_text, html.vec_new, html.vec_with, std.Option, html.Extract], outputs: ["default", "impl html.Lens for {T}", "impl html.Extract for {T}"])
 pub trait html.Item {
     /// Appends the items, filled from `v`.
     fn render_items(v: Self, mut out: std.bytes.Bytes)
 }
 
 /// A template of a whole page.
-@deriver(html.derive_template, attrs: html.TemplateAttrs, uses: [html.put_raw, html.put_text, html.put_u64, html.put_i64, html.put_safe, html.put_url, html.count, html.put_template, html.put_inline, html.put_item, std.bytes.Bytes, html.is_some, html.unwrap_some])
+@deriver(html.derive_template, attrs: html.TemplateAttrs, uses: [html.put_raw, html.put_text, html.put_u64, html.put_i64, html.put_safe, html.put_url, html.count, html.put_template, html.put_inline, html.put_item, std.bytes.Bytes, html.is_some, html.unwrap_some, html.Lens, html.lens_read, html.LensSpec, html.spec_new, html.spec_with, html.k_field, html.k_some, html.k_item, html.cap_or_empty, html.cap_flag, html.cap_bool, html.cap_count, html.cap_enum, html.url_or_empty, html.u64_or_zero, html.i64_or_zero, html.safe_text, html.vec_new, html.vec_with, std.Option, html.Extract], outputs: ["default", "impl html.Lens for {T}", "impl html.Extract for {T}"])
 pub trait html.Document {
     /// Appends the page, filled from `v`.
     fn render_page(v: Self, mut out: std.bytes.Bytes)
@@ -525,6 +525,8 @@ priv enum Frame {
 priv struct Writer {
     blocks: Vec<Vec<std.meta.Expr>>
     lit: str
+    /// The holes that hold other templates, and their types, for the lens.
+    nested: Vec<(str, std.meta.Ty)> = []
 }
 
 priv fn flush(mut b: std.meta.Builder, mut w: Writer, u: Uses, out: std.meta.Expr) {
@@ -756,10 +758,16 @@ priv fn check_ids(frames: Vec<Frame>, mut ids: Vec<(str, str)>, mut hole_ids: bo
     }
 }
 
+priv fn note_nested(mut w: Writer, path: str, ty: std.meta.Ty) {
+    for (p, _) in w.nested { if p == path { return } }
+    w.nested.push((path.clone(), ty))
+}
+
 /// Writes a hole standing as content.
 priv fn content_hole(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer, u: Uses, out: std.meta.Expr, scope: Vec<Binding>, v: std.meta.Expr, path: str, holds: html.Holds, line: u64) fails { std.meta.Refused } {
     let (e, ty) = resolve(mut b, s, u, scope, v, path, line)?
     if holds == .List && kind_of(s, ty) is .Struct { .. } {
+        note_nested(mut w, path, ty)
         let f = u.item
         push_stmt(mut b, mut w, u, out, quote { $f(mut $out, $e) })
         return
@@ -770,8 +778,8 @@ priv fn content_hole(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer,
         .Unsigned => { let f = u.u64; quote { $f(mut $out, $e) } },
         .Signed => { let f = u.i64; quote { $f(mut $out, $e) } },
         .Safe if html.holds_flow(holds) || holds == .Phrasing => { let f = u.safe; quote { $f(mut $out, $e) } },
-        .Struct { .. } if html.holds_flow(holds) => { let f = u.template; quote { $f(mut $out, $e) } },
-        .Struct { .. } if holds == .Phrasing => { let f = u.inline; quote { $f(mut $out, $e) } },
+        .Struct { .. } if html.holds_flow(holds) => { note_nested(mut w, path, ty); let f = u.template; quote { $f(mut $out, $e) } },
+        .Struct { .. } if holds == .Phrasing => { note_nested(mut w, path, ty); let f = u.inline; quote { $f(mut $out, $e) } },
         .Struct { .. } | .Safe => fail refuse(line, "`{{${path}}}` is markup, and this element holds only text"),
         .Url => { let f = u.url; quote { $f(mut $out, $e) } },
         .Opt { .. } => fail refuse(line, "`{{${path}}}` is an Option: write `{{#if ${path} as value}}{{value}}{{/if}}`"),
@@ -958,7 +966,7 @@ priv fn only_hole(parts: Vec<Part>) -> Option<str> {
 }
 
 /// The statements that write the template `src` holding `root` content, filled from `v`.
-priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, root: html.Holds, v: std.meta.Expr, out: std.meta.Expr) -> std.meta.Expr fails { std.meta.Refused } {
+priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, root: html.Holds, v: std.meta.Expr, out: std.meta.Expr) -> (std.meta.Expr, Vec<(str, std.meta.Ty)>) fails { std.meta.Refused } {
     let toks = scan(src)?
     let w = Writer { blocks: [[]], lit: "" }
     let frames: Vec<Frame> = []
@@ -1260,7 +1268,8 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
     }
     if root == .Html && !hole_ids { check_refs(ids, refs)? }
     flush(mut b, mut w, u, out)
-    std.meta.block_stmts(mut b, w.blocks.pop() ?? [])
+    let nested = std.mem.take(mut w.nested)
+    (std.meta.block_stmts(mut b, w.blocks.pop() ?? []), nested)
 }
 
 /// Whether `attrs` has `name` written bare (or as `name=""`).
@@ -1599,18 +1608,147 @@ pub fn html.derive_template(s: std.meta.Schema) -> std.meta.DerivePlan fails { s
     let b = std.meta.builder(s)
     let v = std.meta.param(mut b, 0u32)
     let out = std.meta.param(mut b, 1u32)
-    let body = compile(mut b, s, u, trimmed, root, v, out)?
+    let (body, nested) = compile(mut b, s, u, trimmed, root, v, out)?
+    let self_ty = std.meta.push_ty(mut b, std.meta.TyNode.Named { def: s.target, args: [] })
+    let lens = lens_items(mut b, s, trimmed, root, nested, self_ty)?
+    let items: Vec<std.meta.Item> = []
     if root != .Phrasing {
         let name = if root == .Html { "render_page" } else if root == .List { "render_items" } else { "render" }
-        return std.meta.emit_one(b, name, .Default, body)
+        items.push(std.meta.Item.Impl { trait_def: s.trait_def, self_type: self_ty, fns: [std.meta.ImplFn { name, overflow: .Default, body }] })
+    } else {
+        // An inline template is a flow template too.
+        let v2 = std.meta.param(mut b, 0u32)
+        let out2 = std.meta.param(mut b, 1u32)
+        let (body2, _) = compile(mut b, s, u, trimmed, root, v2, out2)?
+        items.push(std.meta.Item.Impl { trait_def: s.trait_def, self_type: self_ty, fns: [std.meta.ImplFn { name: "render_inline", overflow: .Default, body }] })
+        items.push(std.meta.Item.Impl { trait_def: std.meta.declared_use(s, "html.Template")?, self_type: self_ty, fns: [std.meta.ImplFn { name: "render", overflow: .Default, body: body2 }] })
     }
-    // An inline template is a flow template too.
-    let v2 = std.meta.param(mut b, 0u32)
-    let out2 = std.meta.param(mut b, 1u32)
-    let body2 = compile(mut b, s, u, trimmed, root, v2, out2)?
-    let self_ty = std.meta.push_ty(mut b, std.meta.TyNode.Named { def: s.target, args: [] })
-    std.meta.items(b, [
-        std.meta.Item.Impl { trait_def: s.trait_def, self_type: self_ty, fns: [std.meta.ImplFn { name: "render_inline", overflow: .Default, body }] },
-        std.meta.Item.Impl { trait_def: std.meta.declared_use(s, "html.Template")?, self_type: self_ty, fns: [std.meta.ImplFn { name: "render", overflow: .Default, body: body2 }] },
-    ])
+    for it in lens { items.push(it.clone()) }
+    std.meta.items(b, items)
+}
+
+/// The template's lens: `impl html.Lens` (its spec, and `from_captures` turning a match's
+/// captures into the struct) and `impl html.Extract` (reading through it).
+priv fn lens_items(mut b: std.meta.Builder, s: std.meta.Schema, src: str, root: html.Holds, nested: Vec<(str, std.meta.Ty)>, self_ty: std.meta.Ty) -> Vec<std.meta.Item> fails { std.meta.Refused } {
+    let lens_tr = std.meta.declared_use(s, "html.Lens")?
+    let kind: u64 = match root {
+        .Phrasing => 1,
+        .List => 2,
+        .Html => 3,
+        _ => 0,
+    }
+    // lens_spec(): the source, and each nested hole's template.
+    let spec_new = std.meta.declared_use(s, "html.spec_new")?
+    let spec_with = std.meta.declared_use(s, "html.spec_with")?
+    let k = std.meta.u64_lit(mut b, kind)
+    let spec = quote { $spec_new($src, $k) }
+    for (path, ty) in nested {
+        let t = ty
+        let child = quote { $lens_tr.lens_spec::<$(t)>() }
+        spec = quote { $spec_with($spec, $path, $child) }
+    }
+    // from_captures(c, prefix): the struct.
+    let c = std.meta.param(mut b, 0u32)
+    let prefix = std.meta.param(mut b, 1u32)
+    // A field that can't be read from a page makes the template read as `None`.
+    let made = try lens_struct(mut b, s, s.target, c, prefix, 0)
+    let value = match made {
+        .Ok(x) => quote { std.Option.Some { value: $x } },
+        .Err(_) => quote { std.Option.None },
+    }
+    // extract_at(doc, node): read through the lens.
+    let read = std.meta.declared_use(s, "html.lens_read")?
+    let doc = std.meta.param(mut b, 0u32)
+    let node = std.meta.param(mut b, 1u32)
+    let extract = quote { $read($doc, $node) }
+    [
+        std.meta.Item.Impl { trait_def: lens_tr, self_type: self_ty, fns: [std.meta.ImplFn { name: "lens_spec", overflow: .Default, body: spec }, std.meta.ImplFn { name: "from_captures", overflow: .Default, body: value }] },
+        std.meta.Item.Impl { trait_def: std.meta.declared_use(s, "html.Extract")?, self_type: self_ty, fns: [std.meta.ImplFn { name: "extract_at", overflow: .Default, body: extract }] },
+    ]
+}
+
+/// Struct `def` from captures `c`, its fields' keys under `key`.
+priv fn lens_struct(mut b: std.meta.Builder, s: std.meta.Schema, def: std.meta.Def, c: std.meta.Expr, key: std.meta.Expr, depth: u64) -> std.meta.Expr fails { std.meta.Refused } {
+    let info = std.meta.def_info(s, def)
+    let .Struct { fields, .. } = info.shape else { fail std.meta.Refused { field: "", reason: "${info.path} can't be read back" } }
+    if depth > 6 { fail std.meta.Refused { field: "", reason: "${info.path} nests too deeply to read back" } }
+    let kf = std.meta.declared_use(s, "html.k_field")?
+    let inits: Vec<std.meta.FieldInit> = []
+    for f in fields {
+        if f.private && depth > 0 { fail std.meta.Refused { field: f.name.clone(), reason: "${info.path}.${f.name} is private, so a template can't read it back" } }
+        let name = f.name
+        let fk = quote { $kf($key, $name) }
+        inits.push(std.meta.FieldInit { name: f.name.clone(), value: lens_value(mut b, s, f.ty, c, fk, depth)? })
+    }
+    std.meta.push_expr(mut b, std.meta.ExprNode.StructInit { ty: def, type_args: [], fields: inits })
+}
+
+/// A value of type `ty` from captures `c` at key `key`.
+priv fn lens_value(mut b: std.meta.Builder, s: std.meta.Schema, ty: std.meta.Ty, c: std.meta.Expr, key: std.meta.Expr, depth: u64) -> std.meta.Expr fails { std.meta.Refused } {
+    let text = std.meta.declared_use(s, "html.cap_or_empty")?
+    match kind_of(s, ty) {
+        .Str => quote { $text($c, $key) },
+        .Url => { let f = std.meta.declared_use(s, "html.url_or_empty")?; quote { $f($text($c, $key)) } },
+        .Unsigned => { let f = std.meta.declared_use(s, "html.u64_or_zero")?; quote { $f($text($c, $key)) } },
+        .Signed => { let f = std.meta.declared_use(s, "html.i64_or_zero")?; quote { $f($text($c, $key)) } },
+        .Bool => { let f = std.meta.declared_use(s, "html.cap_bool")?; quote { $f($c, $key) } },
+        .Safe => { let f = std.meta.declared_use(s, "html.safe_text")?; quote { $f($text($c, $key)) } },
+        .Opt { elem } => {
+            let flag = std.meta.declared_use(s, "html.cap_flag")?
+            let ks = std.meta.declared_use(s, "html.k_some")?
+            let inner_key = quote { $ks($key) }
+            let inner = lens_value(mut b, s, elem, c, inner_key, depth + 1)?
+            quote { if $flag($c, $key) { std.Option.Some { value: $inner } } else { std.Option.None } }
+        },
+        .Vec { elem } => {
+            let count = std.meta.declared_use(s, "html.cap_count")?
+            let ki = std.meta.declared_use(s, "html.k_item")?
+            let with = std.meta.declared_use(s, "html.vec_with")?
+            let new = std.meta.declared_use(s, "html.vec_new")?
+            let i_name = "html_li${depth}"
+            let a_name = "html_la${depth}"
+            let i = std.meta.local(mut b, i_name)
+            let i2 = std.meta.local(mut b, i_name)
+            let i3 = std.meta.local(mut b, i_name)
+            let acc = std.meta.local(mut b, a_name)
+            let acc2 = std.meta.local(mut b, a_name)
+            let item_key = quote { $ki($key, $i2) }
+            let item = lens_value(mut b, s, elem, c, item_key, depth + 1)?
+            let step = quote {
+                if $i < $count($c, $key) {
+                    continue($i3 + 1u64, $with($acc, $item))
+                } else {
+                    break $acc2
+                }
+            }
+            let inits: Vec<std.meta.LoopInit> = [
+                std.meta.LoopInit { name: i_name, ty: std.meta.u64_ty(mut b), value: std.meta.u64_lit(mut b, 0) },
+                std.meta.LoopInit { name: a_name, ty, value: quote { $new() } },
+            ]
+            std.meta.push_expr(mut b, std.meta.ExprNode.TailLoop { inits, body: step })
+        },
+        .Enum { def, variants, payload } => {
+            if payload { fail std.meta.Refused { field: "", reason: "an enum with payloads can't be read back" } }
+            if variants.is_empty() { fail std.meta.Refused { field: "", reason: "an enum with no variants can't be read back" } }
+            let f = std.meta.declared_use(s, "html.cap_enum")?
+            let with = std.meta.declared_use(s, "html.vec_with")?
+            let new = std.meta.declared_use(s, "html.vec_new")?
+            let names = quote { $new() }
+            for vn in variants {
+                let n = vn
+                names = quote { $with($names, $n) }
+            }
+            let arms: Vec<std.meta.MatchArm> = []
+            for i in 0..variants.len() {
+                let pat = std.meta.push_pat(mut b, std.meta.PatNode.U64 { value: i })
+                arms.push(std.meta.arm(mut b, pat, std.meta.enum_unit(mut b, def, variants[i])))
+            }
+            let wild = std.meta.wild_pat(mut b)
+            arms.push(std.meta.arm(mut b, wild, std.meta.enum_unit(mut b, def, variants[0])))
+            let scrut = quote { $f($c, $key, $names) }
+            std.meta.match_expr(mut b, scrut, arms)
+        },
+        .Struct { def } => lens_struct(mut b, s, def, c, key, depth + 1)?,
+        k => fail std.meta.Refused { field: "", reason: "a field of ${kind_name(k)} can't be read back from a page" },
+    }
 }

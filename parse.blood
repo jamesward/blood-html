@@ -99,6 +99,8 @@ priv struct Builder {
     head: u64 = 0
     body: u64 = 0
     html_el: u64 = 0
+    /// Text holding only lens markers stays where it is, even in a table.
+    markers: bool = false
 }
 
 priv fn add(mut t: Builder, parent: u64, move n: html.Node) -> u64 {
@@ -238,7 +240,8 @@ priv fn add_text(mut t: Builder, s: str) {
         let _ = ensure_body(mut t)
     }
     let cur = top(t)
-    if in_table_context(t.nodes[cur].name) && !blank {
+    let only_marks = t.markers && only_markers(s)
+    if in_table_context(t.nodes[cur].name) && !blank && !only_marks {
         let _ = foster(mut t, html.Node { kind: .Text, text: s.clone() })
         return
     }
@@ -415,10 +418,25 @@ priv fn raw_element(name: str) -> bool {
 }
 
 /// `src` as a tree.
-pub fn html.parse(input: str) -> html.Doc {
+pub fn html.parse(input: str) -> html.Doc { parse_doc(input, false) }
+
+/// Whether `s` is lens markers (`lens.blood`) and whitespace.
+priv fn only_markers(s: str) -> bool {
+    let t = s.replace("\u{e000}", "").replace("\u{e001}", "")
+    for i in 0..t.len() {
+        let c = t.byte(i)
+        if !((c >= '0' && c <= '9') || c == ' ' || c == '\n' || c == '\t' || c == '\r') { return false }
+    }
+    true
+}
+
+/// A template's source, its holes and blocks marked, parsed as a page is.
+priv fn parse_marked(src: str) -> html.Doc { parse_doc(src, true) }
+
+priv fn parse_doc(input: str, markers: bool) -> html.Doc {
     // HTML reads CR LF, and a lone CR, as LF.
     let src = if input.contains("\r") { input.replace("\r\n", "\n").replace("\r", "\n") } else { input.clone() }
-    let t = Builder { nodes: [html.Node { kind: .Root }], open: [0] }
+    let t = Builder { nodes: [html.Node { kind: .Root }], open: [0], markers }
     let n = src.len()
     let i: u64 = 0
     let text_start: u64 = 0

@@ -1,0 +1,620 @@
+/// Templates as lenses: reading a page back through the template that wrote it. `extract` is
+/// `render` run backwards: the template is matched against the page, its holes capture what
+/// stands where they do, and the generated code turns the captures into the struct's fields.
+///
+/// The template is parsed as a page is (with markers where its holes and blocks are), so it's
+/// compared with the page after the same repairs (`tbody`, implied end tags). Then:
+///
+/// - An element matches an element of its name whose attributes hold the template's (holes
+///   capture what's in their place; a page's other attributes don't matter). A hole that's an
+///   element's whole content captures all of it, and its text: a nested template reads from it.
+/// - Text matches text, the template's literal text exactly but for whitespace, which matches any
+///   run of whitespace; a hole captures the text in its place. Comments, and whitespace between
+///   elements, don't count.
+/// - `{{#each}}` matches its body as many times as it can, `{{#if}}` its first branch if it can,
+///   else the second, and `{{#match}}` the first case that matches.
+namespace html
+
+/// What a match captured: each hole's text by its path (`title`, `posts[0].title`), how many
+/// times each `{{#each}}` matched (`posts#`), which `{{#if}}` branch did (`beta?` is `1` or
+/// `0`, an option's value is `found!`), which `{{#match}}` case did (`stage:`), and the
+/// element a hole was the whole content of (`body@`).
+pub struct html.Captures {
+    pub values: Vec<(str, str)> = []
+}
+
+/// Capture `key`, if there is one.
+pub fn html.Captures.get(c: html.Captures, key: str) -> Option<str> {
+    for (k, v) in c.values { if k == key { return .Some(v.clone()) } }
+    .None
+}
+
+// ── The pattern ─────────────────────────────────────────────────────────────────────────────
+
+priv enum PPart {
+    Lit { text: str }
+    Hole { path: str }
+}
+
+priv enum PItem {
+    El { name: str, attrs: Vec<(str, Vec<PPart>)>, kids: Vec<PItem>, raw: bool }
+    Text { parts: Vec<PPart> }
+    Each { list: str, name: str, body: Vec<PItem> }
+    If { cond: str, name: str, then: Vec<PItem>, other: Vec<PItem> }
+    Match { path: str, cases: Vec<(str, Vec<PItem>)> }
+    // Continuations, made while matching.
+    /// A nested template's pattern, for hole `path`.
+    Nest { path: str, items: Vec<PItem> }
+    Push { name: str, prefix: str }
+    Pop
+    EachNext { list: str, name: str, body: Vec<PItem>, done: u64, at: u64, off: u64 }
+}
+
+/// A template, as a lens reads with it: its source, its kind (0 flow, 1 phrasing, 2 list items,
+/// 3 a page), and the templates its holes hold, by the hole's path.
+pub struct html.LensSpec {
+    pub src: str
+    pub kind: u64
+    pub nested: Vec<(str, html.LensSpec)> = []
+}
+
+priv const MARK_OPEN: str = "\u{e000}"
+priv const MARK_CLOSE: str = "\u{e001}"
+
+/// The template source with each hole and block replaced by a marker, and what each marker is.
+priv fn marked(src: str) -> (str, Vec<Tok>) fails { std.meta.Refused } {
+    let toks = scan(src)?
+    let out = ""
+    let marks: Vec<Tok> = []
+    for lt in toks {
+        match lt.tok {
+            .Doctype => out.push("<!doctype html>"),
+            .Text { parts } => for p in parts {
+                match p {
+                    .Lit { text } => out.push(text),
+                    .Hole { path } => {
+                        out.push("${MARK_OPEN}${marks.len()}${MARK_CLOSE}")
+                        marks.push(Tok.Text { parts: [Part.Hole { path: path.clone() }] })
+                    },
+                }
+            },
+            .Start { orig, attrs, self_closing, .. } => {
+                out.push("<${orig}")
+                for a in attrs {
+                    match a.value {
+                        .None => out.push(" ${a.name}"),
+                        .Some(parts) => {
+                            out.push(" ${a.name}=\"")
+                            for p in parts {
+                                match p {
+                                    .Lit { text } => out.push(text),
+                                    .Hole { path } => {
+                                        out.push("${MARK_OPEN}${marks.len()}${MARK_CLOSE}")
+                                        marks.push(Tok.Text { parts: [Part.Hole { path: path.clone() }] })
+                                    },
+                                }
+                            }
+                            out.push("\"")
+                        },
+                    }
+                }
+                out.push(if self_closing { "/>" } else { ">" })
+            },
+            .End { orig, .. } => out.push("</${orig}>"),
+            .Raw { src: raw, .. } => out.push(raw),
+            _ => {
+                out.push("${MARK_OPEN}${marks.len()}${MARK_CLOSE}")
+                marks.push(lt.tok.clone())
+            },
+        }
+    }
+    (out, marks)
+}
+
+/// `s` split at markers into literal text and the markers' indexes.
+priv fn split_marks(s: str) -> Vec<(str, Option<u64>)> {
+    let out: Vec<(str, Option<u64>)> = []
+    let i: u64 = 0
+    let start: u64 = 0
+    while i < s.len() {
+        if s[i..s.len()].starts_with(MARK_OPEN) {
+            let close = (try s.find_from(MARK_CLOSE, i)).ok() ?? break
+            if i > start { out.push((s[start..i].clone(), .None)) }
+            let n = (try std.num.parse_u64(s[i + MARK_OPEN.len()..close])).ok() ?? 0
+            out.push(("", .Some(n)))
+            i = close + MARK_CLOSE.len()
+            start = i
+            continue
+        }
+        i += 1
+    }
+    if start < s.len() { out.push((s[start..s.len()].clone(), .None)) }
+    out
+}
+
+priv fn parts_of_value(s: str, marks: Vec<Tok>) -> Vec<PPart> {
+    let out: Vec<PPart> = []
+    for (text, m) in split_marks(s) {
+        match m {
+            .None => out.push(.Lit { text: text.clone() }),
+            .Some(k) => if marks[k] is .Text { parts } && parts[0] is Part.Hole { path } { out.push(.Hole { path: path.clone() }) },
+        }
+    }
+    out
+}
+
+/// What a block is while its body is being collected.
+priv struct Open {
+    tok: Tok
+    items: Vec<PItem>
+    /// For an `{{#if}}`: its first branch, once `{{else}}` came; for a `{{#match}}`: the cases so
+    /// far, and the one being collected.
+    first: Vec<PItem> = []
+    has_else: bool = false
+    cases: Vec<(str, Vec<PItem>)> = []
+    case: str = ""
+}
+
+/// Node `id`'s children as pattern items, its blocks folded.
+priv fn pattern_of(d: html.Doc, id: u64, marks: Vec<Tok>, nested: Vec<(str, html.LensSpec)>) -> Vec<PItem> {
+    let stack: Vec<Open> = [Open { tok: Tok.Else, items: [] }]
+    for c in d.nodes[id].children {
+        let n = d.nodes[c]
+        match n.kind {
+            .Element => {
+                let attrs: Vec<(str, Vec<PPart>)> = []
+                for (k, v) in n.attrs { attrs.push((k.clone(), parts_of_value(v, marks))) }
+                let raw = !n.foreign && (n.name == "script" || n.name == "style")
+                let item = PItem.El { name: n.name.clone(), attrs, kids: if raw { [] } else { pattern_of(d, c, marks, nested) }, raw }
+                let last = stack.len() - 1
+                stack[last].items.push(item)
+            },
+            .Text => {
+                let pending: Vec<PPart> = []
+                for (text, m) in split_marks(n.text) {
+                    match m {
+                        .None => pending.push(.Lit { text: text.clone() }),
+                        .Some(k) => {
+                            let tok = marks[k].clone()
+                            if tok is .Text { parts } {
+                                if parts[0] is Part.Hole { path } {
+                                    let spec = for (np, ns) in nested { if np == path { break Option<html.LensSpec>.Some(ns.clone()) } } else { Option<html.LensSpec>.None }
+                                    match spec {
+                                        .Some(ns) => {
+                                            flush_text(mut stack, mut pending)
+                                            let last = stack.len() - 1
+                                            stack[last].items.push(PItem.Nest { path: path.clone(), items: spec_pattern(ns) })
+                                        },
+                                        .None => pending.push(.Hole { path: path.clone() }),
+                                    }
+                                }
+                                continue
+                            }
+                            flush_text(mut stack, mut pending)
+                            block_mark(mut stack, tok)
+                        },
+                    }
+                }
+                flush_text(mut stack, mut pending)
+            },
+            _ => {},
+        }
+    }
+    let top = stack.pop() ?? Open { tok: Tok.Else, items: [] }
+    top.items
+}
+
+priv fn flush_text(mut stack: Vec<Open>, mut pending: Vec<PPart>) {
+    let parts = std.mem.take(mut pending)
+    let blank = for p in parts { if p is .Hole { .. } { break false } else if p is .Lit { text } && !text.trim().is_empty() { break false } } else { true }
+    if blank { return }
+    let last = stack.len() - 1
+    stack[last].items.push(PItem.Text { parts })
+}
+
+priv fn block_mark(mut stack: Vec<Open>, tok: Tok) {
+    match tok {
+        .Each { .. } | .If { .. } | .Match { .. } => stack.push(Open { tok: tok.clone(), items: [] }),
+        .Else => {
+            let last = stack.len() - 1
+            if stack[last].tok is .Match { .. } {
+                close_case(mut stack[last])
+                stack[last].case = "_"
+            } else {
+                stack[last].first = std.mem.take(mut stack[last].items)
+                stack[last].has_else = true
+            }
+        },
+        .Case { name } => {
+            let last = stack.len() - 1
+            close_case(mut stack[last])
+            stack[last].case = name.clone()
+        },
+        .EndEach | .EndIf | .EndMatch => {
+            let o = stack.pop() ?? return
+            let item = match o.tok {
+                .Each { list, name } => PItem.Each { list: list.clone(), name: name.clone(), body: o.items.clone() },
+                .If { cond, name } => if o.has_else { PItem.If { cond: cond.clone(), name: name.clone(), then: o.first.clone(), other: o.items.clone() } } else { PItem.If { cond: cond.clone(), name: name.clone(), then: o.items.clone(), other: [] } },
+                _ => {
+                    let open = o
+                    close_case(mut open)
+                    let path = if open.tok is .Match { path } { path.clone() } else { "" }
+                    PItem.Match { path, cases: open.cases }
+                },
+            }
+            let last = stack.len() - 1
+            stack[last].items.push(item)
+        },
+        _ => {},
+    }
+}
+
+priv fn close_case(mut o: Open) {
+    if o.case.is_empty() {
+        o.items = []
+        return
+    }
+    o.cases.push((o.case.clone(), std.mem.take(mut o.items)))
+    o.case = ""
+}
+
+// ── Matching ────────────────────────────────────────────────────────────────────────────────
+
+/// A template's pattern.
+priv fn spec_pattern(spec: html.LensSpec) -> Vec<PItem> {
+    let made = try marked(spec.src.trim())
+    let .Ok((text, marks)) = made else { return [] }
+    let t = parse_marked(text)
+    if spec.kind == 3 { pattern_of(t, 0, marks, spec.nested) } else { pattern_of(t, t.body(), marks, spec.nested) }
+}
+
+/// What a page's node holds that counts: elements, and text that isn't only whitespace.
+priv fn items_of(d: html.Doc, id: u64) -> Vec<u64> {
+    d.nodes[id].children.filter { c => d.nodes[c].kind == .Element || (d.nodes[c].kind == .Text && !d.nodes[c].text.trim().is_empty()) }
+}
+
+/// `path` as a capture key: its head replaced by the prefix a block in scope gave it, or under a
+/// nested template's prefix (`*`).
+priv fn keyed(path: str, scope: Vec<(str, str)>) -> str {
+    let dot = (try path.find(".")).ok() ?? path.len()
+    let head = path[0..dot]
+    loop (k: u64 = scope.len()) {
+        if k == 0 { break path.clone() }
+        let (name, prefix) = scope[k - 1]
+        if name == head { break "${prefix}${path[dot..path.len()]}" }
+        if name == "*" { break "${prefix}.${path}" }
+        continue(k - 1)
+    }
+}
+
+priv fn is_ws(b: u8) -> bool { b == ' ' || b == '\n' || b == '\t' || b == '\r' || b == 0x0c }
+
+/// Where literal `lit` ends if it matches `s` at `at`: a whitespace run in it matches any run
+/// of whitespace, and none only at the text's start or end.
+priv fn lit_at(lit: str, s: str, at: u64) -> Option<u64> {
+    let i: u64 = 0
+    let j = at
+    while i < lit.len() {
+        if is_ws(lit.byte(i)) {
+            while i < lit.len() && is_ws(lit.byte(i)) { i += 1 }
+            let from = j
+            while j < s.len() && is_ws(s.byte(j)) { j += 1 }
+            if j == from && from != 0 && j != s.len() { return .None }
+            continue
+        }
+        if j >= s.len() || s.byte(j) != lit.byte(i) { return .None }
+        i += 1
+        j += 1
+    }
+    .Some(j)
+}
+
+/// Every way `parts` from `pi` matches `s` from `at`: where it ends, and the captures, the
+/// shortest holes first.
+priv fn text_ends(parts: Vec<PPart>, pi: u64, s: str, at: u64, scope: Vec<(str, str)>, caps: Vec<(str, str)>) -> Vec<(u64, Vec<(str, str)>)> {
+    if pi == parts.len() { return [(at, caps.clone())] }
+    match parts[pi] {
+        .Lit { text } => {
+            let .Some(end) = lit_at(text, s, at) else { return [] }
+            text_ends(parts, pi + 1, s, end, scope, caps)
+        },
+        .Hole { path } => {
+            let key = keyed(path, scope)
+            let out: Vec<(u64, Vec<(str, str)>)> = []
+            for end in at..s.len() + 1 {
+                if end < s.len() && !s.is_char_boundary(end) { continue }
+                let next = caps.clone()
+                next.push((key.clone(), s[at..end].clone()))
+                for r in text_ends(parts, pi + 1, s, end, scope, next) { out.push(r.clone()) }
+            }
+            out
+        },
+    }
+}
+
+/// Whether the page's cursor (`ii`, `off`) stands between items: at an item's start, or where
+/// only whitespace is left of a text.
+priv fn between(d: html.Doc, items: Vec<u64>, ii: u64, off: u64) -> (bool, u64) {
+    if off == 0 { return (true, ii) }
+    let t = d.nodes[items[ii]].text
+    if t[off..t.len()].trim().is_empty() { (true, ii + 1) } else { (false, ii) }
+}
+
+/// Matches pattern items `pats` against the page's `items` from cursor (`ii`, `off`): all of both.
+priv fn seq_match(d: html.Doc, pats: Vec<PItem>, items: Vec<u64>, ii: u64, off: u64, scope: Vec<(str, str)>, caps: Vec<(str, str)>) -> Option<Vec<(str, str)>> {
+    if pats.is_empty() {
+        let (ok, next) = between(d, items, ii, off)
+        return if ok && next >= items.len() { .Some(caps.clone()) } else { .None }
+    }
+    let rest = pats.slice(1, pats.len())
+    match pats[0] {
+        .Push { name, prefix } => {
+            let s2 = scope.clone()
+            s2.push((name.clone(), prefix.clone()))
+            seq_match(d, rest, items, ii, off, s2, caps)
+        },
+        .Pop => {
+            let s2 = scope.slice(0, if scope.is_empty() { 0 } else { scope.len() - 1 })
+            seq_match(d, rest, items, ii, off, s2, caps)
+        },
+        .Nest { path, items: inner } => {
+            let key = keyed(path, scope)
+            let seq: Vec<PItem> = [PItem.Push { name: "*", prefix: key }]
+            for p in inner { seq.push(p.clone()) }
+            seq.push(PItem.Pop)
+            for p in rest { seq.push(p.clone()) }
+            seq_match(d, seq, items, ii, off, scope, caps)
+        },
+        .Text { parts } => {
+            if ii >= items.len() || d.nodes[items[ii]].kind != .Text { return .None }
+            let text = d.nodes[items[ii]].text
+            // Whitespace before what the template writes doesn't count (the template's whitespace
+            // between blocks isn't in the pattern), unless its text starts with whitespace itself.
+            let lead_ws = parts.len() > 0 && parts[0] is .Lit { text: t0 } && t0.len() > 0 && is_ws(t0.byte(0))
+            let start = if lead_ws { off } else {
+                loop (k: u64 = off) {
+                    if k < text.len() && is_ws(text.byte(k)) { continue(k + 1) }
+                    break k
+                }
+            }
+            for (end, got) in text_ends(parts, 0, text, start, scope, caps) {
+                let rest_ws = text[end..text.len()].trim().is_empty()
+                let (ni, no) = if rest_ws { (ii + 1, 0u64) } else { (ii, end) }
+                if seq_match(d, rest, items, ni, no, scope, got) is .Some(done) { return .Some(done) }
+            }
+            .None
+        },
+        .El { name, attrs, kids, raw } => {
+            let (ok, at) = between(d, items, ii, off)
+            if !ok || at >= items.len() { return .None }
+            let id = items[at]
+            let n = d.nodes[id]
+            if n.kind != .Element || n.name.lower() != name.lower() { return .None }
+            let got = caps.clone()
+            for (k, parts) in attrs {
+                let have = d.attr(id, k)
+                if parts.len() == 1 && parts[0] is .Hole { .. } {
+                    let .Hole { path } = parts[0] else { continue }
+                    let key = keyed(path, scope)
+                    got.push(("${key}?", if have.is_some() { "1" } else { "0" }))
+                    if have is .Some(v) { got.push((key, v)) }
+                    continue
+                }
+                let .Some(v) = have else { return .None }
+                let ends = text_ends(parts, 0, v, 0, scope, got)
+                let full = for (e, g) in ends { if e == v.len() { break Option<Vec<(str, str)>>.Some(g.clone()) } } else { Option<Vec<(str, str)>>.None }
+                got = full ?? return .None
+            }
+            if !raw {
+                let sole = kids.len() == 1 && kids[0] is .Text { parts } && parts.len() == 1 && parts[0] is .Hole { .. }
+                if sole {
+                    let .Text { parts } = kids[0] else { return .None }
+                    let .Hole { path } = parts[0] else { return .None }
+                    let key = keyed(path, scope)
+                    got.push(("${key}@", "${id}"))
+                    got.push((key, d.text_content(id)))
+                } else {
+                    got = seq_match(d, kids, items_of(d, id), 0, 0, scope, got) ?? return .None
+                }
+            }
+            seq_match(d, rest, items, at + 1, 0, scope, got)
+        },
+        .Each { list, name, body } => each_match(d, list, name, body, 0, rest, items, ii, off, scope, caps, std.u64.MAX, 0),
+        .EachNext { list, name, body, done, at, off: at_off } => each_match(d, list, name, body, done, rest, items, ii, off, scope, caps, at, at_off),
+        .If { cond, name, then, other } => {
+            let key = keyed(cond, scope)
+            let first: Vec<PItem> = []
+            if !name.is_empty() { first.push(PItem.Push { name: name.clone(), prefix: "${key}!" }) }
+            for p in then { first.push(p.clone()) }
+            if !name.is_empty() { first.push(PItem.Pop) }
+            for p in rest { first.push(p.clone()) }
+            let yes = caps.clone()
+            yes.push(("${key}?", "1"))
+            if seq_match(d, first, items, ii, off, scope, yes) is .Some(done) { return .Some(done) }
+            let second: Vec<PItem> = []
+            for p in other { second.push(p.clone()) }
+            for p in rest { second.push(p.clone()) }
+            let no = caps.clone()
+            no.push(("${key}?", "0"))
+            seq_match(d, second, items, ii, off, scope, no)
+        },
+        .Match { path, cases } => {
+            let key = keyed(path, scope)
+            let named: Vec<str> = []
+            for (case, _) in cases { if case != "_" { named.push(case.clone()) } }
+            for (case, body) in cases {
+                let seq: Vec<PItem> = []
+                for p in body { seq.push(p.clone()) }
+                for p in rest { seq.push(p.clone()) }
+                let next = caps.clone()
+                next.push(("${key}:", case.clone()))
+                // `{{else}}` stands for the variants no case names.
+                if case == "_" { next.push(("${key}:-", std.text.join(named, ","))) }
+                if seq_match(d, seq, items, ii, off, scope, next) is .Some(done) { return .Some(done) }
+            }
+            .None
+        },
+    }
+}
+
+/// `{{#each}}` with `done` iterations matched, the last one starting at (`at`, `at_off`):
+/// another if it can and the last one moved the cursor, else the rest.
+priv fn each_match(d: html.Doc, list: str, name: str, body: Vec<PItem>, done: u64, rest: Vec<PItem>, items: Vec<u64>, ii: u64, off: u64, scope: Vec<(str, str)>, caps: Vec<(str, str)>, at: u64, at_off: u64) -> Option<Vec<(str, str)>> {
+    let key = keyed(list, scope)
+    let moved = !(at == ii && at_off == off)
+    if moved && ii < items.len() && !body.is_empty() {
+        let seq: Vec<PItem> = [PItem.Push { name: name.clone(), prefix: "${key}[${done}]" }]
+        for p in body { seq.push(p.clone()) }
+        seq.push(PItem.Pop)
+        seq.push(PItem.EachNext { list: list.clone(), name: name.clone(), body: body.clone(), done: done + 1, at: ii, off })
+        for p in rest { seq.push(p.clone()) }
+        if seq_match(d, seq, items, ii, off, scope, caps) is .Some(got) { return .Some(got) }
+    }
+    let fin = caps.clone()
+    fin.push(("${key}#", "${done}"))
+    seq_match(d, rest, items, ii, off, scope, fin)
+}
+
+/// What node `node` of `doc` holds, matched against template `spec`: the captures, or `None`
+/// when it doesn't match. A fragment read from a whole document is read from its body.
+pub fn html.lens_match(d: html.Doc, node: u64, spec: html.LensSpec) -> Option<html.Captures> {
+    let pats = spec_pattern(spec)
+    let at = if spec.kind != 3 && d.nodes[node].kind == .Root { d.body() } else { node }
+    let got = seq_match(d, pats, items_of(d, at), 0, 0, [], []) ?? return .None
+    .Some(html.Captures { values: got })
+}
+
+// The generated code's readers of captures.
+
+/// Capture `key`.
+pub fn html.cap(c: html.Captures, key: str) -> Option<str> { c.get(key) }
+
+/// Capture `key`, or `""`.
+pub fn html.cap_or_empty(c: html.Captures, key: str) -> str { c.get(key) ?? "" }
+
+/// Whether `{{#if}}` `key` matched its first branch, or an attribute hole `key` was there.
+pub fn html.cap_flag(c: html.Captures, key: str) -> bool { c.get("${key}?") == .Some("1") }
+
+/// How many times `{{#each}}` `key` matched.
+pub fn html.cap_count(c: html.Captures, key: str) -> u64 { (try std.num.parse_u64(c.get("${key}#") ?? "0")).ok() ?? 0 }
+
+/// Item `i` of list `key`'s hole `field` (`""` for the item itself).
+pub fn html.cap_item(c: html.Captures, key: str, i: u64, field: str) -> str {
+    let k = if field.is_empty() { "${key}[${i}]" } else { "${key}[${i}].${field}" }
+    c.get(k) ?? ""
+}
+
+/// The items of list `key` that are its holes themselves.
+pub fn html.cap_items(c: html.Captures, key: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in 0..html.cap_count(c, key) { out.push(html.cap_item(c, key, i, "")) }
+    out
+}
+
+/// Which case `{{#match}}` `key` matched, or `""`.
+pub fn html.cap_case(c: html.Captures, key: str) -> str { c.get("${key}:") ?? "" }
+
+/// The value of `{{#if key as v}}`, when its first branch matched: `v`'s capture.
+pub fn html.cap_some(c: html.Captures, key: str) -> Option<str> {
+    if !html.cap_flag(c, key) { return .None }
+    .Some(c.get("${key}!") ?? "")
+}
+
+/// The element a hole `key` was the whole content of.
+pub fn html.cap_node(c: html.Captures, key: str) -> Option<u64> {
+    let s = c.get("${key}@") ?? return .None
+    (try std.num.parse_u64(s)).ok()
+}
+
+/// `s` as a URL, or the empty one.
+pub fn html.url_or_empty(s: str) -> html.Url { html.Url.parse(s.trim()) ?? html.Url { text: "" } }
+
+/// `s` as a number, or `0`.
+pub fn html.u64_or_zero(s: str) -> u64 { (try std.num.parse_u64(s.trim())).ok() ?? 0 }
+
+pub fn html.i64_or_zero(s: str) -> i64 { (try std.num.parse_i64(s.trim())).ok() ?? 0 }
+
+
+/// A template read back: every `html.Template`, `html.Inline`, `html.Item` and `html.Document`
+/// is one, and an `html.Extract` too, its `extract_at` matching the page against its template.
+pub trait html.Lens {
+    /// The template, and the templates its holes hold.
+    fn lens_spec() -> html.LensSpec
+    /// `Self` from what a match captured, its fields' keys under `prefix`; `None` when a field's
+    /// type can't be read from a page (an enum with payloads, a `Map`).
+    fn from_captures(c: html.Captures, prefix: str) -> Option<Self>
+}
+
+/// `T` read from node `node` of `d` through its template.
+pub fn html.lens_read<T: html.Lens>(d: html.Doc, node: u64) -> Option<T> {
+    let spec = html.Lens.lens_spec<T>()
+    match html.lens_match(d, node, spec) {
+        .Some(c) => html.Lens.from_captures<T>(c, ""),
+        .None => .None,
+    }
+}
+
+pub fn html.spec_new(src: str, kind: u64) -> html.LensSpec { html.LensSpec { src: src.clone(), kind } }
+
+pub fn html.spec_with(move s: html.LensSpec, path: str, move child: html.LensSpec) -> html.LensSpec {
+    s.nested.push((path.clone(), move child))
+    s
+}
+
+/// Field `name`'s key under `prefix`.
+pub fn html.k_field(prefix: str, name: str) -> str { if prefix.is_empty() { name.clone() } else { "${prefix}.${name}" } }
+
+/// The key of `{{#if key as v}}`'s value.
+pub fn html.k_some(key: str) -> str { "${key}!" }
+
+/// The key of list `key`'s item `i`.
+pub fn html.k_item(key: str, i: u64) -> str { "${key}[${i}]" }
+
+/// Capture `key` as a `bool`: an attribute's value that isn't `false`, else whether its
+/// attribute (or `{{#if}}`) was there.
+pub fn html.cap_bool(c: html.Captures, key: str) -> bool {
+    match c.get(key) {
+        .Some(v) => v.trim().lower() != "false",
+        .None => html.cap_flag(c, key),
+    }
+}
+
+/// Which of `names` (an enum's variants, in order) capture `key` is: the case `{{#match}}`
+/// matched (for `{{else}}`, the first variant no case names), or the variant an attribute's value
+/// names (`datetime-local` is `DatetimeLocal`); `0` when it's none.
+pub fn html.cap_enum(c: html.Captures, key: str, names: Vec<str>) -> u64 {
+    if c.get("${key}:") is .Some(case) {
+        if case == "_" {
+            let named = (c.get("${key}:-") ?? "").split(",")
+            for i in 0..names.len() { if !named.contains(names[i]) { return i } }
+            return 0
+        }
+        for i in 0..names.len() { if names[i] == case { return i } }
+        return 0
+    }
+    let v = (c.get(key) ?? "").trim().lower()
+    for i in 0..names.len() { if names[i].lower() == v || lens_kebab(names[i]) == v { return i } }
+    0
+}
+
+priv fn lens_kebab(name: str) -> str {
+    let out = ""
+    for i in 0..name.len() {
+        let ch = name.byte(i)
+        if ch >= 'A' && ch <= 'Z' {
+            if i > 0 { out.push("-") }
+            out.push(name[i..i + 1].lower())
+        } else if ch == '_' { out.push("-") } else { out.push(name[i..i + 1]) }
+    }
+    out
+}
+
+/// Text from a page, as markup: escaped, so it shows as it read.
+pub fn html.safe_text(s: str) -> html.SafeHtml { html.SafeHtml { text: html.escape(s) } }
+
+pub fn html.vec_new<T>() -> Vec<T> { [] }
+
+pub fn html.vec_with<T>(move v: Vec<T>, move x: T) -> Vec<T> {
+    v.push(move x)
+    v
+}

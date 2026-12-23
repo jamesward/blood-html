@@ -70,7 +70,7 @@ priv fn check_def(name: str, path: str, move shape: std.meta.DefShape) -> std.me
 
 /// A schema for a template with no fields, holding `src`, derived as `trait_path`.
 priv fn check_schema(src: str, trait_path: str) -> std.meta.Schema {
-    let helpers = ["html.put_raw", "html.put_text", "html.put_u64", "html.put_i64", "html.put_safe", "html.put_url", "html.count", "html.put_template", "html.put_inline", "html.put_item", "std.bytes.Bytes", "html.is_some", "html.unwrap_some", "html.Template"]
+    let helpers = ["html.put_raw", "html.put_text", "html.put_u64", "html.put_i64", "html.put_safe", "html.put_url", "html.count", "html.put_template", "html.put_inline", "html.put_item", "std.bytes.Bytes", "html.is_some", "html.unwrap_some", "html.Lens", "html.lens_read", "html.LensSpec", "html.spec_new", "html.spec_with", "html.k_field", "html.k_some", "html.k_item", "html.cap_or_empty", "html.cap_flag", "html.cap_bool", "html.cap_count", "html.cap_enum", "html.url_or_empty", "html.u64_or_zero", "html.i64_or_zero", "html.safe_text", "html.vec_new", "html.vec_with", "std.Option", "html.Extract", "html.Template"]
     let defs: Vec<std.meta.DefInfo> = [
         check_def("Markup", "html.Markup", .Struct { linear: false, fields: [] }),
         check_def("Template", trait_path, .Trait { fns: [] }),

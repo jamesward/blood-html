@@ -14,7 +14,7 @@ priv fn fld(name: str, ty: u64) -> std.meta.Field {
 }
 
 priv fn mock_schema(src: str, trait_path: str) -> std.meta.Schema {
-    let helpers = ["html.put_raw", "html.put_text", "html.put_u64", "html.put_i64", "html.put_safe", "html.put_url", "html.count", "html.put_template", "html.put_inline", "html.put_item", "std.bytes.Bytes", "html.is_some", "html.unwrap_some", "html.Template"]
+    let helpers = ["html.put_raw", "html.put_text", "html.put_u64", "html.put_i64", "html.put_safe", "html.put_url", "html.count", "html.put_template", "html.put_inline", "html.put_item", "std.bytes.Bytes", "html.is_some", "html.unwrap_some", "html.Lens", "html.lens_read", "html.LensSpec", "html.spec_new", "html.spec_with", "html.k_field", "html.k_some", "html.k_item", "html.cap_or_empty", "html.cap_flag", "html.cap_bool", "html.cap_count", "html.cap_enum", "html.url_or_empty", "html.u64_or_zero", "html.i64_or_zero", "html.safe_text", "html.vec_new", "html.vec_with", "std.Option", "html.Extract", "html.Template"]
     // Types: 0 str, 1 bool, 2 u64, 3 Url, 4 Vec<str>, 5 Link, 6 SafeHtml, 7 Option<str>, 8 Stage, 9 Shape.
     let defs: Vec<std.meta.DefInfo> = [
         info("Page", "test.Page", .Struct { linear: false, fields: [fld("name", 0), fld("url", 3), fld("beta", 1), fld("steps", 4), fld("n", 2), fld("link", 5), fld("body", 6), fld("maybe", 7), fld("stage", 8), fld("shape", 9), fld("pick", 10), fld("odd", 11)] }),
