@@ -227,3 +227,21 @@ test "template: references, ruby, hgroup, grouped dl, map and custom elements" {
     assert out.contains("<my-card heading=\"&lt;T&gt;\" size=\"2\"><slot name=\"x\"></slot></my-card>")
     assert out.contains("<dl><div><dt>A</dt><dd>1</dd></div><div><dt>B</dt><dd>2</dd></div></dl>")
 }
+
+@derive(html.Inline)
+@html.Inline(src: """
+    <input type="{{kind}}" name="q" dir="{{dir}}" aria-invalid="{{bad}}"><button type="{{button}}" formmethod="{{method}}">Go</button><img src="/i.png" alt="" loading="{{loading}}">
+    """)
+pub struct html.TestEnums {
+    kind: html.InputType
+    dir: html.Dir
+    bad: bool
+    button: html.ButtonType
+    method: html.FormMethod
+    loading: html.Loading
+}
+
+test "template: enums and bools in attributes with a fixed set of values" {
+    let e = html.TestEnums { kind: .DatetimeLocal, dir: .Rtl, bad: true, button: .Submit, method: .Post, loading: .Lazy }
+    assert html.render(e).as_str() == "<input type=\"datetime-local\" name=\"q\" dir=\"rtl\" aria-invalid=\"true\"><button type=\"submit\" formmethod=\"post\">Go</button><img src=\"/i.png\" alt=\"\" loading=\"lazy\">"
+}

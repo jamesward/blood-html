@@ -154,6 +154,9 @@ Beyond where each element stands and what it holds:
   refused.
 - **Ids.** An `id` written out is one word, given once in a template, and never inside a
   `{{#each}}`, where it would repeat: make it a `{{...}}` there.
+- **ARIA.** `role` is a WAI-ARIA 1.2 role (or a DPUB or Graphics one), and an `aria-*`
+  attribute is one of ARIA 1.2's states and properties (`aria-lable` is refused), with the values
+  it takes where they're fixed (`aria-live`, `aria-current`, `aria-checked`, ...).
 - **References** (in an `html.Document`, whose ids are all written out). Each id an attribute
   names exists: `label for` (on a labelable element: `button`, `input`, `meter`, `output`,
   `progress`, `select` or `textarea`), `list` (a `datalist`), `headers` (`th`s), `form` (a
@@ -162,8 +165,13 @@ Beyond where each element stands and what it holds:
   A template of part of a page may name ids elsewhere in it, so its references aren't checked.
 - **Attributes.** HTML attribute names are lower case. An attribute with a fixed set of values
   (`input type`, `form method`, `button type`, `th scope`, `track kind`, `loading`, `preload`,
-  `crossorigin`, `referrerpolicy`, `dir`, ...) must be written with one of them; a `{{...}}` in
-  one is text, and isn't checked. A boolean attribute (`required`, `disabled`, `checked`,
+  `crossorigin`, `referrerpolicy`, `dir`, `role`, `aria-live`, ...) is written with one of them,
+  or is one `{{...}}` of an enum whose variants each name one: a variant's name in kebab case
+  (`DatetimeLocal` is `datetime-local`) or in lower case (`AlertDialog` is `alertdialog`). An
+  attribute whose values include `true` and `false` (`aria-hidden`, `draggable`) also takes a
+  `bool`. `html.InputType`, `html.FormMethod`, `html.ButtonType`, `html.Dir` and `html.Loading`
+  are ready-made. An `input` whose `type` is such a `{{...}}` has attributes that suit every type
+  the enum names. A boolean attribute (`required`, `disabled`, `checked`,
   `controls`, `defer`, ...) is written bare, or as `name="{{flag}}"`. `<li value>` is for an
   `ol`'s items.
 - **URLs.** `srcset` and `imagesrcset` are written out, with no `{{...}}`, and each candidate's
@@ -185,8 +193,9 @@ Beyond where each element stands and what it holds:
   `foreignObject` and animation elements (which can set any attribute, `href` included) aren't.
   A hole in foreign content is text, never markup.
 
-Not checked: that a `{{...}}` value fits an attribute with a fixed set of values, ARIA roles and
-the attributes each allows, and that an `id` written as a `{{...}}` is unique. Templates don't
+Not checked: which ARIA attributes each role allows, that an `id` written as a `{{...}}` is
+unique (it's known only when the page is rendered), and the content of attributes with free-form
+syntax (`coords`, `sizes`, `pattern`, `datetime`). Templates don't
 write `frameset` or the obsolete elements.
 
 ## Testing

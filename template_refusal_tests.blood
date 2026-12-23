@@ -1,7 +1,8 @@
 /// What `@derive(html.Template)` refuses, run against a schema built here: a struct with fields
 /// `name: str`, `url: html.Url`, `beta: bool`, `steps: Vec<str>`, `n: u64`, `link: Link` (a
 /// struct with `label: str`), `body: html.SafeHtml`, `maybe: Option<str>`, `stage: Stage` (`Beta`,
-/// `Stable`) and `shape: Shape` (an enum whose `Dot` carries a field).
+/// `Stable`), `shape: Shape` (an enum whose `Dot` carries a field), `pick: Pick` (`Checkbox`,
+/// `Radio`) and `odd: Odd` (`Checkbox`, `Sideways`).
 namespace html
 
 priv fn info(name: str, path: str, move shape: std.meta.DefShape) -> std.meta.DefInfo {
@@ -16,7 +17,7 @@ priv fn mock_schema(src: str, trait_path: str) -> std.meta.Schema {
     let helpers = ["html.put_raw", "html.put_text", "html.put_u64", "html.put_i64", "html.put_safe", "html.put_url", "html.count", "html.put_template", "html.put_inline", "html.put_item", "std.bytes.Bytes", "html.is_some", "html.unwrap_some", "html.Template"]
     // Types: 0 str, 1 bool, 2 u64, 3 Url, 4 Vec<str>, 5 Link, 6 SafeHtml, 7 Option<str>, 8 Stage, 9 Shape.
     let defs: Vec<std.meta.DefInfo> = [
-        info("Page", "test.Page", .Struct { linear: false, fields: [fld("name", 0), fld("url", 3), fld("beta", 1), fld("steps", 4), fld("n", 2), fld("link", 5), fld("body", 6), fld("maybe", 7), fld("stage", 8), fld("shape", 9)] }),
+        info("Page", "test.Page", .Struct { linear: false, fields: [fld("name", 0), fld("url", 3), fld("beta", 1), fld("steps", 4), fld("n", 2), fld("link", 5), fld("body", 6), fld("maybe", 7), fld("stage", 8), fld("shape", 9), fld("pick", 10), fld("odd", 11)] }),
         info("Template", trait_path, .Trait { fns: [] }),
         info("Url", "html.Url", .Struct { linear: false, fields: [] }),
         info("Vec", "std.Vec", .Struct { linear: false, fields: [] }),
@@ -25,6 +26,8 @@ priv fn mock_schema(src: str, trait_path: str) -> std.meta.Schema {
         info("Option", "std.Option", .Enum { linear: false, variants: [] }),
         info("Stage", "test.Stage", .Enum { linear: false, variants: [std.meta.Variant { name: "Beta", fields: [], attrs: [] }, std.meta.Variant { name: "Stable", fields: [], attrs: [] }] }),
         info("Shape", "test.Shape", .Enum { linear: false, variants: [std.meta.Variant { name: "Dot", fields: [fld("r", 2)], attrs: [] }] }),
+        info("Pick", "test.Pick", .Enum { linear: false, variants: [std.meta.Variant { name: "Checkbox", fields: [], attrs: [] }, std.meta.Variant { name: "Radio", fields: [], attrs: [] }] }),
+        info("Odd", "test.Odd", .Enum { linear: false, variants: [std.meta.Variant { name: "Checkbox", fields: [], attrs: [] }, std.meta.Variant { name: "Sideways", fields: [], attrs: [] }] }),
     ]
     let uses: Vec<std.meta.Def> = []
     for h in helpers {
@@ -47,6 +50,8 @@ priv fn mock_schema(src: str, trait_path: str) -> std.meta.Schema {
             .Named { def: std.meta.Def { id: 6 }, args: [std.meta.Ty { id: 0 }] },
             .Named { def: std.meta.Def { id: 7 }, args: [] },
             .Named { def: std.meta.Def { id: 8 }, args: [] },
+            .Named { def: std.meta.Def { id: 9 }, args: [] },
+            .Named { def: std.meta.Def { id: 10 }, args: [] },
         ],
         implemented: [],
         uses,
@@ -317,7 +322,7 @@ test "template refusals: inputs, selects and main" {
     assert refusal("<p><input type=\"number\" min=\"1\" max=\"9\" step=\"1\"></p>") == ""
     assert refusal("<p><input type=\"hidden\" required></p>").contains("takes no `required`")
     assert refusal("<p><input type=\"file\" accept=\"image/*\" multiple></p>") == ""
-    assert refusal("<p><input type=\"{{name}}\" checked></p>") == ""
+    assert refusal("<p><input type=\"{{name}}\" checked></p>").contains("`name` is str; `type` is one of hidden, text")
     assert refusal("<p><select><option selected>a</option><option selected>b</option></select></p>").contains("without `multiple` has one `selected`")
     assert refusal("<p><select multiple><option selected>a</option><option selected>b</option></select></p>") == ""
     assert refusal("<p><select>{{#each steps as s}}<option selected>{{s}}</option>{{/each}}</select></p>").contains("has one `selected`")
@@ -344,4 +349,20 @@ test "template refusals: grouped dl, hgroup, ruby, map and custom elements" {
     assert refusal("<p><my-card src=\"javascript:x\">x</my-card></p>").contains("a URL must be relative")
     assert refusal("<p><font-face>x</font-face></p>").contains("isn't an element")
     assert refusal("<p><mycard>x</mycard></p>").contains("isn't an element")
+}
+
+test "template refusals: holes in attributes with a fixed set of values" {
+    assert refusal("<p><input type=\"{{pick}}\" name=\"x\" checked></p>") == ""
+    assert refusal("<p><input type=\"{{pick}}\" placeholder=\"x\"></p>").contains("<input type=\"checkbox\"> takes no `placeholder`")
+    assert refusal("<p><input type=\"{{odd}}\"></p>").contains("variant `Sideways` names none of hidden, text")
+    assert refusal("<p><input type=\"x{{pick}}\"></p>").contains("a `{{...}}` there is the whole value")
+    assert refusal("<p dir=\"{{name}}\">x</p>").contains("takes an enum whose variants name them")
+    assert refusal("<p dir=\"{{stage}}\">x</p>").contains("variant `Beta` names none of ltr, rtl, auto")
+    assert refusal("<p dir=\"{{beta}}\">x</p>").contains("`beta` is bool; `dir` is one of ltr")
+    assert refusal("<p aria-hidden=\"{{beta}}\" draggable=\"{{beta}}\">x</p>") == ""
+    assert refusal("<p role=\"buton\">x</p>").contains("`role` is one of alert, alertdialog")
+    assert refusal("<p role=\"button\" aria-pressed=\"mixed\">x</p>") == ""
+    assert refusal("<p aria-lable=\"x\">x</p>").contains("<p> has no attribute `aria-lable`")
+    assert refusal("<p aria-live=\"loud\">x</p>").contains("`aria-live` is one of off, polite, assertive")
+    assert refusal("<p role=\"{{stage}}\">x</p>").contains("variant `Beta` names none of alert")
 }

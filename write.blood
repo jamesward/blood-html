@@ -92,6 +92,68 @@ pub fn html.escape(s: str) -> str {
     out.to_str() ?? ""
 }
 
+// Enums for the attributes with a fixed set of values that pages fill in most. A template's hole
+// in such an attribute takes an enum whose variants name its values (`DatetimeLocal` is
+// `datetime-local`); these are ready-made, and a program may write its own.
+
+/// An `input`'s `type`.
+@derive(Copy, Eq)
+pub enum html.InputType {
+    Hidden
+    Text
+    Search
+    Tel
+    Url
+    Email
+    Password
+    Date
+    Month
+    Week
+    Time
+    DatetimeLocal
+    Number
+    Range
+    Color
+    Checkbox
+    Radio
+    File
+    Submit
+    Image
+    Reset
+    Button
+}
+
+/// A `form`'s `method`, or a button's `formmethod`.
+@derive(Copy, Eq)
+pub enum html.FormMethod {
+    Get
+    Post
+    Dialog
+}
+
+/// A `button`'s `type`.
+@derive(Copy, Eq)
+pub enum html.ButtonType {
+    Submit
+    Reset
+    Button
+}
+
+/// `dir`.
+@derive(Copy, Eq)
+pub enum html.Dir {
+    Ltr
+    Rtl
+    Auto
+}
+
+/// An `img` or `iframe`'s `loading`.
+@derive(Copy, Eq)
+pub enum html.Loading {
+    Lazy
+    Eager
+}
+
 // The writers the generated code calls.
 
 /// Appends markup as it stands: a template's own, checked when the program was compiled.

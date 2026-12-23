@@ -811,6 +811,35 @@ priv fn start_tag(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer, u:
             push_stmt(mut b, mut w, u, out, quote { if $cond { $raw(mut $out, $text) } })
             continue
         }
+        let allowed = for (n, vs) in e.values { if n == lower_name { break vs.clone() } } else { html.global_values(lower_name) }
+        if !allowed.is_empty() {
+            // A fixed set of values: the hole is the whole value, an enum naming them (or a bool
+            // for `true` and `false`).
+            let .Some(path) = only_hole(parts) else { fail refuse(line, "<${name} ${a.name}>: `${a.name}` is one of ${std.text.join(allowed, ", ")}; a `{{...}}` there is the whole value") }
+            let (x, ty) = resolve(mut b, s, u, scope, v, path, line)?
+            let raw = u.raw
+            let stmt = match kind_of(s, ty) {
+                .Enum { def, variants, payload } => {
+                    if payload { fail refuse(line, "<${name} ${a.name}=\"{{${path}}}\">: `${path}`'s variants carry fields") }
+                    let arms: Vec<std.meta.MatchArm> = []
+                    for vn in variants {
+                        let value = enum_value(vn, allowed) ?? fail refuse(line, "<${name} ${a.name}=\"{{${path}}}\">: variant `${vn}` names none of ${std.text.join(allowed, ", ")}")
+                        let text = " ${a.name}=\"${value}\""
+                        let pat = std.meta.push_pat(mut b, std.meta.PatNode.Variant { ty: def, variant: vn.clone(), fields: [] })
+                        arms.push(std.meta.arm(mut b, pat, quote { $raw(mut $out, $text) }))
+                    }
+                    std.meta.match_expr(mut b, x, arms)
+                },
+                .Bool if allowed.contains("true") && allowed.contains("false") => {
+                    let yes = " ${a.name}=\"true\""
+                    let no = " ${a.name}=\"false\""
+                    quote { if $x { $raw(mut $out, $yes) } else { $raw(mut $out, $no) } }
+                },
+                other => fail refuse(line, "<${name} ${a.name}=\"{{${path}}}\">: `${path}` is ${kind_name(other)}; `${a.name}` is one of ${std.text.join(allowed, ", ")}, so it takes an enum whose variants name them (html.InputType, html.FormMethod, html.ButtonType, html.Dir, html.Loading, or the program's own)"),
+            }
+            push_stmt(mut b, mut w, u, out, stmt)
+            continue
+        }
         w.lit.push(" ${a.name}=\"")
         for i in 0..parts.len() {
             match parts[i] {
@@ -979,7 +1008,10 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
                         let within = for f in frames { if f is .Element { name: anc, .. } && anc == e.inside { break true } } else { false }
                         if !within { fail refuse(line, "<${name}> belongs inside a <${e.inside}>") }
                     }
-                    if name == "input" { check_input(attrs, line)? }
+                    if name == "input" {
+                        let kinds = input_kinds(mut b, s, u, scope, v, attrs, line)?
+                        check_input(attrs, kinds, line)?
+                    }
                     if name == "main" && root == .Html {
                         if mains > 0 || in_each(frames) { fail refuse(line, "a page holds one <main>") }
                         mains += 1
@@ -1184,18 +1216,52 @@ priv fn has_bare(attrs: Vec<TAttr>, name: str) -> bool {
 }
 
 /// Checks an `input`'s attributes against its written `type` (`text` when there's none).
-priv fn check_input(attrs: Vec<TAttr>, line: u64) fails { std.meta.Refused } {
-    let kind = "text"
+/// The types an `input` may have: its written `type` (`text` when there's none), or each one
+/// the enum in its `{{type}}` names.
+priv fn input_kinds(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, scope: Vec<Binding>, v: std.meta.Expr, attrs: Vec<TAttr>, line: u64) -> Vec<str> fails { std.meta.Refused } {
     for a in attrs {
         if a.name != "type" { continue }
         let .Some(parts) = a.value else { continue }
-        for p in parts { if p is .Hole { .. } { return } }
-        kind = html.decode_attr(literal_of(parts)).lower()
+        let .Some(path) = only_hole(parts) else { return [html.decode_attr(literal_of(parts)).lower()] }
+        let (_, ty) = resolve(mut b, s, u, scope, v, path, line)?
+        let .Enum { variants, .. } = kind_of(s, ty) else { return [] }
+        let allowed = for (n, vs) in (html.element("input") ?? html.Element { name: "", place: .Phrasing, holds: .Nothing }).values { if n == "type" { break vs.clone() } } else { Vec<str>.new() }
+        let out: Vec<str> = []
+        for vn in variants { if enum_value(vn, allowed) is .Some(t) { out.push(t) } }
+        return out
     }
-    for a in attrs {
-        let types = html.input_types_for(a.name)
-        if !types.is_empty() && !types.contains(kind) { fail refuse(line, "<input type=\"${kind}\"> takes no `${a.name}`") }
+    ["text"]
+}
+
+/// Checks an `input`'s attributes suit each type it may have.
+priv fn check_input(attrs: Vec<TAttr>, kinds: Vec<str>, line: u64) fails { std.meta.Refused } {
+    for kind in kinds {
+        for a in attrs {
+            let types = html.input_types_for(a.name)
+            if !types.is_empty() && !types.contains(kind) { fail refuse(line, "<input type=\"${kind}\"> takes no `${a.name}`") }
+        }
     }
+}
+
+/// The value of `allowed` a variant named `variant` stands for: its name in kebab case
+/// (`DatetimeLocal` is `datetime-local`), or all in lower case (`AlertDialog` is `alertdialog`).
+priv fn enum_value(variant: str, allowed: Vec<str>) -> Option<str> {
+    let kebab = ""
+    for i in 0..variant.len() {
+        let c = variant.byte(i)
+        if c >= 'A' && c <= 'Z' {
+            if i > 0 { kebab.push("-") }
+            kebab.push(variant[i..i + 1].lower())
+        } else if c == '_' {
+            kebab.push("-")
+        } else {
+            kebab.push(variant[i..i + 1])
+        }
+    }
+    if allowed.contains(kebab) { return .Some(kebab) }
+    let flat = variant.lower()
+    if allowed.contains(flat) { return .Some(flat) }
+    .None
 }
 
 /// The attributes that name ids, and whether they hold a list of them.
