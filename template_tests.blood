@@ -185,7 +185,7 @@ test "template: tables, forms, media, details and scripts" {
     <p><math display="block"><mfrac><mi>x</mi><mn>{{n}}</mn></mfrac></math></p>
     <noscript><p>Turn on JavaScript.</p></noscript>
     <template><p>{{label}}</p></template>
-    <object data="/a.pdf" type="application/pdf"><p>No PDF.</p></object><p><embed src="/a.swf" type="x"></p>
+    <object data="/a.pdf" type="application/pdf"><p>No PDF.</p></object><p><embed src="/a.swf" type="application/x-shockwave-flash"></p>
     <dl><dt>A</dt><dd>1</dd>{{#each terms as t}}<dt>{{t}}</dt><dd>?</dd>{{/each}}</dl>
     """)
 pub struct html.TestForeign {

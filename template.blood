@@ -915,11 +915,15 @@ priv fn check_attrs(name: str, attrs: Vec<TAttr>, e: html.Element, line: u64) fa
         let is_bool = html.is_global_boolean(a.name) || e.booleans.contains(a.name)
         let is_url = e.urls.contains(a.name)
         match a.value {
-            .None => if !is_bool { fail refuse(line, "<${name} ${a.name}> needs a value") },
+            .None => {
+                let bare_ok = a.name == "download" || a.name == "sandbox" || (for (n, vs) in e.values { if n == a.name { break vs.contains("") } } else { html.global_values(a.name).contains("") })
+                if !is_bool && !bare_ok { fail refuse(line, "<${name} ${a.name}> needs a value") }
+            },
             .Some(parts) => {
                 let has_hole = for p in parts { if p is .Hole { .. } { break true } } else { false }
                 let text = literal_of(parts)
-                if is_bool && !has_hole { fail refuse(line, "<${name} ${a.name}=\"${text}\">: `${a.name}` is boolean: write it bare, or `${a.name}=\"{{flag}}\"`") }
+                let until_found = a.name == "hidden" && text.lower() == "until-found"
+                if is_bool && !has_hole && !until_found && !text.is_empty() { fail refuse(line, "<${name} ${a.name}=\"${text}\">: `${a.name}` is boolean: write it bare, or `${a.name}=\"{{flag}}\"`") }
                 if is_url && !has_hole {
                     if !html.is_safe_url(html.decode_attr(text)) { fail refuse(line, "<${name} ${a.name}=\"${text}\">: a URL must be relative, http, https or mailto") }
                 }
@@ -1078,6 +1082,7 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
                 if !html.may_hold(holds, e) { fail refuse(line, "<${name}> can't stand here: this holds ${holds_name(holds)}") }
                 check_ancestors(frames, e, line)?
                 check_attrs(name, attrs, e, line)?
+                check_values(name, attrs, line)?
                 check_ids(frames, mut ids, mut hole_ids, attrs, name, line)?
                 if !kids.is_empty() {
                     let last = kids.len() - 1
@@ -1289,6 +1294,25 @@ priv fn roles_of(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, scope: Ve
 /// Checks each ARIA attribute applies to every role the element may have, and that a role that
 /// can't be named isn't.
 priv fn check_aria(name: str, attrs: Vec<TAttr>, roles: Vec<str>, line: u64) fails { std.meta.Refused } {
+    let explicit = for a in attrs { if a.name == "role" { break true } } else { false }
+    if explicit {
+        if !html.takes_role(name) { fail refuse(line, "<${name}> takes no `role`") }
+        if name == "img" {
+            for a in attrs {
+                if a.name == "alt" && a.value is .Some(parts) && literal_of(parts).is_empty() {
+                    for r in roles { if r != "none" && r != "presentation" { fail refuse(line, "<img alt=\"\"> is decorative: its role is `none` or `presentation`") } }
+                }
+            }
+        }
+        let own = implicit_role(name, false, [], false)
+        for r in roles {
+            if own.contains(r) { continue }
+            for need in html.aria_required(r) {
+                let has = for a in attrs { if a.name == need { break true } } else { false }
+                if !has { fail refuse(line, "<${name} role=\"${r}\"> needs `${need}`") }
+            }
+        }
+    }
     for a in attrs {
         if !a.name.starts_with("aria-") { continue }
         let naming = a.name == "aria-label" || a.name == "aria-labelledby" || a.name == "aria-braillelabel"
@@ -1320,6 +1344,20 @@ priv fn check_values(name: str, attrs: Vec<TAttr>, line: u64) fails { std.meta.R
             }
             fail refuse(line, "<${name} ${a.name}=\"${text}\">: `${a.name}` is ${what}")
         }
+        if a.name == "sandbox" && name == "iframe" && !html.sandbox_problem(text).is_empty() { fail refuse(line, "<iframe sandbox=\"${text}\">: ${html.sandbox_problem(text)}") }
+        if a.name == "accesskey" && !html.is_accesskey(text) { fail refuse(line, "<${name} accesskey=\"${text}\">: single characters, separated by spaces") }
+        if (a.name == "srcset" || a.name == "imagesrcset") && text.contains("w") {
+            let has_sizes = for b2 in attrs { if b2.name == "sizes" || b2.name == "imagesizes" { break true } } else { false }
+            let widths = for c in text.split(",") { if c.trim().ends_with("w") && c.trim().contains(" ") { break true } } else { false }
+            if widths && !has_sizes { fail refuse(line, "<${name} ${a.name}>: width descriptors (`480w`) need `sizes`") }
+        }
+        if a.name == "integrity" && !html.is_integrity(text) { fail refuse(line, "<${name} integrity=\"${text}\">: not a `sha256-`, `sha384-` or `sha512-` digest") }
+        if a.name == "accept" && !html.is_accept(text) { fail refuse(line, "<${name} accept=\"${text}\">: not a list of MIME types, `image/*`-style types or `.extensions`") }
+        if a.name == "autocomplete" && name != "form" && !html.is_autocomplete(text) { fail refuse(line, "<${name} autocomplete=\"${text}\">: not `on`, `off` or an autofill field (`email`, `shipping postal-code`, `section-a work tel`, ...)") }
+        if a.name == "sizes" && name == "link" && !html.is_icon_sizes(text) { fail refuse(line, "<link sizes=\"${text}\">: `any`, or sizes like `16x16 32x32`") }
+        if a.name == "step" && !(text.lower() == "any" || (html.is_float(text) && !text.starts_with("-") && text != "0")) { fail refuse(line, "<${name} step=\"${text}\">: `any`, or a positive number") }
+        if a.name == "type" && (name == "source" || name == "link" || name == "object" || name == "embed" || name == "a" || name == "style") && !html.is_mime(text) { fail refuse(line, "<${name} type=\"${text}\">: not a MIME type (`video/webm`, `text/css`)") }
+        if a.name == "type" && name == "script" && !(text.is_empty() || text == "module" || text == "importmap" || text == "speculationrules" || html.is_mime(text)) { fail refuse(line, "<script type=\"${text}\">: `module`, `importmap`, `speculationrules` or a MIME type") }
         if a.name == "datetime" && !html.is_datetime(text) { fail refuse(line, "<${name} datetime=\"${text}\">: not a date, time, date and time, or duration (`2026-12-23`, `14:30`, `2026-12-23T14:30Z`, `PT2H`)") }
         if (a.name == "lang" || a.name == "hreflang" || a.name == "srclang") && !html.is_lang(text) { fail refuse(line, "<${name} ${a.name}=\"${text}\">: not a language tag (`en`, `pt-BR`)") }
         if a.name == "coords" && !html.is_coords(text, shape) { fail refuse(line, "<${name} coords=\"${text}\">: a `${if shape.is_empty() { "rect" } else { shape }}` takes ${if shape == "circle" { "3 numbers" } else if shape == "poly" { "an even count of at least 6 numbers" } else if shape == "default" { "none" } else { "4 numbers" }}") }
@@ -1344,12 +1382,19 @@ priv fn check_values(name: str, attrs: Vec<TAttr>, line: u64) fails { std.meta.R
     }
 }
 
-/// Checks an `input`'s attributes suit each type it may have.
+/// Checks an `input`'s attributes suit each type it may have, and its `value`, `min` and `max`,
+/// written out, are values of that type.
 priv fn check_input(attrs: Vec<TAttr>, kinds: Vec<str>, line: u64) fails { std.meta.Refused } {
     for kind in kinds {
+        let syntax = html.input_value_syntax(kind)
         for a in attrs {
             let types = html.input_types_for(a.name)
             if !types.is_empty() && !types.contains(kind) { fail refuse(line, "<input type=\"${kind}\"> takes no `${a.name}`") }
+            if syntax.is_empty() || !(a.name == "value" || a.name == "min" || a.name == "max") { continue }
+            let .Some(parts) = a.value else { continue }
+            if only_hole(parts).is_some() || parts.len() != 1 { continue }
+            let text = html.decode_attr(literal_of(parts))
+            if !text.is_empty() && !html.is_input_value(text, syntax) { fail refuse(line, "<input type=\"${kind}\" ${a.name}=\"${text}\">: not a ${syntax}") }
         }
     }
 }

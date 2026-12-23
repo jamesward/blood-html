@@ -464,3 +464,54 @@ priv fn html.attrs_of(doc: str, from: u64, end: u64) -> Vec<(str, str)> {
         if !seen { out.push((key, value)) }
     }
 }
+
+/// Every start tag in `doc`, in order, outside comments and raw-text elements.
+pub fn html.start_tags(doc: str) -> Vec<html.Tag> {
+    let out: Vec<html.Tag> = []
+    let n = doc.len()
+    let i: u64 = 0
+    while i < n {
+        let rel = (try doc[i..n].find("<")).ok() ?? break
+        let at = i + rel
+        match html.markup_at(doc, at) {
+            .Comment { end } | .Declaration { end } => i = end,
+            .Tag { name: tag, closing, end } => {
+                if !closing { out.push(html.Tag { name: tag.clone(), attrs: html.attrs_of(doc, at + 1 + tag.len(), end) }) }
+                i = if !closing && html.raw_text(tag) { html.close_tag_end(doc, end, tag) } else { end }
+            },
+            .Text => i = at + 1,
+        }
+    }
+    out
+}
+
+/// What's wrong with the ids of a rendered page: an id given twice, or an attribute naming an
+/// id no element has (`for`, `list`, `headers`, `form`, the ARIA references, `popovertarget`,
+/// `commandfor`, and `#fragment` links but `#` and `#top`). Empty when nothing is. For a test of
+/// a page whose ids are `{{...}}`s, which a template can't check when compiled.
+pub fn html.id_problems(doc: str) -> Vec<str> {
+    let tags = html.start_tags(doc)
+    let ids: Vec<str> = []
+    let out: Vec<str> = []
+    for t in tags {
+        let .Some(id) = t.attr("id") else { continue }
+        if ids.contains(id) { out.push("id `${id}` is given twice") } else { ids.push(id) }
+    }
+    for t in tags {
+        for (k, v) in t.attrs {
+            let names: Vec<str> = []
+            if k == "href" && (t.name == "a" || t.name == "area") && v.starts_with("#") {
+                let frag = v[1..v.len()]
+                if !frag.is_empty() && frag.lower() != "top" { names.push(frag.clone()) }
+            } else if k == "for" || k == "list" || k == "form" || k == "popovertarget" || k == "commandfor" || k == "aria-activedescendant" || k == "aria-details" || k == "aria-errormessage" {
+                names.push(v.clone())
+            } else if k == "headers" || k == "aria-labelledby" || k == "aria-describedby" || k == "aria-controls" || k == "aria-owns" || k == "aria-flowto" {
+                for w in v.split(" ") { if !w.is_empty() { names.push(w.clone()) } }
+            }
+            for n in names {
+                if !ids.contains(n) { out.push("<${t.name} ${k}=\"${v}\">: no element has id `${n}`") }
+            }
+        }
+    }
+    out
+}

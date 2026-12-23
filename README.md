@@ -56,7 +56,7 @@ the text of a numeric reference.
 `html.tags(doc, name)` answers every start tag named `name` (any case) outside comments and
 raw-text elements, as an `html.Tag`: its name and its attributes in order, names in lower case
 and values decoded. A repeated attribute keeps its first value. `tag.attr(name)` reads one, and
-an attribute without a value reads as `""`.
+an attribute without a value reads as `""`. `html.start_tags(doc)` answers every start tag.
 
 ## Writing HTML
 
@@ -156,7 +156,20 @@ Beyond where each element stands and what it holds:
   `{{#each}}`, where it would repeat: make it a `{{...}}` there.
 - **ARIA.** `role` is a WAI-ARIA 1.2 role (or a DPUB or Graphics one), and an `aria-*`
   attribute is one of ARIA 1.2's states and properties (`aria-lable` is refused), with the values
-  it takes where they're fixed (`aria-live`, `aria-current`, `aria-checked`, ...).
+  it takes where they're fixed (`aria-live`, `aria-current`, `aria-checked`, ...). Each element
+  has a role: its `role`, every one its `{{role}}` enum names, or the one HTML gives it (`a href`
+  is `link`, `h2` is `heading`, `input type="checkbox"` is `checkbox`, `div` and `span` are
+  `generic`, `p` is `paragraph`, ...). Then:
+  - a role-specific state or property applies to the role: `aria-pressed` on a `button`,
+    `aria-checked` on a `checkbox`, `radio` or `switch`, `aria-sort` on a `columnheader`,
+    `aria-valuenow` on a `slider`, `meter` or `progressbar`, and so on;
+  - a role that can't be named isn't: no `aria-label` or `aria-labelledby` on a `generic`
+    (`div`, `span`), `paragraph`, `code`, `strong`, `emphasis`, `presentation`, ...;
+  - an explicit role carries what it requires (`role="checkbox"` needs `aria-checked`,
+    `slider` `aria-valuenow`, `heading` `aria-level`, `combobox` `aria-expanded`), unless the
+    element has that role already;
+  - elements that take no `role` (`label`, `main`, `option`, `meta`, `script`, ...) carry none,
+    and an `img alt=""` (decorative) is `none` or `presentation`.
 - **References** (in an `html.Document`, whose ids are all written out). Each id an attribute
   names exists: `label for` (on a labelable element: `button`, `input`, `meter`, `output`,
   `progress`, `select` or `textarea`), `list` (a `datalist`), `headers` (`th`s), `form` (a
@@ -174,8 +187,23 @@ Beyond where each element stands and what it holds:
   the enum names. A boolean attribute (`required`, `disabled`, `checked`,
   `controls`, `defer`, ...) is written bare, or as `name="{{flag}}"`. `<li value>` is for an
   `ol`'s items.
+- **Values.** A value written out has the syntax its attribute takes: integers (`width`,
+  `tabindex`, `colspan`, `maxlength`, `aria-level`, ...), numbers (`meter`'s `value`, `min`,
+  `max`; `step`, which may also be `any`), dates and times (`datetime`: `2026-12-23`, `14:30`,
+  `2026-12-23T14:30Z`, `2026-W52`, `PT2H`, `4h 18m`), language tags (`lang`, `hreflang`,
+  `srclang`), MIME types (`type` on `source`, `link`, `object`, `embed`, `a`; `script`'s also
+  `module` and the like), `integrity` digests, `accept` lists, `autocomplete` tokens (`email`,
+  `shipping postal-code`, `section-a work tel webauthn`), `link sizes`, `accesskey`
+  characters, `coords` (by `shape`), and browsing context names (`target`: a name, or `_blank`,
+  `_self`, `_parent`, `_top`). An `input`'s `value`, `min` and `max` are values of its type (a
+  date for `date`, a `#rrggbb` color for `color`, ...). A `{{...}}` in a number attribute is an
+  integer, unsigned where the number can't be negative. `<meta>` has one of `name`,
+  `http-equiv`, `charset`, `itemprop` or `property`, with `content` unless it's `charset`, which
+  is `utf-8`.
 - **URLs.** `srcset` and `imagesrcset` are written out, with no `{{...}}`, and each candidate's
-  URL must be relative, `http` or `https`. `iframe` needs `src` and `title`, and has no
+  URL must be relative, `http` or `https`, with a density (`2x`) or width (`480w`, which needs
+  `sizes`) descriptor. `iframe sandbox` takes only sandbox flags, and not both `allow-scripts`
+  and `allow-same-origin`, which together undo the sandbox. `iframe` needs `src` and `title`, and has no
   `srcdoc`; `object` needs `data` and `embed` `src`, all URLs.
 - **Tags.** Only a void element (`br`, `img`, `input`, ...) may be written self-closed in HTML:
   `<div/>` would leave the `div` open. `script` holds its text as it stands, like `style`, and
@@ -193,9 +221,12 @@ Beyond where each element stands and what it holds:
   `foreignObject` and animation elements (which can set any attribute, `href` included) aren't.
   A hole in foreign content is text, never markup.
 
-Not checked: which ARIA attributes each role allows, that an `id` written as a `{{...}}` is
-unique (it's known only when the page is rendered), and the content of attributes with free-form
-syntax (`coords`, `sizes`, `pattern`, `datetime`). Templates don't
+Not checked when compiled: that an `id` written as a `{{...}}` is unique, or that the ids such
+holes name exist; `html.id_problems(page)` checks a rendered page for both, for a test. Nor the
+syntax of `pattern` (a regular expression), `media` and `sizes` (media queries), `allow` (a
+permissions policy) and `rel` (link types are extensible), nor what a `{{...}}` in a date, a
+language tag or a MIME type holds. ARIA's rules about which children a role needs (a `list`'s
+`listitem`s) aren't checked either. Templates don't
 write `frameset` or the obsolete elements.
 
 ## Testing
@@ -207,7 +238,7 @@ blood check && blood lint
 
 | File | Covers |
 |---|---|
-| `html_tests.blood` | Text, whitespace, raw text, truncated markup, references, tags |
+| `html_tests.blood` | Text, whitespace, raw text, truncated markup, references, tags, a rendered page's id problems |
 | `corpus_tests.blood` | `html.text` of each file in `fixtures/corpus` against `fixtures/expected`: jsoup 1.24.1's `Document.text()` of it |
 | `jsoup_tests.blood` | Runs jsoup in Docker on the corpus, so `fixtures/expected` can't go stale |
 | `write_tests.blood` | URLs, escaping, trusted markup |

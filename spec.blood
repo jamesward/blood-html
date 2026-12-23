@@ -128,7 +128,7 @@ priv fn html.el(name: str, place: html.Place, holds: html.Holds) -> html.Element
     html.Element { name: name.clone(), place, holds }
 }
 
-priv const CROSSORIGIN: [str; 2] = ["anonymous", "use-credentials"]
+priv const CROSSORIGIN: [str; 3] = ["anonymous", "use-credentials", ""]
 priv const REFERRER: [str; 8] = ["no-referrer", "no-referrer-when-downgrade", "same-origin", "origin", "strict-origin", "origin-when-cross-origin", "strict-origin-when-cross-origin", "unsafe-url"]
 priv const INPUT_TYPES: [str; 22] = ["hidden", "text", "search", "tel", "url", "email", "password", "date", "month", "week", "time", "datetime-local", "number", "range", "color", "checkbox", "radio", "file", "submit", "image", "reset", "button"]
 
@@ -164,7 +164,7 @@ pub fn html.element(name: str) -> Option<html.Element> {
         "body" => html.el(name, .Html, .Flow),
         "title" => html.el(name, .Head, .Text),
         "base" => html.Element { attrs: ["href", "target"], urls: ["href"], ..html.el(name, .Head, .Nothing) },
-        "meta" => html.Element { attrs: ["charset", "name", "content", "property", "http-equiv", "media"], ..html.el(name, .Head, .Nothing) },
+        "meta" => html.Element { attrs: ["charset", "name", "content", "property", "http-equiv", "media"], values: [("http-equiv", ["content-type", "default-style", "refresh", "x-ua-compatible", "content-security-policy", "content-language"])], ..html.el(name, .Head, .Nothing) },
         "link" => html.Element {
             attrs: ["rel", "href", "type", "media", "sizes", "hreflang", "as", "crossorigin", "integrity", "referrerpolicy", "title", "color", "fetchpriority", "imagesrcset", "imagesizes"],
             urls: ["href"],
@@ -525,6 +525,12 @@ pub fn html.is_safe_srcset(srcset: str) -> bool {
         if words.is_empty() { return false }
         if !html.is_safe_url(words[0]) || words[0].lower().starts_with("mailto:") { return false }
         if words.len() > 2 { return false }
+        if words.len() == 2 {
+            let d = words[1]
+            let n = d[0..d.len() - 1]
+            let ok = if d.ends_with("x") { html.is_float(n) && !n.starts_with("-") } else if d.ends_with("w") { html.is_number(n, .Positive) } else { false }
+            if !ok { return false }
+        }
     }
     true
 }
@@ -849,4 +855,173 @@ pub fn html.is_coords(coords: str, shape: str) -> bool {
         "poly" => nums.len() >= 6 && nums.len() % 2 == 0,
         _ => false,
     }
+}
+
+/// The ARIA attributes an element with explicit role `role` must carry, when its own element
+/// doesn't already have that role.
+pub fn html.aria_required(role: str) -> Vec<str> {
+    match role {
+        "checkbox" | "radio" | "switch" | "menuitemcheckbox" | "menuitemradio" => ["aria-checked"],
+        "slider" => ["aria-valuenow"],
+        "scrollbar" => ["aria-controls", "aria-valuenow"],
+        "heading" => ["aria-level"],
+        "combobox" => ["aria-expanded"],
+        _ => [],
+    }
+}
+
+/// Whether element `name` may carry a `role` at all (ARIA in HTML): `[]` of roles allowed means
+/// none is.
+pub fn html.takes_role(name: str) -> bool {
+    match name {
+        "base" | "col" | "colgroup" | "datalist" | "dd" | "head" | "html" | "label" | "legend" | "link" | "main" | "map" | "meta" | "meter" | "noscript" | "optgroup" | "option" | "picture" | "progress" | "rp" | "rt" | "script" | "slot" | "source" | "style" | "summary" | "template" | "textarea" | "title" | "track" => false,
+        _ => true,
+    }
+}
+
+/// Whether `s` is a MIME type: `type/subtype`, with `;` parameters.
+pub fn html.is_mime(s: str) -> bool {
+    let main = (s.split(";"))[0].trim()
+    let parts = main.split("/")
+    if parts.len() != 2 { return false }
+    for p in parts {
+        if p.is_empty() { return false }
+        for i in 0..p.len() {
+            let c = p.byte(i)
+            let ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '+' || c == '.' || c == '_' || c == '!' || c == '#' || c == '$' || c == '&' || c == '^' || c == '*'
+            if !ok { return false }
+        }
+    }
+    true
+}
+
+/// Whether `s` is an `integrity` value: space-separated `sha256-`, `sha384-` or `sha512-`
+/// base64 digests, each optionally with `?` options.
+pub fn html.is_integrity(s: str) -> bool {
+    let any = false
+    for w in s.split(" ") {
+        if w.is_empty() { continue }
+        let digest = (w.split("?"))[0]
+        let dash = (try digest.find("-")).ok() ?? return false
+        let alg = digest[0..dash]
+        if !(alg == "sha256" || alg == "sha384" || alg == "sha512") { return false }
+        let b64 = digest[dash + 1..digest.len()]
+        if b64.is_empty() { return false }
+        for i in 0..b64.len() {
+            let c = b64.byte(i)
+            if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '+' || c == '/' || c == '=' || c == '-' || c == '_') { return false }
+        }
+        any = true
+    }
+    any
+}
+
+/// Whether `s` is an `accept` value: comma-separated MIME types, `type/*`, or `.extensions`.
+pub fn html.is_accept(s: str) -> bool {
+    for item in s.split(",") {
+        let t = item.trim()
+        if t.is_empty() { return false }
+        if t.starts_with(".") { if t.len() < 2 { return false } else { continue } }
+        if t == "audio/*" || t == "video/*" || t == "image/*" { continue }
+        if !html.is_mime(t) { return false }
+    }
+    true
+}
+
+/// Whether `s` is a `link`'s `sizes`: `any`, or space-separated `WxH` sizes.
+pub fn html.is_icon_sizes(s: str) -> bool {
+    if s.lower() == "any" { return true }
+    let any = false
+    for w in s.split(" ") {
+        if w.is_empty() { continue }
+        let xy = w.lower().split("x")
+        if xy.len() != 2 || !html.is_number(xy[0], .Positive) || !html.is_number(xy[1], .Positive) { return false }
+        any = true
+    }
+    any
+}
+
+priv const AUTOFILL_FIELDS: [str; 53] = [
+    "name", "honorific-prefix", "given-name", "additional-name", "family-name", "honorific-suffix", "nickname", "username", "new-password", "current-password",
+    "one-time-code", "organization-title", "organization", "street-address", "address-line1", "address-line2", "address-line3", "address-level4", "address-level3", "address-level2",
+    "address-level1", "country", "country-name", "postal-code", "cc-name", "cc-given-name", "cc-additional-name", "cc-family-name", "cc-number", "cc-exp",
+    "cc-exp-month", "cc-exp-year", "cc-csc", "cc-type", "transaction-currency", "transaction-amount", "language", "bday", "bday-day", "bday-month",
+    "bday-year", "sex", "url", "photo", "webauthn", "tel", "tel-country-code", "tel-national", "tel-area-code", "tel-local",
+    "tel-extension", "email", "impp",
+]
+
+/// Whether `s` is an `autocomplete` value: `on`, `off`, or an optional `section-*`, an optional
+/// `shipping` or `billing`, an optional `home`, `work`, `mobile`, `fax` or `pager` (for a
+/// contact field), an autofill field name, and an optional `webauthn`.
+pub fn html.is_autocomplete(s: str) -> bool {
+    let words = s.lower().split(" ").filter { w => !w.is_empty() }
+    if words.len() == 1 && (words[0] == "on" || words[0] == "off") { return true }
+    let i: u64 = 0
+    if i < words.len() && words[i].starts_with("section-") && words[i].len() > 8 { i += 1 }
+    if i < words.len() && (words[i] == "shipping" || words[i] == "billing") { i += 1 }
+    let contact = i < words.len() && (words[i] == "home" || words[i] == "work" || words[i] == "mobile" || words[i] == "fax" || words[i] == "pager")
+    if contact { i += 1 }
+    if i >= words.len() { return false }
+    let field = words[i]
+    if !html.list(AUTOFILL_FIELDS).contains(field) || field == "webauthn" { return false }
+    if contact && !(field.starts_with("tel") || field == "email" || field == "impp") { return false }
+    i += 1
+    if i < words.len() && words[i] == "webauthn" { i += 1 }
+    i == words.len()
+}
+
+/// What an `input` of `kind` writes in `value`, `min` and `max`: a number, a date, a month, a
+/// week, a time, a local date and time; `""` for free text.
+pub fn html.input_value_syntax(kind: str) -> str {
+    match kind {
+        "number" | "range" => "number",
+        "date" => "date",
+        "month" => "month",
+        "week" => "week",
+        "time" => "time",
+        "datetime-local" => "datetime-local",
+        "color" => "color",
+        _ => "",
+    }
+}
+
+/// Whether `s` is a value of `syntax` (`html.input_value_syntax`).
+pub fn html.is_input_value(s: str, syntax: str) -> bool {
+    match syntax {
+        "number" => html.is_float(s),
+        "date" => html.is_date(s),
+        "month" => { let p = s.split("-"); p.len() == 2 && p[0].len() >= 4 && html.all_digits(p[0]) && p[1].len() == 2 && html.num_in(p[1], 1, 12) },
+        "week" => { let p = s.split("-"); p.len() == 2 && p[0].len() >= 4 && html.all_digits(p[0]) && p[1].len() == 3 && p[1].starts_with("W") && html.num_in(p[1][1..3], 1, 53) },
+        "time" => html.is_time(s),
+        "datetime-local" => {
+            let sep = (try s.find("T")).ok() ?? (try s.find(" ")).ok() ?? return false
+            html.is_date(s[0..sep]) && html.is_time(s[sep + 1..s.len()])
+        },
+        "color" => s.len() == 7 && s.starts_with("#") && (for i in 1..7 { let c = s.lower().byte(i); if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) { break false } } else { true }),
+        _ => true,
+    }
+}
+
+priv const SANDBOX: [str; 14] = ["allow-downloads", "allow-forms", "allow-modals", "allow-orientation-lock", "allow-pointer-lock", "allow-popups", "allow-popups-to-escape-sandbox", "allow-presentation", "allow-same-origin", "allow-scripts", "allow-storage-access-by-user-activation", "allow-top-navigation", "allow-top-navigation-by-user-activation", "allow-top-navigation-to-custom-protocols"]
+
+/// What's wrong with an `iframe`'s `sandbox` tokens, or `""`. `allow-scripts` with
+/// `allow-same-origin` is refused: together they let the frame remove its own sandbox.
+pub fn html.sandbox_problem(s: str) -> str {
+    let words = s.lower().split(" ").filter { w => !w.is_empty() }
+    for w in words { if !html.list(SANDBOX).contains(w) { return "`${w}` isn't a sandbox flag" } }
+    if words.contains("allow-scripts") && words.contains("allow-same-origin") { return "`allow-scripts` with `allow-same-origin` lets the frame remove its own sandbox" }
+    ""
+}
+
+/// Whether `s` is an `accesskey`: space-separated single characters, each given once.
+pub fn html.is_accesskey(s: str) -> bool {
+    let seen: Vec<str> = []
+    let any = false
+    for w in s.split(" ") {
+        if w.is_empty() { continue }
+        if std.text.decode_char(w, 0).len != w.len() || seen.contains(w) { return false }
+        seen.push(w.clone())
+        any = true
+    }
+    any
 }

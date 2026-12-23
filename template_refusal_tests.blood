@@ -410,3 +410,55 @@ test "template refusals: value syntax" {
     assert refusal("<!doctype html><html><head><meta name=\"a\" charset=\"utf-8\"><title>t</title></head><body></body></html>", "html.Document").contains("a <meta> has one of")
 }
 
+
+test "template refusals: explicit roles" {
+    assert refusal("<div role=\"checkbox\" tabindex=\"0\">x</div>").contains("<div role=\"checkbox\"> needs `aria-checked`")
+    assert refusal("<div role=\"checkbox\" aria-checked=\"false\" tabindex=\"0\">x</div>") == ""
+    assert refusal("<div role=\"slider\" tabindex=\"0\">x</div>").contains("needs `aria-valuenow`")
+    assert refusal("<div role=\"heading\">x</div>").contains("needs `aria-level`")
+    assert refusal("<h2 role=\"heading\">x</h2>") == ""
+    assert refusal("<div role=\"combobox\">x</div>").contains("needs `aria-expanded`")
+    assert refusal("<p><label role=\"button\">x</label></p>").contains("<label> takes no `role`")
+    assert refusal("<main role=\"region\"></main>").contains("<main> takes no `role`")
+    assert refusal("<p><img src=\"/a\" alt=\"\" role=\"img\"></p>").contains("is decorative")
+    assert refusal("<p><img src=\"/a\" alt=\"\" role=\"presentation\"></p>") == ""
+    assert refusal("<p><a href=\"/\" role=\"button\">x</a></p>") == ""
+}
+
+test "template refusals: more value syntax" {
+    assert refusal("<p><script src=\"/a.js\" integrity=\"sha384-oqVuAfXRKap7fdgcCY5uykM6+R9GqQ8K/uxy9rx7HNQlGYl1kPzQho1wx4JwY8wC\" crossorigin></script></p>") == ""
+    assert refusal("<p><script src=\"/a.js\" integrity=\"md5-abc\"></script></p>").contains("not a `sha256-`")
+    assert refusal("<p><input type=\"file\" accept=\"image/*,.pdf,application/json\"></p>") == ""
+    assert refusal("<p><input type=\"file\" accept=\"pictures\"></p>").contains("not a list of MIME types")
+    assert refusal("<p><input type=\"email\" autocomplete=\"section-a shipping work email webauthn\"></p>") == ""
+    assert refusal("<p><input autocomplete=\"nope\"></p>").contains("not `on`, `off` or an autofill field")
+    assert refusal("<p><input autocomplete=\"work postal-code\"></p>").contains("not `on`, `off` or an autofill field")
+    assert refusal("<!doctype html><html><head><title>t</title><link rel=\"icon\" href=\"/i.png\" sizes=\"16x16 32x32\"><link rel=\"icon\" href=\"/i.svg\" sizes=\"big\"></head><body></body></html>", "html.Document").contains("`any`, or sizes like")
+    assert refusal("<p><input type=\"number\" step=\"0.5\" min=\"-1\" max=\"1e3\" value=\"2\"></p>") == ""
+    assert refusal("<p><input type=\"number\" step=\"0\"></p>").contains("`any`, or a positive number")
+    assert refusal("<p><input type=\"number\" value=\"two\"></p>").contains("not a number")
+    assert refusal("<p><input type=\"date\" min=\"2026-01-01\" max=\"2026-12-31\"> <input type=\"month\" value=\"2026-12\"> <input type=\"week\" value=\"2026-W52\"> <input type=\"time\" value=\"14:30\"> <input type=\"datetime-local\" value=\"2026-12-23T14:30\"> <input type=\"color\" value=\"#ff8800\"></p>") == ""
+    assert refusal("<p><input type=\"date\" value=\"12/23/2026\"></p>").contains("not a date")
+    assert refusal("<p><input type=\"color\" value=\"red\"></p>").contains("not a color")
+    assert refusal("<p><video><source src=\"/v\" type=\"webm\"></video></p>").contains("not a MIME type")
+    assert refusal("<p><script type=\"module\" src=\"/m.js\"></script></p>") == ""
+    assert refusal("<p><script type=\"es6\" src=\"/m.js\"></script></p>").contains("`module`, `importmap`")
+    assert refusal("<p hidden=\"until-found\">x</p><p popover>y</p><p contenteditable>z</p><p><a href=\"/f\" download>f</a></p>") == ""
+    assert refusal("<p hidden=\"later\">x</p>").contains("`hidden` is boolean")
+}
+
+
+test "template refusals: srcset descriptors, accesskey, sandbox, http-equiv" {
+    assert refusal("<p><img src=\"/a\" alt=\"\" srcset=\"/a.png 1.5x, /b.png 2x\"></p>") == ""
+    assert refusal("<p><img src=\"/a\" alt=\"\" srcset=\"/a.png 480w, /b.png 800w\" sizes=\"(max-width: 600px) 480px, 800px\"></p>") == ""
+    assert refusal("<p><img src=\"/a\" alt=\"\" srcset=\"/a.png 480w\"></p>").contains("width descriptors (`480w`) need `sizes`")
+    assert refusal("<p><img src=\"/a\" alt=\"\" srcset=\"/a.png big\"></p>").contains("each candidate's URL")
+    assert refusal("<p><button accesskey=\"s\">x</button></p>") == ""
+    assert refusal("<p><button accesskey=\"save\">x</button></p>").contains("single characters")
+    assert refusal("<p><iframe src=\"/e\" title=\"t\" sandbox=\"allow-forms allow-scripts\"></iframe></p>") == ""
+    assert refusal("<p><iframe src=\"/e\" title=\"t\" sandbox></iframe></p>") == ""
+    assert refusal("<p><iframe src=\"/e\" title=\"t\" sandbox=\"allow-everything\"></iframe></p>").contains("`allow-everything` isn't a sandbox flag")
+    assert refusal("<p><iframe src=\"/e\" title=\"t\" sandbox=\"allow-scripts allow-same-origin\"></iframe></p>").contains("lets the frame remove its own sandbox")
+    assert refusal("<!doctype html><html><head><meta http-equiv=\"refresh\" content=\"5\"><title>t</title></head><body></body></html>", "html.Document") == ""
+    assert refusal("<!doctype html><html><head><meta http-equiv=\"pragma\" content=\"x\"><title>t</title></head><body></body></html>", "html.Document").contains("`http-equiv` is one of")
+}
