@@ -228,11 +228,10 @@ test "template: references, ruby, hgroup, grouped dl, map and custom elements" {
     assert out.contains("<dl><div><dt>A</dt><dd>1</dd></div><div><dt>B</dt><dd>2</dd></div></dl>")
 }
 
-@derive(html.Inline)
+@derive(Copy, html.Inline)
 @html.Inline(src: """
     <input type="{{kind}}" name="q" dir="{{dir}}" aria-invalid="{{bad}}"><button type="{{button}}" formmethod="{{method}}">Go</button><img src="/i.png" alt="" loading="{{loading}}">
     """)
-@derive(Copy)
 pub struct html.TestEnums {
     kind: html.InputType
     dir: html.Dir
