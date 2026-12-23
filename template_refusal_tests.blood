@@ -222,3 +222,69 @@ test "template refusals: scripts, lists, details and global attributes" {
     assert refusal("<p><bdo>x</bdo></p>").contains("<bdo> needs `dir`")
     assert refusal("<p><meter>x</meter></p>").contains("<meter> needs `value`")
 }
+
+test "template refusals: order inside an element" {
+    assert refusal("<details><p>x</p><summary>s</summary></details>").contains("<summary> comes first in <details>, once")
+    assert refusal("<details><summary>a</summary><summary>b</summary></details>").contains("comes first in <details>, once")
+    assert refusal("<fieldset><p>x</p><legend>l</legend></fieldset>").contains("<legend> comes first in <fieldset>")
+    assert refusal("<table><tbody></tbody><thead></thead></table>").contains("<thead> comes before <tbody> in a <table>")
+    assert refusal("<table><tr></tr><caption>c</caption></table>").contains("<caption> comes before <tr>")
+    assert refusal("<table><caption>a</caption><caption>b</caption></table>").contains("<table> holds one <caption>")
+    assert refusal("<table><tbody></tbody><tr></tr></table>").contains("in <tbody>, or directly, not both")
+    assert refusal("<table>{{#each steps as s}}<thead></thead>{{/each}}</table>").contains("<table> holds one <thead>")
+    assert refusal("<table><caption>c</caption><colgroup></colgroup><thead></thead><tbody></tbody><tbody></tbody><tfoot></tfoot></table>") == ""
+    assert refusal("<p><picture><img src=\"/a\" alt=\"\"><source srcset=\"/b 1x\"></picture></p>").contains("<img> comes last in <picture>")
+    assert refusal("<p><picture><source srcset=\"/b 1x\"></picture></p>").contains("<picture> needs an <img>, last")
+    assert refusal("<p><video><track src=\"/t\"><source src=\"/v\"></video></p>").contains("<source> comes before <track>")
+    assert refusal("<figure><figcaption>a</figcaption><figcaption>b</figcaption></figure>").contains("<figure> holds one <figcaption>")
+    assert refusal("<figure><p>a</p><figcaption>c</figcaption><p>b</p></figure>").contains("<figcaption> comes first or last in <figure>")
+    assert refusal("<figure><p>a</p><figcaption>c</figcaption></figure>") == ""
+    assert refusal("<dl><dd>a</dd><dt>b</dt></dl>").contains("a <dl> starts with a <dt> and ends with a <dd>")
+}
+
+test "template refusals: documents" {
+    assert refusal("<!doctype html><html><head></head><body></body></html>", "html.Document").contains("<head> needs a <title>")
+    assert refusal("<!doctype html><html><head><title>a</title><title>b</title></head><body></body></html>", "html.Document").contains("<head> holds one <title>")
+    assert refusal("<!doctype html><html><body></body><head><title>a</title></head></html>", "html.Document").contains("<html> holds a <head>, then a <body>")
+    assert refusal("<!doctype html><html><head><title>a</title></head></html>", "html.Document").contains("<html> holds a <head>, then a <body>")
+}
+
+test "template refusals: ids, exclusions and self-closed tags" {
+    assert refusal("<p id=\"a\">x</p><p id=\"a\">y</p>").contains("id `a` is given twice")
+    assert refusal("<div>{{#each steps as s}}<p id=\"row\">{{s}}</p>{{/each}}</div>").contains("would repeat")
+    assert refusal("<div>{{#each steps as s}}<p id=\"{{s}}\">x</p>{{/each}}</div>") == ""
+    assert refusal("<article><main></main></article>").contains("<main> can't be inside <article>")
+    assert refusal("<header><div><footer></footer></div></header>").contains("<footer> can't be inside <header>")
+    assert refusal("<address><h2>x</h2></address>").contains("<h2> can't be inside <address>")
+    assert refusal("<table><tr><th><section></section></th></tr></table>").contains("<section> can't be inside <th>")
+    assert refusal("<table><caption><table></table></caption></table>").contains("<table> can't be inside <caption>")
+    assert refusal("<p><dfn>a <dfn>b</dfn></dfn></p>").contains("<dfn> can't be inside <dfn>")
+    assert refusal("<ul><li value=\"3\">x</li></ul>").contains("<li value> is for an <ol>")
+    assert refusal("<ol><li value=\"3\">x</li></ol>") == ""
+    assert refusal("<div/>").contains("<div/> doesn't close it in HTML")
+    assert refusal("<p>a<br/>b</p>") == ""
+    assert refusal("<p CLASS=\"x\">y</p>").contains("write `CLASS` in lower case")
+    assert refusal("<noscript><noscript></noscript></noscript>").contains("<noscript> can't be inside <noscript>")
+    assert refusal("<p><object>x</object></p>").contains("<object> needs `data`")
+    assert refusal("<p><object data=\"javascript:x\"></object></p>").contains("a URL must be relative")
+    assert refusal("<p><a href=\"/\"><embed src=\"/e\"></a></p>").contains("<embed> is interactive")
+}
+
+test "template refusals: SVG and MathML" {
+    assert refusal("<p><svg viewBox=\"0 0 1 1\"><circle cx=\"1\" r=\"1\"/><text x=\"0\">{{name}}</text></svg></p>") == ""
+    assert refusal("<p><svg><script>x</script></svg></p>").contains("<script> can't stand here: this holds SVG")
+    assert refusal("<p><svg><foreignObject></foreignObject></svg></p>").contains("<foreignObject> isn't an SVG element")
+    assert refusal("<p><svg><animate attributeName=\"href\" to=\"javascript:x\"/></svg></p>").contains("<animate> isn't an SVG element")
+    assert refusal("<p><svg><circle onload=\"x()\"/></svg></p>").contains("event handler")
+    assert refusal("<p><svg><circle style=\"fill:red\"/></svg></p>").contains("has no attribute `style`")
+    assert refusal("<p><svg><a href=\"javascript:x\"></a></svg></p>").contains("a URL must be relative")
+    assert refusal("<p><svg><use xlink:href=\"data:x\"/></svg></p>").contains("a URL must be relative")
+    assert refusal("<p><svg><a href=\"{{name}}\"></a></svg></p>").contains("a URL attribute takes an html.Url")
+    assert refusal("<p><svg><a href=\"{{url}}\"></a></svg></p>") == ""
+    assert refusal("<p><svg><div></div></svg></p>").contains("<div> isn't an SVG element")
+    assert refusal("<p><svg><text>{{body}}</text></svg></p>").contains("is markup")
+    assert refusal("<p><math><mi href=\"/\">x</mi></math></p>").contains("MathML links aren't written")
+    assert refusal("<p><math><mi>x</mi><b>y</b></math></p>").contains("<b> isn't a MathML element")
+    assert refusal("<p><math display=\"wide\"></math></p>").contains("`display` is one of block, inline")
+    assert refusal("<p><math display=\"block\"><mi>x</mi></math></p>") == ""
+}

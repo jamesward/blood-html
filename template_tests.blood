@@ -178,3 +178,27 @@ test "template: tables, forms, media, details and scripts" {
     let busy = html.TestForm { rows: [], action: url("/w"), feed: "", choices: [], note: "", busy: true }
     assert html.render(busy).as_str().contains("<button type=\"submit\" disabled>Watch</button>")
 }
+
+@derive(html.Template)
+@html.Template(src: """
+    <figure><svg viewBox="0 0 24 24" width="24" height="24"><title>{{label}}</title><defs><linearGradient id="g"><stop offset="0" stop-color="red"/></linearGradient></defs><a href="{{link}}"><path d="M0 0L24 24" stroke="url(#g)"/></a></svg><figcaption>{{label}}</figcaption></figure>
+    <p><math display="block"><mfrac><mi>x</mi><mn>{{n}}</mn></mfrac></math></p>
+    <noscript><p>Turn on JavaScript.</p></noscript>
+    <template><p>{{label}}</p></template>
+    <object data="/a.pdf" type="application/pdf"><p>No PDF.</p></object><p><embed src="/a.swf" type="x"></p>
+    <dl><dt>A</dt><dd>1</dd>{{#each terms as t}}<dt>{{t}}</dt><dd>?</dd>{{/each}}</dl>
+    """)
+pub struct html.TestForeign {
+    label: str
+    link: html.Url
+    n: u64
+    terms: Vec<str>
+}
+
+test "template: SVG, MathML, noscript, template, object and embed" {
+    let f = html.TestForeign { label: "<Up>", link: url("/up"), n: 2, terms: ["B"] }
+    let out = html.render(f).into_str()
+    assert out.contains("<svg viewBox=\"0 0 24 24\" width=\"24\" height=\"24\"><title>&lt;Up&gt;</title><defs><linearGradient id=\"g\"><stop offset=\"0\" stop-color=\"red\"/></linearGradient></defs><a href=\"/up\"><path d=\"M0 0L24 24\" stroke=\"url(#g)\"/></a></svg><figcaption>&lt;Up&gt;</figcaption></figure>")
+    assert out.contains("<math display=\"block\"><mfrac><mi>x</mi><mn>2</mn></mfrac></math>")
+    assert out.contains("<dl><dt>A</dt><dd>1</dd><dt>B</dt><dd>?</dd></dl>")
+}

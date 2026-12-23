@@ -114,8 +114,9 @@ priv enum Tok {
     /// Text, with holes.
     Text { parts: Vec<Part> }
     /// A start tag: its source when it has no holes, and its attributes.
-    Start { name: str, attrs: Vec<TAttr>, src: str, holes: bool }
-    End { name: str }
+    /// `name` in lower case, `orig` as written (SVG's names keep their case).
+    Start { name: str, orig: str, attrs: Vec<TAttr>, src: str, holes: bool, self_closing: bool }
+    End { name: str, orig: str }
     /// The raw text of a `style`, start and end tags included.
     Raw { name: str, attrs: Vec<TAttr>, src: str }
     Each { list: str, name: str }
@@ -280,8 +281,8 @@ priv fn scan(src: str) -> Vec<Located> fails { std.meta.Refused } {
         }
         if next + 1 < n && src.byte(next + 1) == '/' {
             let close = (try src.find_from(">", next)).ok() ?? fail refuse(line, "`</` without `>`")
-            let name = src[next + 2..close].trim().lower()
-            out.push(Located { tok: .End { name }, line })
+            let orig = src[next + 2..close].trim()
+            out.push(Located { tok: .End { name: orig.lower(), orig }, line })
             i = close + 1
             text_start = i
             continue
@@ -299,20 +300,26 @@ priv fn scan_start(src: str, at: u64, line: u64) -> (Tok, u64) fails { std.meta.
     let n = src.len()
     let j = at + 1
     while j < n && !is_space(src.byte(j)) && src.byte(j) != '>' && src.byte(j) != '/' { j += 1 }
-    let name = src[at + 1..j].lower()
-    if !html.is_attr_name(name) { fail refuse(line, "`<${src[at + 1..j]}` isn't an element: write `&lt;` for a `<` in text") }
+    let orig = src[at + 1..j].clone()
+    let name = orig.lower()
+    if !is_name(orig, false) { fail refuse(line, "`<${orig}` isn't an element: write `&lt;` for a `<` in text") }
     let attrs: Vec<TAttr> = []
     let holes = false
+    let self_closing = false
     loop {
         while j < n && is_space(src.byte(j)) { j += 1 }
         if j >= n { fail refuse(line, "<${name}> isn't closed with `>`") }
         if src.byte(j) == '>' { j += 1; break }
-        if src.byte(j) == '/' && j + 1 < n && src.byte(j + 1) == '>' { j += 2; break }
+        if src.byte(j) == '/' && j + 1 < n && src.byte(j + 1) == '>' {
+            self_closing = true
+            j += 2
+            break
+        }
         if src.byte(j) == '{' { fail refuse(line, "a `{{...}}` can't name an attribute; put it in a value: `name=\"{{...}}\"`") }
         let k = j
         while k < n && !is_space(src.byte(k)) && src.byte(k) != '=' && src.byte(k) != '>' && src.byte(k) != '/' { k += 1 }
         let aname = src[j..k].clone()
-        if !html.is_attr_name(aname) { fail refuse(line, "<${name}>: `${aname}` isn't an attribute name (lower-case letters, digits and `-`)") }
+        if !is_name(aname, true) { fail refuse(line, "<${name}>: `${aname}` isn't an attribute name") }
         j = k
         while j < n && is_space(src.byte(j)) { j += 1 }
         if j < n && src.byte(j) == '=' {
@@ -342,7 +349,19 @@ priv fn scan_start(src: str, at: u64, line: u64) -> (Tok, u64) fails { std.meta.
         if body.contains("{{") { fail refuse(line, "<${name}> takes no `{{...}}`") }
         return (Tok.Raw { name, attrs, src: src[at..end + 1].clone() }, end + 1)
     }
-    (Tok.Start { name, attrs, src: tag_src, holes }, j)
+    (Tok.Start { name, orig, attrs, src: tag_src, holes, self_closing }, j)
+}
+
+/// Whether `s` is an ASCII letter, then letters, digits, `-` (and with `attr`, `:` and `_`).
+priv fn is_name(s: str, attr: bool) -> bool {
+    if s.is_empty() { return false }
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        let letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+        let ok = letter || (i > 0 && ((c >= '0' && c <= '9') || c == '-' || (attr && (c == ':' || c == '_'))))
+        if !ok { return false }
+    }
+    true
 }
 
 // ── Types ───────────────────────────────────────────────────────────────────────────────────
@@ -557,16 +576,156 @@ priv fn holds_name(h: html.Holds) -> str {
         .Text => "only text",
         .Raw => "only its own text",
         .Transparent => "what its parent holds",
+        .Svg => "SVG",
+        .Math => "MathML",
     }
 }
 
-/// Checks that `e` isn't interactive inside an `a` or a `button`, nor inside an element it may
-/// never be in (a `form` in a `form`).
+/// Checks that `e` isn't interactive inside an `a` or a `button`, nor inside an element that
+/// excludes it (a `form` in a `form`, a `main` in an `article`).
 priv fn check_ancestors(frames: Vec<Frame>, e: html.Element, line: u64) fails { std.meta.Refused } {
     for f in frames {
         let .Element { name: anc, .. } = f else { continue }
         if e.interactive && (anc == "a" || anc == "button") { fail refuse(line, "<${e.name}> is interactive, and can't be inside <${anc}>") }
-        if e.not_inside.contains(anc) { fail refuse(line, "<${e.name}> can't be inside <${anc}>") }
+        let excluded = if html.element(anc) is .Some(a) { a.excludes.contains(e.name) } else { false }
+        if excluded { fail refuse(line, "<${e.name}> can't be inside <${anc}>") }
+    }
+}
+
+/// The name of the innermost open element, or `""`.
+priv fn parent_name(frames: Vec<Frame>) -> str {
+    loop (k: u64 = frames.len()) {
+        if k == 0 { break "" }
+        if frames[k - 1] is .Element { name, .. } { break name.clone() }
+        continue(k - 1)
+    }
+}
+
+/// Whether a `{{#each}}` is open inside the innermost open element: what's written there repeats.
+priv fn looped(frames: Vec<Frame>) -> bool {
+    loop (k: u64 = frames.len()) {
+        if k == 0 { break false }
+        match frames[k - 1] {
+            .Element { .. } => break false,
+            .Each { .. } => break true,
+            _ => continue(k - 1),
+        }
+    }
+}
+
+/// Whether any `{{#each}}` is open.
+priv fn in_each(frames: Vec<Frame>) -> bool {
+    for f in frames { if f is .Each { .. } { return true } }
+    false
+}
+
+/// The elements (and `#text`) written in an element so far, without the `*` that marks one
+/// written in a `{{#each}}`.
+priv fn plain(kids: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = []
+    for k in kids {
+        let n = if k.ends_with("*") { k[0..k.len() - 1].clone() } else { k.clone() }
+        if n != "script" && n != "template" { out.push(n) }
+    }
+    out
+}
+
+priv fn table_rank(name: str) -> u64 {
+    match name {
+        "caption" => 0,
+        "colgroup" => 1,
+        "thead" => 2,
+        "tbody" | "tr" => 3,
+        "tfoot" => 4,
+        _ => 5,
+    }
+}
+
+/// Checks that `child`, written in `parent` after `before`, comes where `parent` lets it.
+priv fn check_order(parent: str, before: Vec<str>, child: str, repeats: bool, line: u64) fails { std.meta.Refused } {
+    let seen = plain(before)
+    match parent {
+        "details" => if child == "summary" && (!seen.is_empty() || repeats) { fail refuse(line, "<summary> comes first in <details>, once") },
+        "fieldset" => if child == "legend" && (!seen.is_empty() || repeats) { fail refuse(line, "<legend> comes first in <fieldset>, once") },
+        "html" => {
+            let ok = if repeats { false } else if child == "head" { seen.is_empty() } else if child == "body" { seen.len() == 1 && seen[0] == "head" } else { true }
+            if !ok { fail refuse(line, "<html> holds a <head>, then a <body>") }
+        },
+        "head" => if (child == "title" || child == "base") && (repeats || seen.contains(child)) { fail refuse(line, "<head> holds one <${child}>") },
+        "table" => {
+            if child == "script" || child == "template" { return }
+            let r = table_rank(child)
+            if (child == "caption" || child == "thead" || child == "tfoot") && (repeats || seen.contains(child)) { fail refuse(line, "<table> holds one <${child}>") }
+            for k in seen {
+                if table_rank(k) > r { fail refuse(line, "<${child}> comes before <${k}> in a <table>") }
+                if (child == "tr" && k == "tbody") || (child == "tbody" && k == "tr") { fail refuse(line, "a <table> holds its rows in <tbody>, or directly, not both") }
+            }
+        },
+        "picture" => {
+            if seen.contains("img") { fail refuse(line, "<img> comes last in <picture>") }
+            if child == "img" && repeats { fail refuse(line, "<picture> holds one <img>") }
+        },
+        "video" | "audio" => if child == "source" && seen.contains("track") { fail refuse(line, "<source> comes before <track> in <${parent}>") },
+        "figure" => if child == "figcaption" && (repeats || seen.contains("figcaption")) { fail refuse(line, "<figure> holds one <figcaption>") },
+        _ => {},
+    }
+}
+
+/// Checks what element `name` held, as it closes.
+priv fn check_close(name: str, kids: Vec<str>, line: u64) fails { std.meta.Refused } {
+    let seen = plain(kids)
+    match name {
+        "picture" => if !seen.contains("img") { fail refuse(line, "<picture> needs an <img>, last") },
+        "head" => if !seen.contains("title") { fail refuse(line, "<head> needs a <title>") },
+        "html" => if seen.len() != 2 { fail refuse(line, "<html> holds a <head>, then a <body>") },
+        "figure" => {
+            for i in 0..seen.len() {
+                if seen[i] == "figcaption" && i != 0 && i + 1 != seen.len() { fail refuse(line, "<figcaption> comes first or last in <figure>") }
+            }
+        },
+        "dl" => {
+            let terms = seen.filter { k => k != "#text" }
+            if !terms.is_empty() && (terms[0] != "dt" || terms[terms.len() - 1] != "dd") { fail refuse(line, "a <dl> starts with a <dt> and ends with a <dd>") }
+        },
+        _ => {},
+    }
+}
+
+/// Checks a foreign (SVG or MathML) element's attributes: never an `on*` handler or `style`,
+/// nor (in MathML) `href`; in SVG, a written `href` is a URL a link may hold.
+priv fn check_foreign_attrs(name: str, attrs: Vec<TAttr>, e: html.Element, line: u64) fails { std.meta.Refused } {
+    let math = e.holds == .Math
+    let seen: Vec<str> = []
+    for a in attrs {
+        let lower = a.name.lower()
+        if seen.contains(lower) { fail refuse(line, "<${name}> has `${a.name}` twice") }
+        seen.push(lower.clone())
+        if lower.starts_with("on") { fail refuse(line, "<${name} ${a.name}>: event handler attributes are never written") }
+        if lower == "style" { fail refuse(line, "<${name}> has no attribute `style`") }
+        let link = lower == "href" || lower == "xlink:href"
+        if link && math { fail refuse(line, "<${name} ${a.name}>: MathML links aren't written") }
+        let .Some(parts) = a.value else { continue }
+        let has_hole = for p in parts { if p is .Hole { .. } { break true } } else { false }
+        if link && !has_hole && !html.is_safe_url(html.decode_attr(literal_of(parts))) { fail refuse(line, "<${name} ${a.name}=\"${literal_of(parts)}\">: a URL must be relative, http, https or mailto") }
+        let allowed = for (n, vs) in e.values { if n == lower { break vs.clone() } } else { Vec<str>.new() }
+        if !allowed.is_empty() && !has_hole && !allowed.contains(html.decode_attr(literal_of(parts)).lower()) {
+            fail refuse(line, "<${name} ${a.name}=\"${literal_of(parts)}\">: `${a.name}` is one of ${std.text.join(allowed, ", ")}")
+        }
+    }
+}
+
+/// Records a written `id`, refusing one given twice, or one written in a `{{#each}}` (where it
+/// would repeat).
+priv fn check_ids(frames: Vec<Frame>, mut ids: Vec<str>, attrs: Vec<TAttr>, name: str, line: u64) fails { std.meta.Refused } {
+    for a in attrs {
+        if a.name != "id" { continue }
+        let .Some(parts) = a.value else { continue }
+        let has_hole = for p in parts { if p is .Hole { .. } { break true } } else { false }
+        if has_hole { continue }
+        let id = literal_of(parts)
+        if in_each(frames) { fail refuse(line, "<${name} id=\"${id}\"> is inside a `{{#each}}`, where it would repeat: make the id a `{{...}}`") }
+        if ids.contains(id) { fail refuse(line, "id `${id}` is given twice") }
+        ids.push(id)
     }
 }
 
@@ -583,8 +742,8 @@ priv fn content_hole(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer,
         .Str => { let f = u.text; quote { $f(mut $out, $e) } },
         .Unsigned => { let f = u.u64; quote { $f(mut $out, $e) } },
         .Signed => { let f = u.i64; quote { $f(mut $out, $e) } },
-        .Safe if holds != .Text => { let f = u.safe; quote { $f(mut $out, $e) } },
-        .Struct { .. } if holds == .Flow => { let f = u.template; quote { $f(mut $out, $e) } },
+        .Safe if html.holds_flow(holds) || holds == .Phrasing => { let f = u.safe; quote { $f(mut $out, $e) } },
+        .Struct { .. } if html.holds_flow(holds) => { let f = u.template; quote { $f(mut $out, $e) } },
         .Struct { .. } if holds == .Phrasing => { let f = u.inline; quote { $f(mut $out, $e) } },
         .Struct { .. } | .Safe => fail refuse(line, "`{{${path}}}` is markup, and this element holds only text"),
         .Url => { let f = u.url; quote { $f(mut $out, $e) } },
@@ -596,16 +755,17 @@ priv fn content_hole(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer,
 }
 
 /// Checks a start tag and writes it.
-priv fn start_tag(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer, u: Uses, out: std.meta.Expr, scope: Vec<Binding>, v: std.meta.Expr, name: str, attrs: Vec<TAttr>, src: str, holes: bool, e: html.Element, line: u64) fails { std.meta.Refused } {
-    check_attrs(name, attrs, e, line)?
+priv fn start_tag(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer, u: Uses, out: std.meta.Expr, scope: Vec<Binding>, v: std.meta.Expr, name: str, attrs: Vec<TAttr>, src: str, holes: bool, e: html.Element, foreign: bool, line: u64) fails { std.meta.Refused } {
+    if foreign { check_foreign_attrs(name, attrs, e, line)? } else { check_attrs(name, attrs, e, line)? }
     if !holes {
         w.lit.push(src)
         return
     }
     w.lit.push("<${name}")
     for a in attrs {
-        let is_bool = html.is_global_boolean(a.name) || e.booleans.contains(a.name)
-        let is_url = e.urls.contains(a.name)
+        let lower_name = a.name.lower()
+        let is_url = if foreign { lower_name == "href" || lower_name == "xlink:href" } else { e.urls.contains(a.name) }
+        let is_bool = !foreign && (html.is_global_boolean(a.name) || e.booleans.contains(a.name))
         let .Some(parts) = a.value else {
             w.lit.push(" ${a.name}")
             continue
@@ -656,7 +816,7 @@ priv fn start_tag(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer, u:
         }
         w.lit.push("\"")
     }
-    w.lit.push(">")
+    w.lit.push(if src.ends_with("/>") { "/>" } else { ">" })
 }
 
 /// Checks a start tag's attributes: each is the element's own or a global one, never an `on*`
@@ -665,6 +825,7 @@ priv fn start_tag(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer, u:
 priv fn check_attrs(name: str, attrs: Vec<TAttr>, e: html.Element, line: u64) fails { std.meta.Refused } {
     let seen: Vec<str> = []
     for a in attrs {
+        if !html.is_attr_name(a.name) { fail refuse(line, "<${name}>: write `${a.name}` in lower case letters, digits and `-`") }
         if seen.contains(a.name) { fail refuse(line, "<${name}> has `${a.name}` twice") }
         seen.push(a.name.clone())
         if a.name.starts_with("on") { fail refuse(line, "<${name} ${a.name}>: event handler attributes are never written") }
@@ -718,6 +879,10 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
     let scope: Vec<Binding> = []
     let loops: u64 = 0
     let started = false
+    // What each open element has held so far, innermost last.
+    let kids: Vec<Vec<str>> = []
+    // The ids written out.
+    let ids: Vec<str> = []
     for lt in toks {
         let line = lt.line
         let holds = holding(frames, root)
@@ -731,28 +896,62 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
                     match p {
                         .Lit { text } => {
                             if !text.trim().is_empty() {
+                                if !kids.is_empty() {
+                                    let last = kids.len() - 1
+                                    kids[last].push("#text")
+                                }
                                 if !html.holds_text(holds) && !(root == .Html && frames.is_empty()) { fail refuse(line, "text `${text.trim()}` stands where only elements may (it holds ${holds_name(holds)})") }
                                 if root == .Html && frames.is_empty() { fail refuse(line, "text outside <html>") }
                                 if text.contains("<") { fail refuse(line, "write `&lt;` for a `<` in text") }
                             }
                             w.lit.push(text)
                         },
-                        .Hole { path } => content_hole(mut b, s, mut w, u, out, scope, v, path, holds, line)?,
+                        .Hole { path } => {
+                            content_hole(mut b, s, mut w, u, out, scope, v, path, holds, line)?
+                            if !kids.is_empty() {
+                                let last = kids.len() - 1
+                                kids[last].push("#text")
+                            }
+                        },
                     }
                 }
             },
-            .Start { name, attrs, src: tag_src, holes } => {
+            .Start { name, orig, attrs, src: tag_src, holes, self_closing } => {
                 started = true
-                let e = html.element(name) ?? fail refuse(line, "<${name}> isn't an element this package writes")
-                let place_holds = if frames.is_empty() && root == .Html { html.Holds.Nothing } else { holds }
-                let fits = if frames.is_empty() && root == .Html { e.place == .Document } else { html.may_hold(holds, e) }
-                if !fits {
-                    let where_ = if frames.is_empty() && root == .Html { "the document holds only <html>" } else { "this holds ${holds_name(place_holds)}" }
-                    fail refuse(line, "<${name}> can't stand here: ${where_}")
+                let in_foreign = holds == .Svg || holds == .Math
+                let e = if holds == .Svg {
+                    html.svg_element(orig) ?? fail refuse(line, "<${orig}> isn't an SVG element templates know")
+                } else if holds == .Math {
+                    html.math_element(name) ?? fail refuse(line, "<${orig}> isn't a MathML element templates know")
+                } else {
+                    html.element(name) ?? fail refuse(line, "<${name}> isn't an element this package writes")
                 }
-                check_ancestors(frames, e, line)?
-                start_tag(mut b, s, mut w, u, out, scope, v, name, attrs, tag_src, holes, e, line)?
-                if e.holds != .Nothing { frames.push(.Element { name: name.clone(), holds: e.holds, line }) }
+                let foreign = in_foreign || e.holds == .Svg || e.holds == .Math
+                if !in_foreign {
+                    let place_holds = if frames.is_empty() && root == .Html { html.Holds.Nothing } else { holds }
+                    let fits = if frames.is_empty() && root == .Html { e.place == .Document } else { html.may_hold(holds, e) }
+                    if !fits {
+                        let where_ = if frames.is_empty() && root == .Html { "the document holds only <html>" } else { "this holds ${holds_name(place_holds)}" }
+                        fail refuse(line, "<${name}> can't stand here: ${where_}")
+                    }
+                    if self_closing && e.holds != .Nothing && !foreign { fail refuse(line, "<${name}/> doesn't close it in HTML: write <${name}></${name}>") }
+                    check_ancestors(frames, e, line)?
+                    if name == "li" && parent_name(frames) != "ol" {
+                        for a in attrs { if a.name == "value" { fail refuse(line, "<li value> is for an <ol>'s items") } }
+                    }
+                }
+                check_ids(frames, mut ids, attrs, name, line)?
+                if !kids.is_empty() {
+                    let last = kids.len() - 1
+                    let repeats = looped(frames)
+                    check_order(parent_name(frames), kids[last], name, repeats, line)?
+                    kids[last].push(if repeats { "${name}*" } else { name.clone() })
+                }
+                start_tag(mut b, s, mut w, u, out, scope, v, if foreign { orig } else { name }, attrs, tag_src, holes, e, foreign, line)?
+                if e.holds != .Nothing && !(foreign && self_closing) {
+                    frames.push(.Element { name: name.clone(), holds: e.holds, line })
+                    kids.push([])
+                }
             },
             .Raw { name, attrs, src: raw_src } => {
                 started = true
@@ -760,18 +959,27 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
                 if !html.may_hold(holds, e) { fail refuse(line, "<${name}> can't stand here: this holds ${holds_name(holds)}") }
                 check_ancestors(frames, e, line)?
                 check_attrs(name, attrs, e, line)?
+                check_ids(frames, mut ids, attrs, name, line)?
+                if !kids.is_empty() {
+                    let last = kids.len() - 1
+                    kids[last].push(name.clone())
+                }
                 w.lit.push(raw_src)
             },
-            .End { name } => {
-                if html.element(name) is .Some(k) && k.holds == .Nothing { fail refuse(line, "<${name}> is void: it has no end tag") }
+            .End { name, orig } => {
+                if !(holds == .Svg || holds == .Math) && html.element(name) is .Some(k) && k.holds == .Nothing { fail refuse(line, "<${name}> is void: it has no end tag") }
                 let top = frames.pop() catch { _ => fail refuse(line, "</${name}> closes nothing") }
                 match top {
-                    .Element { name: open, .. } => if open != name { fail refuse(line, "</${name}> closes <${open}>: close </${open}> first") },
+                    .Element { name: open, .. } => {
+                        if open != name { fail refuse(line, "</${name}> closes <${open}>: close </${open}> first") }
+                        let held = kids.pop() ?? []
+                        check_close(name, held, line)?
+                    },
                     .Each { line: l, .. } => fail refuse(line, "</${name}> inside the `{{#each}}` of line ${l}: close it with `{{/each}}` first"),
                     .If { line: l, .. } => fail refuse(line, "</${name}> inside the `{{#if}}` of line ${l}: close it with `{{/if}}` first"),
                     .Match { line: l, .. } => fail refuse(line, "</${name}> inside the `{{#match}}` of line ${l}: close it with `{{/match}}` first"),
                 }
-                w.lit.push("</${name}>")
+                w.lit.push("</${orig}>")
             },
             .Each { list, name } => {
                 let (_, ty) = resolve(mut b, s, u, scope, v, list, line)?

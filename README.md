@@ -126,33 +126,55 @@ Templates know these elements, each with the attributes the HTML standard gives 
 
 | Kind | Elements |
 |---|---|
-| Document | `html`, `head`, `body`, `title`, `base`, `meta`, `link`, `style`, `script` |
+| Document | `html`, `head`, `body`, `title`, `base`, `meta`, `link`, `style`, `script`, `noscript`, `template` |
 | Sections and grouping | `section`, `article`, `nav`, `aside`, `header`, `footer`, `main`, `search`, `address`, `hgroup`, `h1`–`h6`, `p`, `pre`, `blockquote`, `div`, `figure`, `figcaption`, `hr`, `ul`, `ol`, `menu`, `li`, `dl`, `dt`, `dd`, `details`, `summary`, `dialog` |
 | Text | `a`, `em`, `strong`, `small`, `s`, `cite`, `q`, `dfn`, `abbr`, `data`, `time`, `code`, `var`, `samp`, `kbd`, `sub`, `sup`, `i`, `b`, `u`, `mark`, `bdi`, `bdo`, `br`, `wbr`, `ins`, `del`, `span` |
-| Embedded | `img`, `picture`, `source`, `video`, `audio`, `track`, `iframe`, `canvas` |
+| Embedded | `img`, `picture`, `source`, `video`, `audio`, `track`, `iframe`, `canvas`, `object`, `embed`, `svg`, `math` |
 | Tables | `table`, `caption`, `colgroup`, `col`, `thead`, `tbody`, `tfoot`, `tr`, `td`, `th` |
 | Forms | `form`, `fieldset`, `legend`, `label`, `input`, `button`, `select`, `datalist`, `optgroup`, `option`, `textarea`, `output`, `progress`, `meter` |
 
 Beyond where each element stands and what it holds:
 
-- Interactive elements (`a`, `button`, `input`, `select`, `textarea`, `label`, `details`,
-  `iframe`, `video`, `audio`) are never inside an `a` or a `button`, at any depth. A `form` is
-  never inside a `form`, nor a `label` in a `label`, a `meter` in a `meter` or a `progress` in a
-  `progress`.
-- An attribute with a fixed set of values (`input type`, `form method`, `button type`,
-  `th scope`, `track kind`, `loading`, `preload`, `crossorigin`, `referrerpolicy`, `dir`, ...)
-  must be written with one of them. A `{{...}}` in one is text, and isn't checked.
-- A boolean attribute (`required`, `disabled`, `checked`, `controls`, `defer`, ...) is written
-  bare, or as `name="{{flag}}"`.
-- `srcset` and `imagesrcset` are written out, with no `{{...}}`, and each candidate's URL must be
-  relative, `http` or `https`.
-- `iframe` needs `src` and `title`, and has no `srcdoc`. `script` holds its text as it stands, like
-  `style`, and its `src` is a URL.
-- `title`, `option` and `textarea` hold only text.
+- **Nesting.** Interactive elements (`a`, `button`, `input`, `select`, `textarea`, `label`,
+  `details`, `iframe`, `embed`, `video`, `audio`) are never inside an `a` or a `button`, at any
+  depth. Some elements exclude others at any depth: a `form` holds no `form`, a `label` no
+  `label`, a `dfn` no `dfn`, a `meter` no `meter`, a `progress` no `progress`, a `noscript` no
+  `noscript`, a `caption` no `table`; `header` and `footer` hold no `header`, `footer` or `main`;
+  `article`, `aside` and `nav` no `main`; `address` no heading, sectioning element, `header`,
+  `footer` or `address`; `th` and `dt` no heading, sectioning element, `header` or `footer`.
+- **Order.** `<html>` holds a `<head>`, then a `<body>`, and a `<head>` needs one `<title>` (and
+  at most one `<base>`). `summary` comes first in `details` and `legend` first in `fieldset`,
+  once each. A `table` holds `caption`, `colgroup`s, `thead`, then its rows (in `tbody`s, or
+  directly, not both), then `tfoot`, with one `caption`, `thead` and `tfoot`. A `picture` holds
+  `source`s, then one `img`, last. In `video` and `audio`, `source`s come before `track`s. A
+  `figure` holds one `figcaption`, first or last. A `dl` starts with a `dt` and ends with a
+  `dd`. Something written in a `{{#each}}` counts as repeating, so a `<caption>` there is
+  refused.
+- **Ids.** An `id` written out is given once in a template, and never inside a `{{#each}}`,
+  where it would repeat: make it a `{{...}}` there.
+- **Attributes.** HTML attribute names are lower case. An attribute with a fixed set of values
+  (`input type`, `form method`, `button type`, `th scope`, `track kind`, `loading`, `preload`,
+  `crossorigin`, `referrerpolicy`, `dir`, ...) must be written with one of them; a `{{...}}` in
+  one is text, and isn't checked. A boolean attribute (`required`, `disabled`, `checked`,
+  `controls`, `defer`, ...) is written bare, or as `name="{{flag}}"`. `<li value>` is for an
+  `ol`'s items.
+- **URLs.** `srcset` and `imagesrcset` are written out, with no `{{...}}`, and each candidate's
+  URL must be relative, `http` or `https`. `iframe` needs `src` and `title`, and has no
+  `srcdoc`; `object` needs `data` and `embed` `src`, all URLs.
+- **Tags.** Only a void element (`br`, `img`, `input`, ...) may be written self-closed in HTML:
+  `<div/>` would leave the `div` open. `script` holds its text as it stands, like `style`, and
+  its `src` is a URL. `title`, `option` and `textarea` hold only text.
+- **SVG and MathML** are foreign content: element names keep their case (`linearGradient`),
+  elements may be self-closed (`<path d="..."/>`), and attributes are any but an `on*` handler or
+  `style`. In SVG, `href` and `xlink:href` are URLs, checked like an `a`'s. MathML takes no
+  `href`. Only known elements are allowed: SVG's shapes, text, gradients, filters, `use`,
+  `image` and `a`, and MathML's presentation elements. SVG's `script`, `style`,
+  `foreignObject` and animation elements (which can set any attribute, `href` included) aren't.
+  A hole in foreign content is text, never markup.
 
-Not checked: that `summary` and `legend` come first in their `details` and `fieldset`, that
-`thead` comes before `tbody`, and that an `id` is given once. `svg`, `math`, `object`, `embed`,
-`noscript` and `template` aren't known yet; such markup can go in an `html.SafeHtml`.
+Not checked: which `option` is selected, that a `label for` names an `id` that exists, and the
+finer content models: a `dl` can't yet group its `dt`s and `dd`s in `div`s, and `ruby` isn't known.
+Templates don't write custom elements, `slot`, `frameset`, or the obsolete elements.
 
 ## Testing
 

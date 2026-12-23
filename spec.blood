@@ -82,8 +82,12 @@ pub enum html.Holds {
     Text
     /// Text taken as it stands, never a value (`style`, `script`).
     Raw
-    /// What its parent may hold (`a`, `ins`, `del`, `canvas`).
+    /// What its parent may hold (`a`, `ins`, `del`, `canvas`, `object`, `noscript`, `template`).
     Transparent
+    /// SVG elements and text (`svg` and what's in it).
+    Svg
+    /// MathML elements and text (`math` and what's in it).
+    Math
 }
 
 /// One element: where it stands, what it holds, and the attributes it may carry besides the
@@ -104,8 +108,8 @@ pub struct html.Element {
     pub values: Vec<(str, Vec<str>)> = []
     /// Interactive content: never inside an `a` or a `button`.
     pub interactive: bool = false
-    /// Elements it may never be inside, at any depth.
-    pub not_inside: Vec<str> = []
+    /// Elements that may never be inside it, at any depth.
+    pub excludes: Vec<str> = []
 }
 
 priv fn html.el(name: str, place: html.Place, holds: html.Holds) -> html.Element {
@@ -115,6 +119,24 @@ priv fn html.el(name: str, place: html.Place, holds: html.Holds) -> html.Element
 priv const CROSSORIGIN: [str; 2] = ["anonymous", "use-credentials"]
 priv const REFERRER: [str; 8] = ["no-referrer", "no-referrer-when-downgrade", "same-origin", "origin", "strict-origin", "origin-when-cross-origin", "strict-origin-when-cross-origin", "unsafe-url"]
 priv const INPUT_TYPES: [str; 22] = ["hidden", "text", "search", "tel", "url", "email", "password", "date", "month", "week", "time", "datetime-local", "number", "range", "color", "checkbox", "radio", "file", "submit", "image", "reset", "button"]
+
+priv const HEADINGS: [str; 7] = ["h1", "h2", "h3", "h4", "h5", "h6", "hgroup"]
+priv const SECTIONING: [str; 4] = ["section", "article", "aside", "nav"]
+
+/// The headings, sectioning elements, `header` and `footer`: what an `address`, a `th` or a `dt`
+/// may not hold.
+priv fn html.no_sections() -> Vec<str> {
+    let out = html.list(HEADINGS)
+    for x in SECTIONING { out.push(x.clone()) }
+    out.push("header")
+    out.push("footer")
+    out
+}
+
+priv fn html.with(move xs: Vec<str>, x: str) -> Vec<str> {
+    xs.push(x.clone())
+    xs
+}
 
 priv fn html.list(xs: [str]) -> Vec<str> {
     let out: Vec<str> = []
@@ -139,6 +161,8 @@ pub fn html.element(name: str) -> Option<html.Element> {
             ..html.el(name, .Head, .Nothing)
         },
         "style" => html.Element { attrs: ["media", "blocking"], ..html.el(name, .Head, .Raw) },
+        "noscript" => html.Element { excludes: ["noscript"], ..html.el(name, .Script, .Transparent) },
+        "template" => html.Element { attrs: ["shadowrootmode", "shadowrootdelegatesfocus", "shadowrootclonable", "shadowrootserializable"], booleans: ["shadowrootdelegatesfocus", "shadowrootclonable", "shadowrootserializable"], values: [("shadowrootmode", ["open", "closed"])], ..html.el(name, .Script, .Transparent) },
         "script" => html.Element {
             attrs: ["src", "type", "async", "defer", "nomodule", "crossorigin", "integrity", "referrerpolicy", "fetchpriority", "blocking"],
             urls: ["src"],
@@ -148,13 +172,18 @@ pub fn html.element(name: str) -> Option<html.Element> {
         },
         // Sections and grouping.
         "p" | "pre" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => html.el(name, .Flow, .Phrasing),
-        "div" | "section" | "article" | "header" | "footer" | "main" | "nav" | "aside" | "figure" | "figcaption" | "address" | "hgroup" | "search" => html.el(name, .Flow, .Flow),
+        "div" | "main" | "figure" | "figcaption" | "hgroup" | "search" => html.el(name, .Flow, .Flow),
+        "section" => html.el(name, .Flow, .Flow),
+        "article" | "aside" | "nav" => html.Element { excludes: ["main"], ..html.el(name, .Flow, .Flow) },
+        "header" | "footer" => html.Element { excludes: ["header", "footer", "main"], ..html.el(name, .Flow, .Flow) },
+        "address" => html.Element { excludes: html.with(html.no_sections(), "address"), ..html.el(name, .Flow, .Flow) },
         "blockquote" => html.Element { attrs: ["cite"], urls: ["cite"], ..html.el(name, .Flow, .Flow) },
         "ul" | "menu" => html.el(name, .Flow, .List),
         "ol" => html.Element { attrs: ["start", "reversed", "type"], booleans: ["reversed"], values: [("type", ["1", "a", "i"])], ..html.el(name, .Flow, .List) },
         "li" => html.Element { attrs: ["value"], ..html.el(name, .List, .Flow) },
         "dl" => html.el(name, .Flow, .Terms),
-        "dt" | "dd" => html.el(name, .Term, .Flow),
+        "dt" => html.Element { excludes: html.no_sections(), ..html.el(name, .Term, .Flow) },
+        "dd" => html.el(name, .Term, .Flow),
         "hr" => html.el(name, .Flow, .Nothing),
         "details" => html.Element { attrs: ["open", "name"], booleans: ["open"], interactive: true, ..html.el(name, .Flow, .Details) },
         "summary" => html.el(name, .Summary, .Phrasing),
@@ -168,7 +197,8 @@ pub fn html.element(name: str) -> Option<html.Element> {
             interactive: true,
             ..html.el(name, .Phrasing, .Transparent)
         },
-        "em" | "strong" | "code" | "span" | "small" | "b" | "i" | "u" | "s" | "kbd" | "samp" | "var" | "sub" | "sup" | "mark" | "abbr" | "cite" | "dfn" | "bdi" => html.el(name, .Phrasing, .Phrasing),
+        "em" | "strong" | "code" | "span" | "small" | "b" | "i" | "u" | "s" | "kbd" | "samp" | "var" | "sub" | "sup" | "mark" | "abbr" | "cite" | "bdi" => html.el(name, .Phrasing, .Phrasing),
+        "dfn" => html.Element { excludes: ["dfn"], ..html.el(name, .Phrasing, .Phrasing) },
         "bdo" => html.Element { required: ["dir"], ..html.el(name, .Phrasing, .Phrasing) },
         "q" => html.Element { attrs: ["cite"], urls: ["cite"], ..html.el(name, .Phrasing, .Phrasing) },
         "time" => html.Element { attrs: ["datetime"], ..html.el(name, .Phrasing, .Phrasing) },
@@ -220,27 +250,31 @@ pub fn html.element(name: str) -> Option<html.Element> {
             ..html.el(name, .Phrasing, .Empty)
         },
         "canvas" => html.Element { attrs: ["width", "height"], ..html.el(name, .Phrasing, .Transparent) },
+        "object" => html.Element { attrs: ["data", "type", "name", "form", "width", "height"], urls: ["data"], required: ["data"], ..html.el(name, .Phrasing, .Transparent) },
+        "embed" => html.Element { attrs: ["src", "type", "width", "height"], urls: ["src"], required: ["src"], interactive: true, ..html.el(name, .Phrasing, .Nothing) },
+        "svg" => html.Element { attrs: ["viewbox", "width", "height", "xmlns", "preserveaspectratio", "fill", "stroke", "role"], ..html.el(name, .Phrasing, .Svg) },
+        "math" => html.Element { attrs: ["display", "xmlns", "dir", "mathvariant"], values: [("display", ["block", "inline"])], ..html.el(name, .Phrasing, .Math) },
         // Tables.
         "table" => html.el(name, .Flow, .Table),
-        "caption" => html.el(name, .TablePart, .Flow),
+        "caption" => html.Element { excludes: ["table"], ..html.el(name, .TablePart, .Flow) },
         "colgroup" => html.Element { attrs: ["span"], ..html.el(name, .TablePart, .Cols) },
         "col" => html.Element { attrs: ["span"], ..html.el(name, .Col, .Nothing) },
         "thead" | "tbody" | "tfoot" => html.el(name, .TablePart, .Rows),
         "tr" => html.el(name, .Row, .Cells),
         "td" => html.Element { attrs: ["colspan", "rowspan", "headers"], ..html.el(name, .Cell, .Flow) },
-        "th" => html.Element { attrs: ["colspan", "rowspan", "headers", "scope", "abbr"], values: [("scope", ["row", "col", "rowgroup", "colgroup"])], ..html.el(name, .Cell, .Flow) },
+        "th" => html.Element { attrs: ["colspan", "rowspan", "headers", "scope", "abbr"], values: [("scope", ["row", "col", "rowgroup", "colgroup"])], excludes: html.no_sections(), ..html.el(name, .Cell, .Flow) },
         // Forms.
         "form" => html.Element {
             attrs: ["action", "method", "enctype", "target", "name", "autocomplete", "novalidate", "accept-charset", "rel"],
             urls: ["action"],
             booleans: ["novalidate"],
             values: [("method", ["get", "post", "dialog"]), ("enctype", ["application/x-www-form-urlencoded", "multipart/form-data", "text/plain"]), ("autocomplete", ["on", "off"])],
-            not_inside: ["form"],
+            excludes: ["form"],
             ..html.el(name, .Flow, .Flow)
         },
         "fieldset" => html.Element { attrs: ["disabled", "name", "form"], booleans: ["disabled"], ..html.el(name, .Flow, .Fieldset) },
         "legend" => html.el(name, .Legend, .Phrasing),
-        "label" => html.Element { attrs: ["for"], interactive: true, not_inside: ["label"], ..html.el(name, .Phrasing, .Phrasing) },
+        "label" => html.Element { attrs: ["for"], interactive: true, excludes: ["label"], ..html.el(name, .Phrasing, .Phrasing) },
         "input" => html.Element {
             attrs: ["type", "name", "value", "placeholder", "required", "disabled", "readonly", "checked", "min", "max", "step", "minlength", "maxlength", "pattern", "size", "multiple", "list", "form", "formaction", "formmethod", "formnovalidate", "formtarget", "src", "alt", "accept", "autocomplete", "dirname", "width", "height", "capture"],
             urls: ["formaction", "src"],
@@ -259,7 +293,7 @@ pub fn html.element(name: str) -> Option<html.Element> {
         },
         "select" => html.Element { attrs: ["name", "required", "disabled", "multiple", "size", "form", "autocomplete"], booleans: ["required", "disabled", "multiple"], interactive: true, ..html.el(name, .Phrasing, .Options) },
         "datalist" => html.el(name, .Phrasing, .Options),
-        "optgroup" => html.Element { attrs: ["label", "disabled"], booleans: ["disabled"], required: ["label"], not_inside: ["optgroup"], ..html.el(name, .Option, .Options) },
+        "optgroup" => html.Element { attrs: ["label", "disabled"], booleans: ["disabled"], required: ["label"], excludes: ["optgroup"], ..html.el(name, .Option, .Options) },
         "option" => html.Element { attrs: ["value", "selected", "disabled", "label"], booleans: ["selected", "disabled"], ..html.el(name, .Option, .Text) },
         "textarea" => html.Element {
             attrs: ["name", "rows", "cols", "placeholder", "required", "disabled", "readonly", "minlength", "maxlength", "wrap", "autocomplete", "form", "dirname"],
@@ -269,8 +303,8 @@ pub fn html.element(name: str) -> Option<html.Element> {
             ..html.el(name, .Phrasing, .Text)
         },
         "output" => html.Element { attrs: ["for", "name", "form"], ..html.el(name, .Phrasing, .Phrasing) },
-        "progress" => html.Element { attrs: ["value", "max"], not_inside: ["progress"], ..html.el(name, .Phrasing, .Phrasing) },
-        "meter" => html.Element { attrs: ["value", "min", "max", "low", "high", "optimum"], required: ["value"], not_inside: ["meter"], ..html.el(name, .Phrasing, .Phrasing) },
+        "progress" => html.Element { attrs: ["value", "max"], excludes: ["progress"], ..html.el(name, .Phrasing, .Phrasing) },
+        "meter" => html.Element { attrs: ["value", "min", "max", "low", "high", "optimum"], required: ["value"], excludes: ["meter"], ..html.el(name, .Phrasing, .Phrasing) },
         _ => return .None,
     }
     .Some(e)
@@ -339,7 +373,42 @@ pub fn html.may_hold(holds: html.Holds, e: html.Element) -> bool {
 }
 
 /// Whether text that isn't all whitespace may be inside an element that holds `holds`.
-pub fn html.holds_text(holds: html.Holds) -> bool { holds is .Flow | .Phrasing | .Text | .Details | .Fieldset }
+pub fn html.holds_text(holds: html.Holds) -> bool { holds is .Flow | .Phrasing | .Text | .Details | .Fieldset | .Svg | .Math }
+
+/// Whether an element that holds `holds` holds flow content (and so templates of it).
+pub fn html.holds_flow(holds: html.Holds) -> bool { holds is .Flow | .Details | .Fieldset }
+
+// Foreign content: SVG and MathML elements, which keep their names' case, may be written
+// self-closed (`<path/>`), and take any attribute but an `on*` handler, `style`, or (in MathML)
+// `href`. In SVG, `href` and `xlink:href` are URLs. `script`, `style`, `foreignObject` and the
+// animation elements (which can set any attribute, `href` included) aren't known.
+
+priv const SVG_ELEMENTS: [str; 59] = [
+    "svg", "g", "defs", "symbol", "use", "title", "desc", "metadata", "switch", "view",
+    "path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "tspan", "textPath",
+    "image", "a", "linearGradient", "radialGradient", "stop", "clipPath", "mask", "pattern", "marker", "filter",
+    "feBlend", "feColorMatrix", "feComponentTransfer", "feComposite", "feConvolveMatrix", "feDiffuseLighting", "feDisplacementMap", "feDistantLight", "feDropShadow", "feFlood",
+    "feFuncA", "feFuncB", "feFuncG", "feFuncR", "feGaussianBlur", "feImage", "feMerge", "feMergeNode", "feMorphology", "feOffset",
+    "fePointLight", "feSpecularLighting", "feSpotLight", "feTile", "feTurbulence", "mpath", "hatch", "hatchpath", "solidcolor",
+]
+
+priv const MATH_ELEMENTS: [str; 29] = [
+    "math", "mi", "mn", "mo", "ms", "mspace", "mtext", "mrow", "mfrac", "msqrt",
+    "mroot", "mstyle", "merror", "mpadded", "mphantom", "msub", "msup", "msubsup", "munder", "mover",
+    "munderover", "mmultiscripts", "mprescripts", "none", "mtable", "mtr", "mtd", "semantics", "annotation",
+]
+
+/// The SVG element named `name` (case as SVG spells it), if templates may hold it.
+pub fn html.svg_element(name: str) -> Option<html.Element> {
+    if !html.list(SVG_ELEMENTS).contains(name) { return .None }
+    .Some(html.Element { name: name.clone(), place: .Phrasing, holds: .Svg, urls: ["href", "xlink:href"] })
+}
+
+/// The MathML element named `name`, if templates may hold it.
+pub fn html.math_element(name: str) -> Option<html.Element> {
+    if !html.list(MATH_ELEMENTS).contains(name) { return .None }
+    .Some(html.Element { name: name.clone(), place: .Phrasing, holds: .Math })
+}
 
 /// Whether `srcset` is a list of image candidates whose URLs are each relative, `http` or
 /// `https`.
