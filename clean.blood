@@ -1,0 +1,169 @@
+/// Making markup safe to show: `html.clean` keeps what a policy allows and the spec says fits,
+/// and answers an `html.SafeHtml`, which a template may hold.
+///
+///     @derive(Copy, html.Policy)
+///     pub enum Summary { P, A, Em, Strong, Code, Pre, Ul, Ol, Li, Br, Img, Blockquote }
+///
+///     let safe = html.clean<Summary>(item.summary_html)
+///
+/// A policy is an enum, each variant an element (`H2` is `h2`). The deriver refuses one that
+/// isn't an element, or that a cleaned fragment can't safely hold: `script`, `style`, `iframe`,
+/// `object`, `embed`, forms and their controls, `svg`, `math`, and the document's own (`html`,
+/// `head`, `body`, `title`, `meta`, `link`, `base`). Cleaning:
+///
+/// - Parses the markup, and writes the body's content again: an element the policy allows, where
+///   its parent may hold it, with the attributes it may carry; another element's content in its
+///   place, but for what's never shown (`script`, `style`, `template`, `head`, `iframe`,
+///   `object`, `svg`, form controls), which goes with its content. Comments go.
+/// - Attributes: the element's own (from `spec.blood`) and `title`, `lang` and `dir`, never an
+///   `on*` handler, `style`, `id`, `class`, `name`, `target`, `form`, `ping` or ARIA, each kept
+///   only when its value is one the attribute may hold: a URL that's relative, `http`, `https` or
+///   `mailto`; a number that's a number; a fixed value that's one of its values.
+/// - An `a` without a URL it may keep loses its tag; an `img` without one goes; an `img` without
+///   `alt` gets `alt=""`. Text where only elements may stand goes.
+namespace html
+
+/// The elements markup may keep when it's cleaned.
+@deriver(html.derive_policy)
+pub trait html.Policy {
+    /// Whether element `name` (lower case) is kept.
+    fn allows(name: str) -> bool
+}
+
+/// The elements a policy may not name.
+priv fn unsafe_element(name: str) -> bool {
+    match name {
+        "script" | "style" | "iframe" | "object" | "embed" | "template" | "noscript" | "slot" | "svg" | "math" | "html" | "head" | "body" | "title" | "meta" | "link" | "base" | "form" | "input" | "button" | "select" | "datalist" | "optgroup" | "option" | "textarea" | "output" | "fieldset" | "legend" | "label" | "dialog" | "canvas" | "map" | "area" | "picture" | "source" | "video" | "audio" | "track" => true,
+        _ => false,
+    }
+}
+
+/// What's never shown: dropped with its content, allowed or not.
+priv fn dropped_whole(name: str) -> bool {
+    match name {
+        "script" | "style" | "template" | "noscript" | "head" | "title" | "iframe" | "object" | "embed" | "svg" | "math" | "select" | "textarea" | "datalist" | "button" | "input" | "video" | "audio" | "canvas" | "map" | "dialog" => true,
+        _ => false,
+    }
+}
+
+/// The deriver of `html.Policy`.
+@budget(max_steps: 20000000)
+pub fn html.derive_policy(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let info = std.meta.def_info(s, s.target)
+    let .Enum { linear: false, variants } = info.shape else { fail std.meta.Refused { field: "", reason: "a policy is an enum, a variant for each element it keeps" } }
+    let b = std.meta.builder(s)
+    let arms: Vec<std.meta.MatchArm> = []
+    let seen: Vec<str> = []
+    for v in variants {
+        if !v.fields.is_empty() { fail std.meta.Refused { field: v.name.clone(), reason: "`${v.name}`: a policy's variants carry nothing" } }
+        let name = kebab_of(v.name)
+        let known = html.element(name) ?? fail std.meta.Refused { field: v.name.clone(), reason: "`${v.name}`: no element `${name}`" }
+        if unsafe_element(name) { fail std.meta.Refused { field: v.name.clone(), reason: "`${v.name}`: a cleaned fragment can't safely hold <${name}>" } }
+        let _ = known
+        if seen.contains(name) { fail std.meta.Refused { field: v.name.clone(), reason: "`${v.name}`: <${name}> is named twice" } }
+        seen.push(name.clone())
+        let pat = std.meta.str_pat(mut b, name)
+        let yes = std.meta.bool_lit(mut b, true)
+        arms.push(std.meta.arm(mut b, pat, yes))
+    }
+    let wild = std.meta.wild_pat(mut b)
+    let no = std.meta.bool_lit(mut b, false)
+    arms.push(std.meta.arm(mut b, wild, no))
+    let x = std.meta.param(mut b, 0u32)
+    std.meta.emit_one(b, "allows", .Default, std.meta.match_expr(mut b, x, arms))
+}
+
+/// `src` cleaned by policy `P`.
+pub fn html.clean<P: html.Policy>(src: str) -> html.SafeHtml {
+    let d = html.parse(src)
+    d.clean<P>(d.body())
+}
+
+/// Node `id`'s content cleaned by policy `P`, as flow content.
+pub fn html.Doc.clean<P: html.Policy>(d: html.Doc, id: u64) -> html.SafeHtml {
+    let out = std.bytes.Bytes.new()
+    for c in d.nodes[id].children { clean_node<P>(d, c, .Flow, mut out) }
+    html.SafeHtml { text: out.to_str() ?? "" }
+}
+
+/// The `body` element.
+pub fn html.Doc.body(d: html.Doc) -> u64 { d.first("body") ?? 0 }
+
+/// Whether an attribute is never kept.
+priv fn never_kept(name: str) -> bool {
+    name.starts_with("on") || name.starts_with("aria-") || name.starts_with("data-") || name == "style" || name == "id" || name == "class" || name == "name" || name == "target" || name == "form" || name == "ping" || name == "role" || name == "tabindex" || name == "accesskey" || name == "contenteditable" || name == "popover" || name == "slot" || name == "is" || name == "nonce" || name == "hidden" || name == "inert" || name == "autofocus" || name.starts_with("item") || name == "usemap" || name == "ismap"
+}
+
+/// The attributes element `e` keeps of `attrs`, each with a value it may hold.
+priv fn kept_attrs(e: html.Element, attrs: Vec<(str, str)>) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    for (k, v) in attrs {
+        if never_kept(k) { continue }
+        if !(k == "title" || k == "lang" || k == "dir" || e.attrs.contains(k)) { continue }
+        if e.urls.contains(k) && !html.is_safe_url(v) { continue }
+        if (k == "srcset" || k == "imagesrcset") && !html.is_safe_srcset(v) { continue }
+        let number = html.number_of(e.name, k)
+        if number != .No && !html.is_number(v, number) { continue }
+        let allowed = for (n, vs) in e.values { if n == k { break vs.clone() } } else { html.global_values(k) }
+        if !allowed.is_empty() && !allowed.contains(v.lower()) { continue }
+        if k == "lang" && !html.is_lang(v) { continue }
+        if k == "datetime" && !html.is_datetime(v) { continue }
+        if e.booleans.contains(k) {
+            out.push((k.clone(), ""))
+            continue
+        }
+        out.push((k.clone(), v.clone()))
+    }
+    out
+}
+
+priv fn clean_node<P: html.Policy>(d: html.Doc, id: u64, holds: html.Holds, mut out: std.bytes.Bytes) {
+    let n = d.nodes[id]
+    match n.kind {
+        .Root => for c in n.children { clean_node<P>(d, c, holds, mut out) },
+        .Comment => {},
+        .Text => {
+            if html.holds_text(holds) || n.text.trim().is_empty() { html.escape_into(mut out, n.text) }
+        },
+        .Element => {
+            let name = n.name
+            if n.foreign || dropped_whole(name) { return }
+            let known = html.element(name)
+            let keep = P.allows(name) && known.is_some()
+            let .Some(e) = known else {
+                for c in n.children { clean_node<P>(d, c, holds, mut out) }
+                return
+            }
+            let fits = holds == .Transparent || html.may_hold(holds, e)
+            if !keep || !fits {
+                for c in n.children { clean_node<P>(d, c, holds, mut out) }
+                return
+            }
+            let attrs = kept_attrs(e, n.attrs)
+            let has_href = for (a, _) in attrs { if a == "href" { break true } } else { false }
+            let has_src = for (a, _) in attrs { if a == "src" { break true } } else { false }
+            let has_alt = for (a, _) in attrs { if a == "alt" { break true } } else { false }
+            if name == "a" && !has_href {
+                for c in n.children { clean_node<P>(d, c, holds, mut out) }
+                return
+            }
+            if name == "img" && !has_src { return }
+            out.push_str("<${name}")
+            for (k, v) in attrs {
+                if v.is_empty() && e.booleans.contains(k) {
+                    out.push_str(" ${k}")
+                    continue
+                }
+                out.push_str(" ${k}=\"")
+                html.escape_into(mut out, v)
+                out.push_str("\"")
+            }
+            if name == "img" && !has_alt { out.push_str(" alt=\"\"") }
+            out.push_str(">")
+            if e.holds == .Nothing { return }
+            let inner = if e.holds == .Transparent { holds } else { e.holds }
+            for c in n.children { clean_node<P>(d, c, inner, mut out) }
+            out.push_str("</${name}>")
+        },
+    }
+}

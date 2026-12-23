@@ -1,0 +1,88 @@
+namespace html
+
+@derive(Copy, html.Policy)
+pub enum html.TestSummary {
+    P
+    A
+    Em
+    Strong
+    Code
+    Pre
+    Ul
+    Ol
+    Li
+    Br
+    Img
+    Blockquote
+    H2
+}
+
+priv fn cleaned(src: str) -> str { html.clean<html.TestSummary>(src).into_str() }
+
+test "clean: what the policy keeps, with the attributes the spec allows" {
+    assert cleaned("<p>Hi <b>there</b> <em class=\"x\" onclick=\"evil()\">you</em></p>") == "<p>Hi there <em>you</em></p>"
+    assert cleaned("<p><a href=\"https://x.dev/\" target=\"_blank\" id=\"i\" title=\"T\">x</a></p>") == "<p><a href=\"https://x.dev/\" title=\"T\">x</a></p>"
+    assert cleaned("<p><a href=\"javascript:alert(1)\">x</a></p>") == "<p>x</p>"
+    assert cleaned("<p><img src=\"/a.png\" width=\"100%\" height=\"20\"></p>") == "<p><img src=\"/a.png\" height=\"20\" alt=\"\"></p>"
+    assert cleaned("<p><img src=\"data:image/png;base64,x\" alt=\"a\"></p>") == "<p></p>"
+    assert cleaned("<ol start=\"3\" reversed type=\"z\"><li>a</li></ol>") == "<ol start=\"3\" reversed><li>a</li></ol>"
+}
+
+test "clean: what's never shown goes with its content; other elements leave theirs" {
+    assert cleaned("<p>a<script>alert(1)</script>b<style>p{}</style></p>") == "<p>ab</p>"
+    assert cleaned("<div><h3>T</h3><p>x</p></div>") == "T<p>x</p>"
+    assert cleaned("<p>x<iframe src=\"/e\"></iframe><svg><text>s</text></svg></p>") == "<p>x</p>"
+    assert cleaned("<!-- c --><p>x</p>") == "<p>x</p>"
+    assert cleaned("<form><p>in a form</p><input value=\"v\"><button>go</button></form>") == "<p>in a form</p>"
+}
+
+test "clean: content goes where it fits" {
+    // An `li` outside a list leaves its content; a list keeps no stray text.
+    assert cleaned("<li>loose</li>") == "loose"
+    assert cleaned("<ul>stray<li>a</li></ul>") == "<ul><li>a</li></ul>"
+    // Inside phrasing content, a block that isn't allowed there leaves its content.
+    // (HTML closes the `p` at the `blockquote`, and makes an empty one at the stray `</p>`.)
+    assert cleaned("<p><em><blockquote>q</blockquote></em></p>") == "<p><em></em></p><blockquote>q</blockquote><p></p>"
+}
+
+test "clean: the result passes html.check" {
+    for src in ["<p>Hi <a href=\"/x\" onclick=\"y\">x</a><img src=\"/i.png\"></p>", "<ul><li><p>a</p></li></ul><pre>  code\n</pre>", "<table><tr><td>t</td></tr></table><h2>H</h2><blockquote><p>q</p></blockquote>", "<div id=a><p id=a>dup ids</p></div>"] {
+        let out = cleaned(src)
+        let problem = html.check(out)
+        if problem is .Some(p) { let _ = dbg("${src} => ${out}: ${p.reason}") }
+        assert problem.is_none()
+    }
+}
+
+priv fn policy_refusal(variants: Vec<str>) -> str {
+    let vs: Vec<std.meta.Variant> = []
+    for v in variants { vs.push(std.meta.Variant { name: v.clone(), fields: [], attrs: [] }) }
+    let schema = std.meta.Schema {
+        target: std.meta.Def { id: 0 },
+        trait_def: std.meta.Def { id: 1 },
+        defs: [
+            std.meta.DefInfo { name: "P", has_origin: true, shape: .Enum { linear: false, variants: vs }, path: "test.P", generic_path: "", type_args: [], doc: "" },
+            std.meta.DefInfo { name: "Policy", has_origin: true, shape: .Trait { fns: [] }, path: "html.Policy", generic_path: "", type_args: [], doc: "" },
+        ],
+        types: [],
+        implemented: [],
+        uses: [],
+        layouts: [],
+    }
+    try {
+        let _ = html.derive_policy(schema)?
+        ""
+    } catch {
+        std.meta.Refused { reason, .. } => reason.clone(),
+    }
+}
+
+test "clean: what a policy may not name" {
+    assert policy_refusal(["P", "H2", "Blockquote"]) == ""
+    assert policy_refusal(["Paragraph"]).contains("no element `paragraph`")
+    assert policy_refusal(["Script"]).contains("can't safely hold <script>")
+    assert policy_refusal(["Iframe"]).contains("can't safely hold <iframe>")
+    assert policy_refusal(["Input"]).contains("can't safely hold <input>")
+    assert policy_refusal(["Svg"]).contains("can't safely hold <svg>")
+    assert policy_refusal(["P", "P"]).contains("<p> is named twice")
+}
