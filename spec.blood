@@ -15,8 +15,30 @@ pub enum html.Place {
     Flow
     /// Phrasing content: inside flow or phrasing content (`a`, `em`, `code`, ...).
     Phrasing
-    /// Inside `ul` or `ol`: `li`.
+    /// In `head`, flow or phrasing content: `script`.
+    Script
+    /// Inside `ul`, `ol` or `menu`: `li`.
     List
+    /// Inside `dl`: `dt`, `dd`.
+    Term
+    /// Inside `table`: `caption`, `colgroup`, `thead`, `tbody`, `tfoot`.
+    TablePart
+    /// Inside `table`, `thead`, `tbody` or `tfoot`: `tr`.
+    Row
+    /// Inside `tr`: `td`, `th`.
+    Cell
+    /// Inside `colgroup`: `col`.
+    Col
+    /// Inside `select`, `datalist` or `optgroup`: `option`; and `optgroup` in `select`.
+    Option
+    /// Inside `picture`, `video` or `audio`: `source`.
+    Source
+    /// Inside `video` or `audio`: `track`.
+    Track
+    /// First inside `details`: `summary`.
+    Summary
+    /// First inside `fieldset`: `legend`.
+    Legend
 }
 
 /// What an element holds.
@@ -24,6 +46,8 @@ pub enum html.Place {
 pub enum html.Holds {
     /// Nothing: a void element, with no end tag.
     Nothing
+    /// Nothing, but with an end tag (`iframe`).
+    Empty
     /// `head` and `body`.
     Html
     /// Head content.
@@ -34,16 +58,36 @@ pub enum html.Holds {
     Phrasing
     /// `li` elements.
     List
-    /// Text only (`title`).
+    /// `dt` and `dd` elements.
+    Terms
+    /// A table's parts and rows.
+    Table
+    /// `tr` elements.
+    Rows
+    /// `td` and `th` elements.
+    Cells
+    /// `col` elements.
+    Cols
+    /// `option` and `optgroup` elements.
+    Options
+    /// `source` elements, then one `img`.
+    Picture
+    /// `source` and `track` elements.
+    Media
+    /// A `summary`, then flow content.
+    Details
+    /// A `legend`, then flow content.
+    Fieldset
+    /// Text only (`title`, `option`, `textarea`).
     Text
-    /// Text taken as it stands, never a value (`style`).
+    /// Text taken as it stands, never a value (`style`, `script`).
     Raw
-    /// What its parent may hold (`a`).
+    /// What its parent may hold (`a`, `ins`, `del`, `canvas`).
     Transparent
 }
 
 /// One element: where it stands, what it holds, and the attributes it may carry besides the
-/// global ones (`id`, `class`, `title`, `lang`, `dir`, `hidden`, `data-*`, `aria-*`, `role`).
+/// global ones (`html.is_global_attr`).
 pub struct html.Element {
     pub name: str
     pub place: html.Place
@@ -56,35 +100,177 @@ pub struct html.Element {
     pub booleans: Vec<str> = []
     /// The attributes it must carry.
     pub required: Vec<str> = []
+    /// Attributes whose written value must be one of these (ASCII case-insensitively).
+    pub values: Vec<(str, Vec<str>)> = []
+    /// Interactive content: never inside an `a` or a `button`.
+    pub interactive: bool = false
+    /// Elements it may never be inside, at any depth.
+    pub not_inside: Vec<str> = []
 }
 
 priv fn html.el(name: str, place: html.Place, holds: html.Holds) -> html.Element {
     html.Element { name: name.clone(), place, holds }
 }
 
-/// The element named `name` (lower case), if this package writes it.
+priv const CROSSORIGIN: [str; 2] = ["anonymous", "use-credentials"]
+priv const REFERRER: [str; 8] = ["no-referrer", "no-referrer-when-downgrade", "same-origin", "origin", "strict-origin", "origin-when-cross-origin", "strict-origin-when-cross-origin", "unsafe-url"]
+priv const INPUT_TYPES: [str; 22] = ["hidden", "text", "search", "tel", "url", "email", "password", "date", "month", "week", "time", "datetime-local", "number", "range", "color", "checkbox", "radio", "file", "submit", "image", "reset", "button"]
+
+priv fn html.list(xs: [str]) -> Vec<str> {
+    let out: Vec<str> = []
+    for x in xs { out.push(x.clone()) }
+    out
+}
+
+/// The element named `name` (lower case), if templates may hold it.
 pub fn html.element(name: str) -> Option<html.Element> {
     let e = match name {
         "html" => html.el(name, .Document, .Html),
         "head" => html.el(name, .Html, .Head),
         "body" => html.el(name, .Html, .Flow),
         "title" => html.el(name, .Head, .Text),
-        "meta" => html.Element { attrs: ["charset", "name", "content", "property", "http-equiv"], ..html.el(name, .Head, .Nothing) },
-        "link" => html.Element { attrs: ["rel", "href", "type", "media", "sizes", "hreflang"], urls: ["href"], required: ["rel", "href"], ..html.el(name, .Head, .Nothing) },
-        "style" => html.Element { attrs: ["media"], ..html.el(name, .Head, .Raw) },
+        "base" => html.Element { attrs: ["href", "target"], urls: ["href"], ..html.el(name, .Head, .Nothing) },
+        "meta" => html.Element { attrs: ["charset", "name", "content", "property", "http-equiv", "media"], ..html.el(name, .Head, .Nothing) },
+        "link" => html.Element {
+            attrs: ["rel", "href", "type", "media", "sizes", "hreflang", "as", "crossorigin", "integrity", "referrerpolicy", "title", "color", "fetchpriority", "imagesrcset", "imagesizes"],
+            urls: ["href"],
+            required: ["rel", "href"],
+            values: [("crossorigin", html.list(CROSSORIGIN)), ("referrerpolicy", html.list(REFERRER)), ("fetchpriority", ["high", "low", "auto"])],
+            ..html.el(name, .Head, .Nothing)
+        },
+        "style" => html.Element { attrs: ["media", "blocking"], ..html.el(name, .Head, .Raw) },
+        "script" => html.Element {
+            attrs: ["src", "type", "async", "defer", "nomodule", "crossorigin", "integrity", "referrerpolicy", "fetchpriority", "blocking"],
+            urls: ["src"],
+            booleans: ["async", "defer", "nomodule"],
+            values: [("crossorigin", html.list(CROSSORIGIN)), ("referrerpolicy", html.list(REFERRER)), ("fetchpriority", ["high", "low", "auto"])],
+            ..html.el(name, .Script, .Raw)
+        },
+        // Sections and grouping.
         "p" | "pre" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => html.el(name, .Flow, .Phrasing),
-        "div" | "section" | "article" | "header" | "footer" | "main" | "nav" | "aside" | "figure" | "figcaption" | "address" => html.el(name, .Flow, .Flow),
+        "div" | "section" | "article" | "header" | "footer" | "main" | "nav" | "aside" | "figure" | "figcaption" | "address" | "hgroup" | "search" => html.el(name, .Flow, .Flow),
         "blockquote" => html.Element { attrs: ["cite"], urls: ["cite"], ..html.el(name, .Flow, .Flow) },
-        "ul" => html.el(name, .Flow, .List),
-        "ol" => html.Element { attrs: ["start", "reversed", "type"], booleans: ["reversed"], ..html.el(name, .Flow, .List) },
+        "ul" | "menu" => html.el(name, .Flow, .List),
+        "ol" => html.Element { attrs: ["start", "reversed", "type"], booleans: ["reversed"], values: [("type", ["1", "a", "i"])], ..html.el(name, .Flow, .List) },
         "li" => html.Element { attrs: ["value"], ..html.el(name, .List, .Flow) },
+        "dl" => html.el(name, .Flow, .Terms),
+        "dt" | "dd" => html.el(name, .Term, .Flow),
         "hr" => html.el(name, .Flow, .Nothing),
-        "a" => html.Element { attrs: ["href", "target", "rel", "hreflang", "download"], urls: ["href"], required: ["href"], ..html.el(name, .Phrasing, .Transparent) },
-        "em" | "strong" | "code" | "span" | "small" | "b" | "i" | "u" | "s" | "kbd" | "samp" | "var" | "sub" | "sup" | "mark" | "abbr" | "cite" | "dfn" => html.el(name, .Phrasing, .Phrasing),
+        "details" => html.Element { attrs: ["open", "name"], booleans: ["open"], interactive: true, ..html.el(name, .Flow, .Details) },
+        "summary" => html.el(name, .Summary, .Phrasing),
+        "dialog" => html.Element { attrs: ["open"], booleans: ["open"], ..html.el(name, .Flow, .Flow) },
+        // Text-level.
+        "a" => html.Element {
+            attrs: ["href", "target", "rel", "hreflang", "download", "type", "referrerpolicy", "ping"],
+            urls: ["href"],
+            required: ["href"],
+            values: [("referrerpolicy", html.list(REFERRER))],
+            interactive: true,
+            ..html.el(name, .Phrasing, .Transparent)
+        },
+        "em" | "strong" | "code" | "span" | "small" | "b" | "i" | "u" | "s" | "kbd" | "samp" | "var" | "sub" | "sup" | "mark" | "abbr" | "cite" | "dfn" | "bdi" => html.el(name, .Phrasing, .Phrasing),
+        "bdo" => html.Element { required: ["dir"], ..html.el(name, .Phrasing, .Phrasing) },
         "q" => html.Element { attrs: ["cite"], urls: ["cite"], ..html.el(name, .Phrasing, .Phrasing) },
         "time" => html.Element { attrs: ["datetime"], ..html.el(name, .Phrasing, .Phrasing) },
+        "data" => html.Element { attrs: ["value"], required: ["value"], ..html.el(name, .Phrasing, .Phrasing) },
+        "ins" | "del" => html.Element { attrs: ["cite", "datetime"], urls: ["cite"], ..html.el(name, .Phrasing, .Transparent) },
         "br" | "wbr" => html.el(name, .Phrasing, .Nothing),
-        "img" => html.Element { attrs: ["src", "alt", "width", "height", "loading", "decoding"], urls: ["src"], required: ["src", "alt"], ..html.el(name, .Phrasing, .Nothing) },
+        // Embedded.
+        "img" => html.Element {
+            attrs: ["src", "alt", "width", "height", "loading", "decoding", "srcset", "sizes", "crossorigin", "referrerpolicy", "fetchpriority", "usemap", "ismap"],
+            urls: ["src"],
+            booleans: ["ismap"],
+            required: ["src", "alt"],
+            values: [("loading", ["lazy", "eager"]), ("decoding", ["sync", "async", "auto"]), ("crossorigin", html.list(CROSSORIGIN)), ("referrerpolicy", html.list(REFERRER)), ("fetchpriority", ["high", "low", "auto"])],
+            ..html.el(name, .Phrasing, .Nothing)
+        },
+        "picture" => html.el(name, .Phrasing, .Picture),
+        "source" => html.Element { attrs: ["src", "type", "srcset", "sizes", "media", "width", "height"], urls: ["src"], ..html.el(name, .Source, .Nothing) },
+        "video" => html.Element {
+            attrs: ["src", "poster", "controls", "autoplay", "loop", "muted", "playsinline", "preload", "width", "height", "crossorigin"],
+            urls: ["src", "poster"],
+            booleans: ["controls", "autoplay", "loop", "muted", "playsinline"],
+            values: [("preload", ["none", "metadata", "auto"]), ("crossorigin", html.list(CROSSORIGIN))],
+            interactive: true,
+            ..html.el(name, .Phrasing, .Media)
+        },
+        "audio" => html.Element {
+            attrs: ["src", "controls", "autoplay", "loop", "muted", "preload", "crossorigin"],
+            urls: ["src"],
+            booleans: ["controls", "autoplay", "loop", "muted"],
+            values: [("preload", ["none", "metadata", "auto"]), ("crossorigin", html.list(CROSSORIGIN))],
+            interactive: true,
+            ..html.el(name, .Phrasing, .Media)
+        },
+        "track" => html.Element {
+            attrs: ["kind", "src", "srclang", "label", "default"],
+            urls: ["src"],
+            booleans: ["default"],
+            required: ["src"],
+            values: [("kind", ["subtitles", "captions", "descriptions", "chapters", "metadata"])],
+            ..html.el(name, .Track, .Nothing)
+        },
+        "iframe" => html.Element {
+            attrs: ["src", "name", "width", "height", "loading", "allow", "allowfullscreen", "referrerpolicy", "sandbox"],
+            urls: ["src"],
+            booleans: ["allowfullscreen"],
+            required: ["src", "title"],
+            values: [("loading", ["lazy", "eager"]), ("referrerpolicy", html.list(REFERRER))],
+            interactive: true,
+            ..html.el(name, .Phrasing, .Empty)
+        },
+        "canvas" => html.Element { attrs: ["width", "height"], ..html.el(name, .Phrasing, .Transparent) },
+        // Tables.
+        "table" => html.el(name, .Flow, .Table),
+        "caption" => html.el(name, .TablePart, .Flow),
+        "colgroup" => html.Element { attrs: ["span"], ..html.el(name, .TablePart, .Cols) },
+        "col" => html.Element { attrs: ["span"], ..html.el(name, .Col, .Nothing) },
+        "thead" | "tbody" | "tfoot" => html.el(name, .TablePart, .Rows),
+        "tr" => html.el(name, .Row, .Cells),
+        "td" => html.Element { attrs: ["colspan", "rowspan", "headers"], ..html.el(name, .Cell, .Flow) },
+        "th" => html.Element { attrs: ["colspan", "rowspan", "headers", "scope", "abbr"], values: [("scope", ["row", "col", "rowgroup", "colgroup"])], ..html.el(name, .Cell, .Flow) },
+        // Forms.
+        "form" => html.Element {
+            attrs: ["action", "method", "enctype", "target", "name", "autocomplete", "novalidate", "accept-charset", "rel"],
+            urls: ["action"],
+            booleans: ["novalidate"],
+            values: [("method", ["get", "post", "dialog"]), ("enctype", ["application/x-www-form-urlencoded", "multipart/form-data", "text/plain"]), ("autocomplete", ["on", "off"])],
+            not_inside: ["form"],
+            ..html.el(name, .Flow, .Flow)
+        },
+        "fieldset" => html.Element { attrs: ["disabled", "name", "form"], booleans: ["disabled"], ..html.el(name, .Flow, .Fieldset) },
+        "legend" => html.el(name, .Legend, .Phrasing),
+        "label" => html.Element { attrs: ["for"], interactive: true, not_inside: ["label"], ..html.el(name, .Phrasing, .Phrasing) },
+        "input" => html.Element {
+            attrs: ["type", "name", "value", "placeholder", "required", "disabled", "readonly", "checked", "min", "max", "step", "minlength", "maxlength", "pattern", "size", "multiple", "list", "form", "formaction", "formmethod", "formnovalidate", "formtarget", "src", "alt", "accept", "autocomplete", "dirname", "width", "height", "capture"],
+            urls: ["formaction", "src"],
+            booleans: ["required", "disabled", "readonly", "checked", "multiple", "formnovalidate"],
+            values: [("type", html.list(INPUT_TYPES)), ("formmethod", ["get", "post", "dialog"])],
+            interactive: true,
+            ..html.el(name, .Phrasing, .Nothing)
+        },
+        "button" => html.Element {
+            attrs: ["type", "name", "value", "disabled", "form", "formaction", "formmethod", "formnovalidate", "formtarget", "popovertarget", "popovertargetaction", "command", "commandfor"],
+            urls: ["formaction"],
+            booleans: ["disabled", "formnovalidate"],
+            values: [("type", ["submit", "reset", "button"]), ("formmethod", ["get", "post", "dialog"]), ("popovertargetaction", ["toggle", "show", "hide"])],
+            interactive: true,
+            ..html.el(name, .Phrasing, .Phrasing)
+        },
+        "select" => html.Element { attrs: ["name", "required", "disabled", "multiple", "size", "form", "autocomplete"], booleans: ["required", "disabled", "multiple"], interactive: true, ..html.el(name, .Phrasing, .Options) },
+        "datalist" => html.el(name, .Phrasing, .Options),
+        "optgroup" => html.Element { attrs: ["label", "disabled"], booleans: ["disabled"], required: ["label"], not_inside: ["optgroup"], ..html.el(name, .Option, .Options) },
+        "option" => html.Element { attrs: ["value", "selected", "disabled", "label"], booleans: ["selected", "disabled"], ..html.el(name, .Option, .Text) },
+        "textarea" => html.Element {
+            attrs: ["name", "rows", "cols", "placeholder", "required", "disabled", "readonly", "minlength", "maxlength", "wrap", "autocomplete", "form", "dirname"],
+            booleans: ["required", "disabled", "readonly"],
+            values: [("wrap", ["soft", "hard"])],
+            interactive: true,
+            ..html.el(name, .Phrasing, .Text)
+        },
+        "output" => html.Element { attrs: ["for", "name", "form"], ..html.el(name, .Phrasing, .Phrasing) },
+        "progress" => html.Element { attrs: ["value", "max"], not_inside: ["progress"], ..html.el(name, .Phrasing, .Phrasing) },
+        "meter" => html.Element { attrs: ["value", "min", "max", "low", "high", "optimum"], required: ["value"], not_inside: ["meter"], ..html.el(name, .Phrasing, .Phrasing) },
         _ => return .None,
     }
     .Some(e)
@@ -93,7 +279,28 @@ pub fn html.element(name: str) -> Option<html.Element> {
 /// Whether `name` (lower case) is an attribute every element may carry.
 pub fn html.is_global_attr(name: str) -> bool {
     if name.starts_with("data-") || name.starts_with("aria-") { return name.len() > 5 && html.is_attr_name(name) }
-    name == "id" || name == "class" || name == "title" || name == "lang" || name == "dir" || name == "hidden" || name == "role"
+    match name {
+        "id" | "class" | "title" | "lang" | "dir" | "hidden" | "role" | "tabindex" | "accesskey" | "draggable" | "spellcheck" | "translate" | "inert" | "autofocus" | "popover" | "contenteditable" | "autocapitalize" | "enterkeyhint" | "inputmode" | "nonce" | "slot" | "is" | "itemscope" | "itemtype" | "itemprop" | "itemid" | "itemref" => true,
+        _ => false,
+    }
+}
+
+/// Whether global attribute `name` is boolean: written bare.
+pub fn html.is_global_boolean(name: str) -> bool { name == "hidden" || name == "inert" || name == "autofocus" || name == "itemscope" }
+
+/// The values a global attribute's written value must be one of, or `[]` for any.
+pub fn html.global_values(name: str) -> Vec<str> {
+    match name {
+        "dir" => ["ltr", "rtl", "auto"],
+        "draggable" | "spellcheck" => ["true", "false"],
+        "translate" => ["yes", "no"],
+        "contenteditable" => ["true", "false", "plaintext-only", ""],
+        "popover" => ["auto", "manual", "hint", ""],
+        "enterkeyhint" => ["enter", "done", "go", "next", "previous", "search", "send"],
+        "inputmode" => ["none", "text", "tel", "url", "email", "numeric", "decimal", "search"],
+        "autocapitalize" => ["off", "none", "on", "sentences", "words", "characters"],
+        _ => [],
+    }
 }
 
 /// Whether `name` is lower-case letters, digits and `-`, starting with a letter.
@@ -107,17 +314,42 @@ pub fn html.is_attr_name(name: str) -> bool {
     true
 }
 
-/// Whether an element standing at `place` may be inside one that holds `holds`.
-pub fn html.may_hold(holds: html.Holds, place: html.Place) -> bool {
+/// Whether element `e` may be inside one that holds `holds`.
+pub fn html.may_hold(holds: html.Holds, e: html.Element) -> bool {
+    let place = e.place
+    let flow = place == .Flow || place == .Phrasing || place == .Script
     match holds {
         .Html => place == .Html,
-        .Head => place == .Head,
-        .Flow => place == .Flow || place == .Phrasing,
-        .Phrasing => place == .Phrasing,
-        .List => place == .List,
+        .Head => place == .Head || place == .Script,
+        .Flow => flow,
+        .Phrasing => place == .Phrasing || place == .Script,
+        .List => place == .List || place == .Script,
+        .Terms => place == .Term || place == .Script,
+        .Table => place == .TablePart || place == .Row || place == .Script,
+        .Rows => place == .Row || place == .Script,
+        .Cells => place == .Cell || place == .Script,
+        .Cols => place == .Col,
+        .Options => place == .Option || place == .Script,
+        .Picture => place == .Source || e.name == "img",
+        .Media => place == .Source || place == .Track,
+        .Details => place == .Summary || flow,
+        .Fieldset => place == .Legend || flow,
         _ => false,
     }
 }
 
 /// Whether text that isn't all whitespace may be inside an element that holds `holds`.
-pub fn html.holds_text(holds: html.Holds) -> bool { holds is .Flow | .Phrasing | .Text }
+pub fn html.holds_text(holds: html.Holds) -> bool { holds is .Flow | .Phrasing | .Text | .Details | .Fieldset }
+
+/// Whether `srcset` is a list of image candidates whose URLs are each relative, `http` or
+/// `https`.
+pub fn html.is_safe_srcset(srcset: str) -> bool {
+    for candidate in srcset.split(",") {
+        let words: Vec<str> = []
+        for w in candidate.trim().split(" ") { if !w.is_empty() { words.push(w.clone()) } }
+        if words.is_empty() { return false }
+        if !html.is_safe_url(words[0]) || words[0].lower().starts_with("mailto:") { return false }
+        if words.len() > 2 { return false }
+    }
+    true
+}

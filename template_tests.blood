@@ -126,3 +126,55 @@ test "template: Option and enum blocks" {
     let c = html.TestProject { name: "c", version: .None, note: .None, stage: .Gone }
     assert html.render(c).as_str() == "c (no release)\n<s>gone</s>\n"
 }
+
+pub struct html.TestRow {
+    name: str
+    count: u64
+}
+
+@derive(html.Template)
+@html.Template(src: """
+    <table><caption>Feeds</caption><colgroup><col span="2"></colgroup>
+    <thead><tr><th scope="col">Feed</th><th scope="col">Items</th></tr></thead>
+    <tbody>{{#each rows as r}}<tr><td>{{r.name}}</td><td>{{r.count}}</td></tr>{{/each}}</tbody></table>
+    <form action="{{action}}" method="post"><fieldset><legend>Watch</legend>
+    <label for="u">Feed URL</label> <input id="u" type="url" name="feedUrl" value="{{feed}}" required>
+    <select name="every">{{#each choices as c}}<option value="{{c}}">{{c}}</option>{{/each}}<optgroup label="More"><option disabled>never</option></optgroup></select>
+    <textarea name="note" rows="3">{{note}}</textarea>
+    <button type="submit" disabled="{{busy}}">Watch</button></fieldset></form>
+    <dl><dt>Status</dt><dd><meter value="0.6">60%</meter> <progress value="3" max="5"></progress></dd></dl>
+    <details open><summary>Video</summary><video controls width="320" poster="/p.png"><source src="/v.webm" type="video/webm"><track kind="captions" src="/v.vtt" srclang="en" default></video></details>
+    <picture><source srcset="/a.avif 1x, /a@2x.avif 2x" type="image/avif"><img src="/a.png" alt="A"></picture>
+    <iframe src="https://example.com/embed" title="Embed" loading="lazy"></iframe>
+    <p><ins datetime="2026-12-23">new</ins> <data value="7">seven</data> <bdo dir="rtl">abc</bdo></p>
+    <script src="/app.js" defer></script><script>window.x = 1 < 2;</script>
+    """)
+pub struct html.TestForm {
+    rows: Vec<html.TestRow>
+    action: html.Url
+    feed: str
+    choices: Vec<str>
+    note: str
+    busy: bool
+}
+
+test "template: tables, forms, media, details and scripts" {
+    let f = html.TestForm {
+        rows: [html.TestRow { name: "xkcd", count: 3 }, html.TestRow { name: "<HN>", count: 10 }],
+        action: url("/watch"),
+        feed: "https://x.dev/?a=1&b=2",
+        choices: ["1m", "1h"],
+        note: "</textarea><script>",
+        busy: false,
+    }
+    let out = html.render(f).into_str()
+    assert out.contains("<tbody><tr><td>xkcd</td><td>3</td></tr><tr><td>&lt;HN&gt;</td><td>10</td></tr></tbody>")
+    assert out.contains("<form action=\"/watch\" method=\"post\">")
+    assert out.contains("value=\"https://x.dev/?a=1&amp;b=2\" required>")
+    assert out.contains("<option value=\"1m\">1m</option><option value=\"1h\">1h</option>")
+    assert out.contains("<textarea name=\"note\" rows=\"3\">&lt;/textarea&gt;&lt;script&gt;</textarea>")
+    assert out.contains("<button type=\"submit\">Watch</button>")
+    assert out.contains("<script>window.x = 1 < 2;</script>")
+    let busy = html.TestForm { rows: [], action: url("/w"), feed: "", choices: [], note: "", busy: true }
+    assert html.render(busy).as_str().contains("<button type=\"submit\" disabled>Watch</button>")
+}

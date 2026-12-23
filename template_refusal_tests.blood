@@ -158,3 +158,67 @@ test "template refusals: Option and enum blocks" {
     assert refusal("<div>{{#match stage}}{{#case Beta}}</div>{{/match}}").contains("</div> inside the `{{#match}}` of line 1")
 }
 
+
+test "template refusals: tables" {
+    assert refusal("<table><tr><td>{{name}}</td></tr></table>") == ""
+    assert refusal("<table><td>x</td></table>").contains("<td> can't stand here: this holds only <caption>")
+    assert refusal("<tbody><tr></tr></tbody>").contains("<tbody> can't stand here")
+    assert refusal("<table><tbody><p>x</p></tbody></table>").contains("this holds only <tr>")
+    assert refusal("<table><tr>x</tr></table>").contains("text `x` stands where only elements may")
+    assert refusal("<table><colgroup><td></td></colgroup></table>").contains("this holds only <col>")
+    assert refusal("<table><tr><th scope=\"sideways\">x</th></tr></table>").contains("`scope` is one of row, col")
+}
+
+test "template refusals: forms" {
+    assert refusal("<form action=\"{{url}}\" method=\"post\"><input type=\"email\" name=\"e\" required></form>") == ""
+    assert refusal("<form action=\"javascript:x\"></form>").contains("a URL must be relative")
+    assert refusal("<form method=\"put\"></form>").contains("`method` is one of get, post, dialog")
+    assert refusal("<form><div><form></form></div></form>").contains("<form> can't be inside <form>")
+    assert refusal("<p><input type=\"bogus\"></p>").contains("`type` is one of hidden, text")
+    assert refusal("<p><input required=\"yes\"></p>").contains("`required` is boolean")
+    assert refusal("<p><input></input></p>").contains("<input> is void")
+    assert refusal("<p><select><p>x</p></select></p>").contains("this holds only <option> and <optgroup>")
+    assert refusal("<p><select><optgroup><option>x</option></optgroup></select></p>").contains("<optgroup> needs `label`")
+    assert refusal("<p><select><option><b>x</b></option></select></p>").contains("this holds only text")
+    assert refusal("<p><textarea>{{body}}</textarea></p>").contains("this element holds only text")
+    assert refusal("<p><label>a <label>b</label></label></p>").contains("<label> can't be inside <label>")
+    assert refusal("<p><button type=\"go\">x</button></p>").contains("`type` is one of submit, reset, button")
+    assert refusal("<p><button formaction=\"javascript:x\">x</button></p>").contains("a URL must be relative")
+}
+
+test "template refusals: interactive content" {
+    assert refusal("<p><a href=\"/\"><a href=\"/x\">x</a></a></p>").contains("<a> is interactive, and can't be inside <a>")
+    assert refusal("<p><button><a href=\"/\">x</a></button></p>").contains("can't be inside <button>")
+    assert refusal("<div><a href=\"/\"><div><button>x</button></div></a></div>").contains("<button> is interactive, and can't be inside <a>")
+    assert refusal("<p><a href=\"/\"><em>fine</em></a></p>") == ""
+}
+
+test "template refusals: media and embedded content" {
+    assert refusal("<p><video controls><source src=\"/v.mp4\"></video></p>") == ""
+    assert refusal("<p><video src=\"javascript:x\"></video></p>").contains("a URL must be relative")
+    assert refusal("<p><video poster=\"data:x\"></video></p>").contains("a URL must be relative")
+    assert refusal("<p><video><p>x</p></video></p>").contains("this holds only <source> and <track>")
+    assert refusal("<p><video><track src=\"/t.vtt\" kind=\"lyrics\"></video></p>").contains("`kind` is one of subtitles")
+    assert refusal("<p><picture><source srcset=\"javascript:x 1x\"><img src=\"/a\" alt=\"\"></picture></p>").contains("each candidate's URL")
+    assert refusal("<p><img src=\"/a\" alt=\"\" srcset=\"{{name}}\"></p>").contains("a srcset is written out")
+    assert refusal("<p><img src=\"/a\" alt=\"\" srcset=\"/a.png 1x, /b.png 2x\"></p>") == ""
+    assert refusal("<p><iframe src=\"/e\"></iframe></p>").contains("<iframe> needs `title`")
+    assert refusal("<p><iframe src=\"/e\" title=\"t\" srcdoc=\"<b>\"></iframe></p>").contains("has no attribute `srcdoc`")
+    assert refusal("<p><iframe src=\"/e\" title=\"t\">x</iframe></p>").contains("text `x` stands where only elements may")
+    assert refusal("<p><img src=\"/a\" alt=\"\" loading=\"soon\"></p>").contains("`loading` is one of lazy, eager")
+}
+
+test "template refusals: scripts, lists, details and global attributes" {
+    assert refusal("<p><script src=\"/a.js\" defer></script></p>") == ""
+    assert refusal("<p><script src=\"javascript:x\"></script></p>").contains("a URL must be relative")
+    assert refusal("<p><script>var a = '{{name}}';</script></p>").contains("<script> takes no")
+    assert refusal("<p><script async=\"no\"></script></p>").contains("`async` is boolean")
+    assert refusal("<dl><li>x</li></dl>").contains("this holds only <dt> and <dd>")
+    assert refusal("<dt>x</dt>").contains("<dt> can't stand here")
+    assert refusal("<details><summary>s</summary><p>x</p></details>") == ""
+    assert refusal("<summary>s</summary>").contains("<summary> can't stand here")
+    assert refusal("<p dir=\"up\">x</p>").contains("`dir` is one of ltr, rtl, auto")
+    assert refusal("<p tabindex=\"0\" data-x=\"1\" aria-label=\"y\" inert>x</p>") == ""
+    assert refusal("<p><bdo>x</bdo></p>").contains("<bdo> needs `dir`")
+    assert refusal("<p><meter>x</meter></p>").contains("<meter> needs `value`")
+}

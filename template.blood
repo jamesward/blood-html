@@ -334,12 +334,12 @@ priv fn scan_start(src: str, at: u64, line: u64) -> (Tok, u64) fails { std.meta.
         }
     }
     let tag_src = src[at..j].clone()
-    if name == "style" {
-        if holes { fail refuse(line, "<style> takes no `{{...}}`") }
-        let close = (try src.lower().find_from("</style", j)).ok() ?? fail refuse(line, "<style> isn't closed")
-        let end = (try src.find_from(">", close)).ok() ?? fail refuse(line, "</style isn't closed with `>`")
+    if name == "style" || name == "script" {
+        if holes { fail refuse(line, "<${name}> takes no `{{...}}`") }
+        let close = (try src.lower().find_from("</${name}", j)).ok() ?? fail refuse(line, "<${name}> isn't closed")
+        let end = (try src.find_from(">", close)).ok() ?? fail refuse(line, "</${name} isn't closed with `>`")
         let body = src[j..close]
-        if body.contains("{{") { fail refuse(line, "<style> takes no `{{...}}`") }
+        if body.contains("{{") { fail refuse(line, "<${name}> takes no `{{...}}`") }
         return (Tok.Raw { name, attrs, src: src[at..end + 1].clone() }, end + 1)
     }
     (Tok.Start { name, attrs, src: tag_src, holes }, j)
@@ -538,14 +538,35 @@ priv fn holding(frames: Vec<Frame>, root: html.Holds) -> html.Holds {
 priv fn holds_name(h: html.Holds) -> str {
     match h {
         .Nothing => "nothing",
+        .Empty => "nothing",
         .Html => "only <head> and <body>",
         .Head => "head content",
         .Flow => "flow content",
         .Phrasing => "phrasing content",
         .List => "only <li>",
+        .Terms => "only <dt> and <dd>",
+        .Table => "only <caption>, <colgroup>, <thead>, <tbody>, <tfoot> and <tr>",
+        .Rows => "only <tr>",
+        .Cells => "only <td> and <th>",
+        .Cols => "only <col>",
+        .Options => "only <option> and <optgroup>",
+        .Picture => "only <source> and <img>",
+        .Media => "only <source> and <track>",
+        .Details => "a <summary> and flow content",
+        .Fieldset => "a <legend> and flow content",
         .Text => "only text",
         .Raw => "only its own text",
         .Transparent => "what its parent holds",
+    }
+}
+
+/// Checks that `e` isn't interactive inside an `a` or a `button`, nor inside an element it may
+/// never be in (a `form` in a `form`).
+priv fn check_ancestors(frames: Vec<Frame>, e: html.Element, line: u64) fails { std.meta.Refused } {
+    for f in frames {
+        let .Element { name: anc, .. } = f else { continue }
+        if e.interactive && (anc == "a" || anc == "button") { fail refuse(line, "<${e.name}> is interactive, and can't be inside <${anc}>") }
+        if e.not_inside.contains(anc) { fail refuse(line, "<${e.name}> can't be inside <${anc}>") }
     }
 }
 
@@ -576,35 +597,14 @@ priv fn content_hole(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer,
 
 /// Checks a start tag and writes it.
 priv fn start_tag(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer, u: Uses, out: std.meta.Expr, scope: Vec<Binding>, v: std.meta.Expr, name: str, attrs: Vec<TAttr>, src: str, holes: bool, e: html.Element, line: u64) fails { std.meta.Refused } {
-    let seen: Vec<str> = []
-    for a in attrs {
-        if seen.contains(a.name) { fail refuse(line, "<${name}> has `${a.name}` twice") }
-        seen.push(a.name.clone())
-        if a.name.starts_with("on") { fail refuse(line, "<${name} ${a.name}>: event handler attributes are never written") }
-        if !(html.is_global_attr(a.name) || e.attrs.contains(a.name)) { fail refuse(line, "<${name}> has no attribute `${a.name}`") }
-        let is_bool = a.name == "hidden" || e.booleans.contains(a.name)
-        let is_url = e.urls.contains(a.name)
-        match a.value {
-            .None => if !is_bool { fail refuse(line, "<${name} ${a.name}> needs a value") },
-            .Some(parts) => {
-                let has_hole = for p in parts { if p is .Hole { .. } { break true } } else { false }
-                if is_url && !has_hole {
-                    let text = literal_of(parts)
-                    if !html.is_safe_url(html.decode_attr(text)) { fail refuse(line, "<${name} ${a.name}=\"${text}\">: a URL must be relative, http, https or mailto") }
-                }
-            },
-        }
-    }
-    for r in e.required {
-        if !seen.contains(r) { fail refuse(line, "<${name}> needs `${r}`") }
-    }
+    check_attrs(name, attrs, e, line)?
     if !holes {
         w.lit.push(src)
         return
     }
     w.lit.push("<${name}")
     for a in attrs {
-        let is_bool = a.name == "hidden" || e.booleans.contains(a.name)
+        let is_bool = html.is_global_boolean(a.name) || e.booleans.contains(a.name)
         let is_url = e.urls.contains(a.name)
         let .Some(parts) = a.value else {
             w.lit.push(" ${a.name}")
@@ -659,6 +659,43 @@ priv fn start_tag(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer, u:
     w.lit.push(">")
 }
 
+/// Checks a start tag's attributes: each is the element's own or a global one, never an `on*`
+/// handler, given once, valued unless it's boolean, and a written URL, `srcset` or enumerated
+/// value is one the attribute may hold; required ones are there.
+priv fn check_attrs(name: str, attrs: Vec<TAttr>, e: html.Element, line: u64) fails { std.meta.Refused } {
+    let seen: Vec<str> = []
+    for a in attrs {
+        if seen.contains(a.name) { fail refuse(line, "<${name}> has `${a.name}` twice") }
+        seen.push(a.name.clone())
+        if a.name.starts_with("on") { fail refuse(line, "<${name} ${a.name}>: event handler attributes are never written") }
+        if !(html.is_global_attr(a.name) || e.attrs.contains(a.name)) { fail refuse(line, "<${name}> has no attribute `${a.name}`") }
+        let is_bool = html.is_global_boolean(a.name) || e.booleans.contains(a.name)
+        let is_url = e.urls.contains(a.name)
+        match a.value {
+            .None => if !is_bool { fail refuse(line, "<${name} ${a.name}> needs a value") },
+            .Some(parts) => {
+                let has_hole = for p in parts { if p is .Hole { .. } { break true } } else { false }
+                let text = literal_of(parts)
+                if is_bool && !has_hole { fail refuse(line, "<${name} ${a.name}=\"${text}\">: `${a.name}` is boolean: write it bare, or `${a.name}=\"{{flag}}\"`") }
+                if is_url && !has_hole {
+                    if !html.is_safe_url(html.decode_attr(text)) { fail refuse(line, "<${name} ${a.name}=\"${text}\">: a URL must be relative, http, https or mailto") }
+                }
+                if a.name == "srcset" || a.name == "imagesrcset" {
+                    if has_hole { fail refuse(line, "<${name} ${a.name}>: a srcset is written out, with no `{{...}}`") }
+                    if !html.is_safe_srcset(html.decode_attr(text)) { fail refuse(line, "<${name} ${a.name}=\"${text}\">: each candidate's URL must be relative, http or https") }
+                }
+                let allowed = for (n, vs) in e.values { if n == a.name { break vs.clone() } } else { html.global_values(a.name) }
+                if !allowed.is_empty() && !has_hole && !allowed.contains(html.decode_attr(text).lower()) {
+                    fail refuse(line, "<${name} ${a.name}=\"${text}\">: `${a.name}` is one of ${std.text.join(allowed, ", ")}")
+                }
+            },
+        }
+    }
+    for r in e.required {
+        if !seen.contains(r) { fail refuse(line, "<${name}> needs `${r}`") }
+    }
+}
+
 priv fn literal_of(parts: Vec<Part>) -> str {
     let out = ""
     for p in parts { if p is .Lit { text } { out.push(text) } }
@@ -708,21 +745,21 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
                 started = true
                 let e = html.element(name) ?? fail refuse(line, "<${name}> isn't an element this package writes")
                 let place_holds = if frames.is_empty() && root == .Html { html.Holds.Nothing } else { holds }
-                let fits = if frames.is_empty() && root == .Html { e.place == .Document } else { html.may_hold(holds, e.place) }
+                let fits = if frames.is_empty() && root == .Html { e.place == .Document } else { html.may_hold(holds, e) }
                 if !fits {
                     let where_ = if frames.is_empty() && root == .Html { "the document holds only <html>" } else { "this holds ${holds_name(place_holds)}" }
                     fail refuse(line, "<${name}> can't stand here: ${where_}")
                 }
+                check_ancestors(frames, e, line)?
                 start_tag(mut b, s, mut w, u, out, scope, v, name, attrs, tag_src, holes, e, line)?
                 if e.holds != .Nothing { frames.push(.Element { name: name.clone(), holds: e.holds, line }) }
             },
             .Raw { name, attrs, src: raw_src } => {
                 started = true
                 let e = html.element(name) ?? fail refuse(line, "<${name}> isn't an element this package writes")
-                if !html.may_hold(holds, e.place) { fail refuse(line, "<${name}> can't stand here: this holds ${holds_name(holds)}") }
-                for a in attrs {
-                    if !(html.is_global_attr(a.name) || e.attrs.contains(a.name)) { fail refuse(line, "<${name}> has no attribute `${a.name}`") }
-                }
+                if !html.may_hold(holds, e) { fail refuse(line, "<${name}> can't stand here: this holds ${holds_name(holds)}") }
+                check_ancestors(frames, e, line)?
+                check_attrs(name, attrs, e, line)?
                 w.lit.push(raw_src)
             },
             .End { name } => {

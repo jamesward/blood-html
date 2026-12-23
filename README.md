@@ -122,10 +122,37 @@ compile error naming its line:
   `html.SafeHtml.trusted(s)` is the one way to put markup the program wrote itself (a stylesheet,
   say) in a template's hole; `html.escape(s)` escapes text for HTML.
 
-Templates know about 60 elements: the document, head (`title`, `meta`, `link`,
-`style`), sections, headings, paragraphs, lists, `pre`, `blockquote`, `hr`, `a`, `img`, `br`,
-and the inline ones (`em`, `strong`, `code`, `span`, `small`, `time`, ...). Forms, tables,
-`script`, media and embedded content aren't written yet.
+Templates know these elements, each with the attributes the HTML standard gives it:
+
+| Kind | Elements |
+|---|---|
+| Document | `html`, `head`, `body`, `title`, `base`, `meta`, `link`, `style`, `script` |
+| Sections and grouping | `section`, `article`, `nav`, `aside`, `header`, `footer`, `main`, `search`, `address`, `hgroup`, `h1`–`h6`, `p`, `pre`, `blockquote`, `div`, `figure`, `figcaption`, `hr`, `ul`, `ol`, `menu`, `li`, `dl`, `dt`, `dd`, `details`, `summary`, `dialog` |
+| Text | `a`, `em`, `strong`, `small`, `s`, `cite`, `q`, `dfn`, `abbr`, `data`, `time`, `code`, `var`, `samp`, `kbd`, `sub`, `sup`, `i`, `b`, `u`, `mark`, `bdi`, `bdo`, `br`, `wbr`, `ins`, `del`, `span` |
+| Embedded | `img`, `picture`, `source`, `video`, `audio`, `track`, `iframe`, `canvas` |
+| Tables | `table`, `caption`, `colgroup`, `col`, `thead`, `tbody`, `tfoot`, `tr`, `td`, `th` |
+| Forms | `form`, `fieldset`, `legend`, `label`, `input`, `button`, `select`, `datalist`, `optgroup`, `option`, `textarea`, `output`, `progress`, `meter` |
+
+Beyond where each element stands and what it holds:
+
+- Interactive elements (`a`, `button`, `input`, `select`, `textarea`, `label`, `details`,
+  `iframe`, `video`, `audio`) are never inside an `a` or a `button`, at any depth. A `form` is
+  never inside a `form`, nor a `label` in a `label`, a `meter` in a `meter` or a `progress` in a
+  `progress`.
+- An attribute with a fixed set of values (`input type`, `form method`, `button type`,
+  `th scope`, `track kind`, `loading`, `preload`, `crossorigin`, `referrerpolicy`, `dir`, ...)
+  must be written with one of them. A `{{...}}` in one is text, and isn't checked.
+- A boolean attribute (`required`, `disabled`, `checked`, `controls`, `defer`, ...) is written
+  bare, or as `name="{{flag}}"`.
+- `srcset` and `imagesrcset` are written out, with no `{{...}}`, and each candidate's URL must be
+  relative, `http` or `https`.
+- `iframe` needs `src` and `title`, and has no `srcdoc`. `script` holds its text as it stands, like
+  `style`, and its `src` is a URL.
+- `title`, `option` and `textarea` hold only text.
+
+Not checked: that `summary` and `legend` come first in their `details` and `fieldset`, that
+`thead` comes before `tbody`, and that an `id` is given once. `svg`, `math`, `object`, `embed`,
+`noscript` and `template` aren't known yet; such markup can go in an `html.SafeHtml`.
 
 ## Testing
 
@@ -140,7 +167,7 @@ blood check && blood lint
 | `corpus_tests.blood` | `html.text` of each file in `fixtures/corpus` against `fixtures/expected`: jsoup 1.24.1's `Document.text()` of it |
 | `jsoup_tests.blood` | Runs jsoup in Docker on the corpus, so `fixtures/expected` can't go stale |
 | `write_tests.blood` | URLs, escaping, trusted markup |
-| `template_tests.blood` | Templates: holes, blocks (`each`, `if` on a `bool` or an `Option`, `match`), nesting, escaping, documents |
+| `template_tests.blood` | Templates: holes, blocks (`each`, `if` on a `bool` or an `Option`, `match`), nesting, escaping, documents, tables, forms, media, scripts |
 | `template_refusal_tests.blood` | What templates refuse, with the deriver run on a schema built in the test |
 | `readme_tests.blood` | This README's examples |
 
