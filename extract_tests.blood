@@ -1,42 +1,42 @@
-namespace html
+namespace whatwg
 
-@derive(html.Extract)
-pub struct html.TestBlogPost {
-    @html.Extract(select: "h2")
+@derive(whatwg.Extract)
+pub struct whatwg.TestBlogPost {
+    @whatwg.Extract(select: "h2")
     title: str
-    @html.Extract(select: "a[rel=bookmark]", attr: "href")
-    link: Option<html.Url>
-    @html.Extract(select: "time", attr: "datetime")
+    @whatwg.Extract(select: "a[rel=bookmark]", attr: "href")
+    link: Option<whatwg.Url>
+    @whatwg.Extract(select: "time", attr: "datetime")
     at: Option<str>
-    @html.Extract(select: ".tag")
+    @whatwg.Extract(select: ".tag")
     tags: Vec<str>
 }
 
 @derive(Copy, Eq, std.Show)
-pub enum html.TestBlogDir {
+pub enum whatwg.TestBlogDir {
     Ltr
     Rtl
     Auto
 }
 
-@derive(html.Extract)
-pub struct html.TestBlog {
-    @html.Extract(select: "head > title")
+@derive(whatwg.Extract)
+pub struct whatwg.TestBlog {
+    @whatwg.Extract(select: "head > title")
     title: Option<str>
-    @html.Extract(select: "link[rel=alternate]", attr: "href")
-    feeds: Vec<html.Url>
-    @html.Extract(select: "meta[name=description]", attr: "content")
+    @whatwg.Extract(select: "link[rel=alternate]", attr: "href")
+    feeds: Vec<whatwg.Url>
+    @whatwg.Extract(select: "meta[name=description]", attr: "content")
     description: Option<str>
-    @html.Extract(select: "html", attr: "dir")
-    dir: Option<html.TestBlogDir>
-    @html.Extract(select: "img", attr: "width")
+    @whatwg.Extract(select: "html", attr: "dir")
+    dir: Option<whatwg.TestBlogDir>
+    @whatwg.Extract(select: "img", attr: "width")
     widths: Vec<u64>
-    @html.Extract(select: "input[type=checkbox]", attr: "checked")
+    @whatwg.Extract(select: "input[type=checkbox]", attr: "checked")
     checked: bool
-    @html.Extract(select: ".premium")
+    @whatwg.Extract(select: ".premium")
     premium: bool
-    @html.Extract(select: "article")
-    posts: Vec<html.TestBlogPost>
+    @whatwg.Extract(select: "article")
+    posts: Vec<whatwg.TestBlogPost>
 }
 
 priv const TEST_PAGE: str = """
@@ -51,7 +51,7 @@ priv const TEST_PAGE: str = """
 """
 
 test "extract: a page's fields, nested structs, and what can't be read" {
-    let p = html.extract<html.TestBlog>(TEST_PAGE) ?? return assert false
+    let p = whatwg.extract<whatwg.TestBlog>(TEST_PAGE) ?? return assert false
     assert p.title == .Some("Blog")
     assert p.feeds.len() == 1
     assert p.feeds[0].as_str() == "/feed.xml"
@@ -68,6 +68,6 @@ test "extract: a page's fields, nested structs, and what can't be read" {
     assert p.posts[1].title == "Two bold"
     assert p.posts[1].link.is_none()
     // A required field that isn't there: nothing is read.
-    assert html.extract<html.TestBlogPost>("<p>none</p>").is_none()
+    assert whatwg.extract<whatwg.TestBlogPost>("<p>none</p>").is_none()
 }
 

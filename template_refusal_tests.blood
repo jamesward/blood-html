@@ -1,9 +1,9 @@
-/// What `@derive(html.Template)` refuses, run against a schema built here: a struct with fields
-/// `name: str`, `url: html.Url`, `beta: bool`, `steps: Vec<str>`, `n: u64`, `link: Link` (a
-/// struct with `label: str`), `body: html.SafeHtml`, `maybe: Option<str>`, `stage: Stage` (`Beta`,
+/// What `@derive(whatwg.Template)` refuses, run against a schema built here: a struct with fields
+/// `name: str`, `url: whatwg.Url`, `beta: bool`, `steps: Vec<str>`, `n: u64`, `link: Link` (a
+/// struct with `label: str`), `body: whatwg.SafeHtml`, `maybe: Option<str>`, `stage: Stage` (`Beta`,
 /// `Stable`), `shape: Shape` (an enum whose `Dot` carries a field), `pick: Pick` (`Checkbox`,
 /// `Radio`) and `odd: Odd` (`Checkbox`, `Sideways`).
-namespace html
+namespace whatwg
 
 priv fn info(name: str, path: str, move shape: std.meta.DefShape) -> std.meta.DefInfo {
     std.meta.DefInfo { name: name.clone(), has_origin: true, shape, path: path.clone(), generic_path: "", type_args: [], doc: "" }
@@ -14,15 +14,15 @@ priv fn fld(name: str, ty: u64) -> std.meta.Field {
 }
 
 priv fn mock_schema(src: str, trait_path: str) -> std.meta.Schema {
-    let helpers = ["html.put_raw", "html.put_text", "html.put_u64", "html.put_i64", "html.put_safe", "html.put_url", "html.count", "html.put_template", "html.put_inline", "html.put_item", "std.bytes.Bytes", "html.is_some", "html.unwrap_some", "html.Lens", "html.lens_read", "html.LensSpec", "html.spec_new", "html.spec_with", "html.k_field", "html.k_some", "html.k_item", "html.cap_or_empty", "html.cap_flag", "html.cap_bool", "html.cap_count", "html.cap_enum", "html.url_or_empty", "html.u64_or_zero", "html.i64_or_zero", "html.safe_text", "html.vec_new", "html.vec_with", "std.Option", "html.Extract", "html.Template"]
+    let helpers = ["whatwg.put_raw", "whatwg.put_text", "whatwg.put_u64", "whatwg.put_i64", "whatwg.put_safe", "whatwg.put_url", "whatwg.count", "whatwg.put_template", "whatwg.put_inline", "whatwg.put_item", "std.bytes.Bytes", "whatwg.is_some", "whatwg.unwrap_some", "whatwg.Lens", "whatwg.lens_read", "whatwg.LensSpec", "whatwg.spec_new", "whatwg.spec_with", "whatwg.k_field", "whatwg.k_some", "whatwg.k_item", "whatwg.cap_or_empty", "whatwg.cap_flag", "whatwg.cap_bool", "whatwg.cap_count", "whatwg.cap_enum", "whatwg.url_or_empty", "whatwg.u64_or_zero", "whatwg.i64_or_zero", "whatwg.safe_text", "whatwg.vec_new", "whatwg.vec_with", "std.Option", "whatwg.Extract", "whatwg.Template"]
     // Types: 0 str, 1 bool, 2 u64, 3 Url, 4 Vec<str>, 5 Link, 6 SafeHtml, 7 Option<str>, 8 Stage, 9 Shape.
     let defs: Vec<std.meta.DefInfo> = [
         info("Page", "test.Page", .Struct { linear: false, fields: [fld("name", 0), fld("url", 3), fld("beta", 1), fld("steps", 4), fld("n", 2), fld("link", 5), fld("body", 6), fld("maybe", 7), fld("stage", 8), fld("shape", 9), fld("pick", 10), fld("odd", 11)] }),
         info("Template", trait_path, .Trait { fns: [] }),
-        info("Url", "html.Url", .Struct { linear: false, fields: [] }),
+        info("Url", "whatwg.Url", .Struct { linear: false, fields: [] }),
         info("Vec", "std.Vec", .Struct { linear: false, fields: [] }),
         info("Link", "test.Link", .Struct { linear: false, fields: [fld("label", 0)] }),
-        info("SafeHtml", "html.SafeHtml", .Struct { linear: false, fields: [] }),
+        info("SafeHtml", "whatwg.SafeHtml", .Struct { linear: false, fields: [] }),
         info("Option", "std.Option", .Enum { linear: false, variants: [] }),
         info("Stage", "test.Stage", .Enum { linear: false, variants: [std.meta.Variant { name: "Beta", fields: [], attrs: [] }, std.meta.Variant { name: "Stable", fields: [], attrs: [] }] }),
         info("Shape", "test.Shape", .Enum { linear: false, variants: [std.meta.Variant { name: "Dot", fields: [fld("r", 2)], attrs: [] }] }),
@@ -61,9 +61,9 @@ priv fn mock_schema(src: str, trait_path: str) -> std.meta.Schema {
 }
 
 /// The reason `src` is refused, or `""` when it's accepted.
-priv fn refusal(src: str, trait_path: str = "html.Template") -> str {
+priv fn refusal(src: str, trait_path: str = "whatwg.Template") -> str {
     try {
-        let _ = html.derive_template(mock_schema(src, trait_path))?
+        let _ = whatwg.derive_template(mock_schema(src, trait_path))?
         ""
     } catch {
         std.meta.Refused { reason, .. } => reason.clone(),
@@ -72,9 +72,9 @@ priv fn refusal(src: str, trait_path: str = "html.Template") -> str {
 
 test "template refusals: the mock schema accepts a good template" {
     assert refusal("<div class=\"x\"><p>{{name}} {{n}} <a href=\"{{url}}more\">{{link.label}}</a></p>{{#each steps as s}}<p>{{s}}</p>{{/each}}{{#if beta}}{{body}}{{/if}}</div>") == ""
-    assert refusal("<em>{{name}}</em>", "html.Inline") == ""
-    assert refusal("<li>{{name}}</li>", "html.Item") == ""
-    assert refusal("<!doctype html><html><head><title>{{name}}</title></head><body></body></html>", "html.Document") == ""
+    assert refusal("<em>{{name}}</em>", "whatwg.Inline") == ""
+    assert refusal("<li>{{name}}</li>", "whatwg.Item") == ""
+    assert refusal("<!doctype html><html><head><title>{{name}}</title></head><body></body></html>", "whatwg.Document") == ""
 }
 
 test "template refusals: structure" {
@@ -90,8 +90,8 @@ test "template refusals: structure" {
     assert refusal("<p>5 < 6</p>").contains("`<`")
     assert refusal("<div>\n\n<p>{{#if beta}}</p>{{/if}}</div>").contains("line 3: </p> inside the `{{#if}}` of line 3")
     assert refusal("<title>x</title>").contains("<title> can't stand here")
-    assert refusal("<p>x</p>", "html.Inline").contains("<p> can't stand here")
-    assert refusal("<p>x</p>", "html.Document").contains("starts with `<!doctype html>`")
+    assert refusal("<p>x</p>", "whatwg.Inline").contains("<p> can't stand here")
+    assert refusal("<p>x</p>", "whatwg.Document").contains("starts with `<!doctype html>`")
 }
 
 test "template refusals: attributes" {
@@ -101,9 +101,9 @@ test "template refusals: attributes" {
     assert refusal("<a>x</a>").contains("<a> needs `href`")
     assert refusal("<a href=\"javascript:alert(1)\">x</a>").contains("a URL must be relative, http, https or mailto")
     assert refusal("<a href=\"java&#115;cript:x\">x</a>").contains("a URL must be relative")
-    assert refusal("<a href=\"{{name}}\">x</a>").contains("`name` is str; a URL attribute takes an html.Url")
-    assert refusal("<a href=\"/x/{{url}}\">x</a>").contains("starts with it, an html.Url")
-    assert refusal("<a href=\"{{url}}javascript:x\">x</a>").contains("what follows the html.Url must be relative")
+    assert refusal("<a href=\"{{name}}\">x</a>").contains("`name` is str; a URL attribute takes an whatwg.Url")
+    assert refusal("<a href=\"/x/{{url}}\">x</a>").contains("starts with it, an whatwg.Url")
+    assert refusal("<a href=\"{{url}}javascript:x\">x</a>").contains("what follows the whatwg.Url must be relative")
     assert refusal("<p class=x>y</p>").contains("quote the value")
     assert refusal("<p class=\"a\" class=\"b\">y</p>").contains("`class` twice")
     assert refusal("<p hidden=\"{{name}}\">y</p>").contains("`name` must be a bool")
@@ -127,7 +127,7 @@ test "template refusals: holes and blocks" {
     assert refusal("{{#if beta}}{{else}}{{else}}{{/if}}").contains("a second `{{else}}`")
     assert refusal("{{#while beta}}").contains("unknown block")
     assert refusal("<p title=\"{{#if beta}}\">x</p>").contains("stands between elements")
-    assert refusal("<title>{{body}}</title>", "html.Document").contains("starts with")
+    assert refusal("<title>{{body}}</title>", "whatwg.Document").contains("starts with")
     assert refusal("<p>{{ a b }}</p>").contains("isn't a name")
     assert refusal("<p>{{name}</p>").contains("`{{` without `}}`")
     assert refusal("<style>p { color: {{name}} }</style>").contains("<style> takes no")
@@ -248,10 +248,10 @@ test "template refusals: order inside an element" {
 }
 
 test "template refusals: documents" {
-    assert refusal("<!doctype html><html><head></head><body></body></html>", "html.Document").contains("<head> needs a <title>")
-    assert refusal("<!doctype html><html><head><title>a</title><title>b</title></head><body></body></html>", "html.Document").contains("<head> holds one <title>")
-    assert refusal("<!doctype html><html><body></body><head><title>a</title></head></html>", "html.Document").contains("<html> holds a <head>, then a <body>")
-    assert refusal("<!doctype html><html><head><title>a</title></head></html>", "html.Document").contains("<html> holds a <head>, then a <body>")
+    assert refusal("<!doctype html><html><head></head><body></body></html>", "whatwg.Document").contains("<head> needs a <title>")
+    assert refusal("<!doctype html><html><head><title>a</title><title>b</title></head><body></body></html>", "whatwg.Document").contains("<head> holds one <title>")
+    assert refusal("<!doctype html><html><body></body><head><title>a</title></head></html>", "whatwg.Document").contains("<html> holds a <head>, then a <body>")
+    assert refusal("<!doctype html><html><head><title>a</title></head></html>", "whatwg.Document").contains("<html> holds a <head>, then a <body>")
 }
 
 test "template refusals: ids, exclusions and self-closed tags" {
@@ -284,7 +284,7 @@ test "template refusals: SVG and MathML" {
     assert refusal("<p><svg><circle style=\"fill:red\"/></svg></p>").contains("has no attribute `style`")
     assert refusal("<p><svg><a href=\"javascript:x\"></a></svg></p>").contains("a URL must be relative")
     assert refusal("<p><svg><use xlink:href=\"data:x\"/></svg></p>").contains("a URL must be relative")
-    assert refusal("<p><svg><a href=\"{{name}}\"></a></svg></p>").contains("a URL attribute takes an html.Url")
+    assert refusal("<p><svg><a href=\"{{name}}\"></a></svg></p>").contains("a URL attribute takes an whatwg.Url")
     assert refusal("<p><svg><a href=\"{{url}}\"></a></svg></p>") == ""
     assert refusal("<p><svg><div></div></svg></p>").contains("<div> isn't an SVG element")
     assert refusal("<p><svg><text>{{body}}</text></svg></p>").contains("is markup")
@@ -294,7 +294,7 @@ test "template refusals: SVG and MathML" {
     assert refusal("<p><math display=\"block\"><mi>x</mi></math></p>") == ""
 }
 
-priv fn page(body: str) -> str { refusal("<!doctype html><html><head><title>t</title></head><body>${body}</body></html>", "html.Document") }
+priv fn page(body: str) -> str { refusal("<!doctype html><html><head><title>t</title></head><body>${body}</body></html>", "whatwg.Document") }
 
 test "template refusals: references in a page" {
     assert page("<label for=\"e\">E</label><input id=\"e\">") == ""
@@ -405,9 +405,9 @@ test "template refusals: value syntax" {
     assert refusal("<p><map name=\"m\"><area alt=\"a\" href=\"/\" shape=\"poly\" coords=\"0,0,1,1\"></map></p>").contains("a `poly` takes an even count of at least 6 numbers")
     assert refusal("<p><a href=\"/\" target=\"_new\">x</a></p>").contains("a name starting with `_` is `_blank`")
     assert refusal("<p><a href=\"/\" target=\"frame1\">x</a> <a href=\"/\" target=\"_self\">y</a></p>") == ""
-    assert refusal("<!doctype html><html><head><meta charset=\"latin1\"><title>t</title></head><body></body></html>", "html.Document").contains("a page's encoding is `utf-8`")
-    assert refusal("<!doctype html><html><head><meta name=\"description\"><title>t</title></head><body></body></html>", "html.Document").contains("<meta name> needs `content`")
-    assert refusal("<!doctype html><html><head><meta name=\"a\" charset=\"utf-8\"><title>t</title></head><body></body></html>", "html.Document").contains("a <meta> has one of")
+    assert refusal("<!doctype html><html><head><meta charset=\"latin1\"><title>t</title></head><body></body></html>", "whatwg.Document").contains("a page's encoding is `utf-8`")
+    assert refusal("<!doctype html><html><head><meta name=\"description\"><title>t</title></head><body></body></html>", "whatwg.Document").contains("<meta name> needs `content`")
+    assert refusal("<!doctype html><html><head><meta name=\"a\" charset=\"utf-8\"><title>t</title></head><body></body></html>", "whatwg.Document").contains("a <meta> has one of")
 }
 
 
@@ -433,7 +433,7 @@ test "template refusals: more value syntax" {
     assert refusal("<p><input type=\"email\" autocomplete=\"section-a shipping work email webauthn\"></p>") == ""
     assert refusal("<p><input autocomplete=\"nope\"></p>").contains("not `on`, `off` or an autofill field")
     assert refusal("<p><input autocomplete=\"work postal-code\"></p>").contains("not `on`, `off` or an autofill field")
-    assert refusal("<!doctype html><html><head><title>t</title><link rel=\"icon\" href=\"/i.png\" sizes=\"16x16 32x32\"><link rel=\"icon\" href=\"/i.svg\" sizes=\"big\"></head><body></body></html>", "html.Document").contains("`any`, or sizes like")
+    assert refusal("<!doctype html><html><head><title>t</title><link rel=\"icon\" href=\"/i.png\" sizes=\"16x16 32x32\"><link rel=\"icon\" href=\"/i.svg\" sizes=\"big\"></head><body></body></html>", "whatwg.Document").contains("`any`, or sizes like")
     assert refusal("<p><input type=\"number\" step=\"0.5\" min=\"-1\" max=\"1e3\" value=\"2\"></p>") == ""
     assert refusal("<p><input type=\"number\" step=\"0\"></p>").contains("`any`, or a positive number")
     assert refusal("<p><input type=\"number\" value=\"two\"></p>").contains("not a number")
@@ -459,8 +459,8 @@ test "template refusals: srcset descriptors, accesskey, sandbox, http-equiv" {
     assert refusal("<p><iframe src=\"/e\" title=\"t\" sandbox></iframe></p>") == ""
     assert refusal("<p><iframe src=\"/e\" title=\"t\" sandbox=\"allow-everything\"></iframe></p>").contains("`allow-everything` isn't a sandbox flag")
     assert refusal("<p><iframe src=\"/e\" title=\"t\" sandbox=\"allow-scripts allow-same-origin\"></iframe></p>").contains("lets the frame remove its own sandbox")
-    assert refusal("<!doctype html><html><head><meta http-equiv=\"refresh\" content=\"5\"><title>t</title></head><body></body></html>", "html.Document") == ""
-    assert refusal("<!doctype html><html><head><meta http-equiv=\"pragma\" content=\"x\"><title>t</title></head><body></body></html>", "html.Document").contains("`http-equiv` is one of")
+    assert refusal("<!doctype html><html><head><meta http-equiv=\"refresh\" content=\"5\"><title>t</title></head><body></body></html>", "whatwg.Document") == ""
+    assert refusal("<!doctype html><html><head><meta http-equiv=\"pragma\" content=\"x\"><title>t</title></head><body></body></html>", "whatwg.Document").contains("`http-equiv` is one of")
 }
 
 test "template refusals: ARIA context and owned roles, pattern, sizes" {
@@ -486,9 +486,9 @@ test "template refusals: ARIA context and owned roles, pattern, sizes" {
 
 
 test "template refusals: media queries" {
-    assert refusal("<!doctype html><html><head><title>t</title><link rel=\"stylesheet\" href=\"/p.css\" media=\"print\"><link rel=\"stylesheet\" href=\"/d.css\" media=\"screen and (prefers-color-scheme: dark), (min-width: 600px)\"><style media=\"(width >= 40em)\">p{}</style></head><body></body></html>", "html.Document") == ""
-    assert refusal("<!doctype html><html><head><title>t</title><link rel=\"stylesheet\" href=\"/p.css\" media=\"printer\"></head><body></body></html>", "html.Document").contains("not a media query")
-    assert refusal("<!doctype html><html><head><title>t</title><link rel=\"stylesheet\" href=\"/p.css\" media=\"(min-widht: 600px)\"></head><body></body></html>", "html.Document").contains("not a media query")
+    assert refusal("<!doctype html><html><head><title>t</title><link rel=\"stylesheet\" href=\"/p.css\" media=\"print\"><link rel=\"stylesheet\" href=\"/d.css\" media=\"screen and (prefers-color-scheme: dark), (min-width: 600px)\"><style media=\"(width >= 40em)\">p{}</style></head><body></body></html>", "whatwg.Document") == ""
+    assert refusal("<!doctype html><html><head><title>t</title><link rel=\"stylesheet\" href=\"/p.css\" media=\"printer\"></head><body></body></html>", "whatwg.Document").contains("not a media query")
+    assert refusal("<!doctype html><html><head><title>t</title><link rel=\"stylesheet\" href=\"/p.css\" media=\"(min-widht: 600px)\"></head><body></body></html>", "whatwg.Document").contains("not a media query")
     assert refusal("<p><picture><source media=\"(max-width: 600px)\" srcset=\"/s 1x\"><img src=\"/a\" alt=\"\"></picture></p>") == ""
     assert refusal("<p><img src=\"/a\" alt=\"\" srcset=\"/a 480w\" sizes=\"(max-widht: 600px) 480px, 800px\"></p>").contains("`auto`, or")
 }

@@ -1,24 +1,24 @@
-namespace html
+namespace whatwg
 
 test "check: markup that passes" {
-    assert html.check("<p>Hello <a href=\"/x\">x</a></p>").is_none()
-    assert html.check("<!doctype html>\n<html lang=\"en\"><head><title>T</title></head><body><main><h1>T</h1></main></body></html>").is_none()
-    assert html.check_as("<em>x</em> y", .Phrasing).is_none()
-    assert html.check_as("<li>a</li><li>b</li>", .Items).is_none()
-    assert html.check("<p>{{not a hole}}</p>").is_none()
+    assert whatwg.check("<p>Hello <a href=\"/x\">x</a></p>").is_none()
+    assert whatwg.check("<!doctype html>\n<html lang=\"en\"><head><title>T</title></head><body><main><h1>T</h1></main></body></html>").is_none()
+    assert whatwg.check_as("<em>x</em> y", .Phrasing).is_none()
+    assert whatwg.check_as("<li>a</li><li>b</li>", .Items).is_none()
+    assert whatwg.check("<p>{{not a hole}}</p>").is_none()
 }
 
 test "check: problems, with their lines" {
-    assert html.check("<div>\n<p>\n<div>x</div></p></div>") == .Some(html.Problem { line: 3, reason: "<div> can't stand here: this holds phrasing content" })
-    assert html.check("<p><a href=\"javascript:alert(1)\">x</a></p>") == .Some(html.Problem { line: 1, reason: "<a href=\"javascript:alert(1)\">: a URL must be relative, http, https or mailto" })
-    assert (html.check("<!doctype html>\n<html><head></head><body></body></html>") ?? html.Problem { line: 0, reason: "" }).reason == "<head> needs a <title>"
-    assert (html.check("<p class=x>y</p>") ?? html.Problem { line: 0, reason: "" }).reason.contains("quote the value")
-    assert (html.check_as("<p>x</p>", .Phrasing) ?? html.Problem { line: 0, reason: "" }).reason.contains("<p> can't stand here")
-    assert (html.check("<div aria-lable=\"x\">y</div>") ?? html.Problem { line: 0, reason: "" }).reason.contains("no attribute `aria-lable`")
+    assert whatwg.check("<div>\n<p>\n<div>x</div></p></div>") == .Some(whatwg.Problem { line: 3, reason: "<div> can't stand here: this holds phrasing content" })
+    assert whatwg.check("<p><a href=\"javascript:alert(1)\">x</a></p>") == .Some(whatwg.Problem { line: 1, reason: "<a href=\"javascript:alert(1)\">: a URL must be relative, http, https or mailto" })
+    assert (whatwg.check("<!doctype html>\n<html><head></head><body></body></html>") ?? whatwg.Problem { line: 0, reason: "" }).reason == "<head> needs a <title>"
+    assert (whatwg.check("<p class=x>y</p>") ?? whatwg.Problem { line: 0, reason: "" }).reason.contains("quote the value")
+    assert (whatwg.check_as("<p>x</p>", .Phrasing) ?? whatwg.Problem { line: 0, reason: "" }).reason.contains("<p> can't stand here")
+    assert (whatwg.check("<div aria-lable=\"x\">y</div>") ?? whatwg.Problem { line: 0, reason: "" }).reason.contains("no attribute `aria-lable`")
 }
 
 test "check: a parsed document, as repaired" {
-    assert html.parse("<title>T</title><p>a<div>b</div><table><tr><td>x</table>").check().is_none()
-    assert (html.parse("<title>T</title><center>x</center>").check() ?? html.Problem { line: 0, reason: "" }).reason.contains("<center> isn't an element")
-    assert (html.parse("<p>no title</p>").check() ?? html.Problem { line: 0, reason: "" }).reason == "<head> needs a <title>"
+    assert whatwg.parse("<title>T</title><p>a<div>b</div><table><tr><td>x</table>").check().is_none()
+    assert (whatwg.parse("<title>T</title><center>x</center>").check() ?? whatwg.Problem { line: 0, reason: "" }).reason.contains("<center> isn't an element")
+    assert (whatwg.parse("<p>no title</p>").check() ?? whatwg.Problem { line: 0, reason: "" }).reason == "<head> needs a <title>"
 }

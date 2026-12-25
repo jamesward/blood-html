@@ -1,13 +1,13 @@
-/// `html.parse`: a document as a tree, built the way HTML's tree construction builds it, as
+/// `whatwg.parse`: a document as a tree, built the way HTML's tree construction builds it, as
 /// far as the elements in `spec.blood` go: void elements, the end tags a start tag implies (a
 /// `div` closes an open `p`, an `li` the open `li`), the `tbody` and `tr` a table's rows and
 /// cells get, misplaced content in a table moved before it, `head` and `body` made when they're
 /// missing, raw text in `script` and `style`, and foreign content in `svg` and `math`.
-namespace html
+namespace whatwg
 
 /// What a node is.
 @derive(Copy, Eq)
-pub enum html.NodeKind {
+pub enum whatwg.NodeKind {
     /// The document itself: node `0`.
     Root
     Element
@@ -16,8 +16,8 @@ pub enum html.NodeKind {
 }
 
 /// One node of a parsed document.
-pub struct html.Node {
-    pub kind: html.NodeKind
+pub struct whatwg.Node {
+    pub kind: whatwg.NodeKind
     /// An element's name: lower case, but as SVG spells it in SVG (`linearGradient`).
     pub name: str = ""
     /// An element's attributes in order, names in lower case (as SVG spells them in foreign
@@ -32,27 +32,27 @@ pub struct html.Node {
 }
 
 /// A parsed document: its nodes, node `0` the root.
-pub struct html.Doc {
-    priv nodes: Vec<html.Node>
+pub struct whatwg.Doc {
+    priv nodes: Vec<whatwg.Node>
 }
 
 /// The root: node `0`.
-pub fn html.Doc.root(d: html.Doc) -> u64 { 0 }
+pub fn whatwg.Doc.root(d: whatwg.Doc) -> u64 { 0 }
 
 /// How many nodes the document has.
-pub fn html.Doc.len(d: html.Doc) -> u64 { d.nodes.len() }
+pub fn whatwg.Doc.len(d: whatwg.Doc) -> u64 { d.nodes.len() }
 
 /// Node `id`.
-pub fn html.Doc.node(d: html.Doc, id: u64) -> view html.Node from { d } { d.nodes[id] }
+pub fn whatwg.Doc.node(d: whatwg.Doc, id: u64) -> view whatwg.Node from { d } { d.nodes[id] }
 
 /// What node `id` is.
-pub fn html.Doc.kind(d: html.Doc, id: u64) -> html.NodeKind { d.nodes[id].kind }
+pub fn whatwg.Doc.kind(d: whatwg.Doc, id: u64) -> whatwg.NodeKind { d.nodes[id].kind }
 
 /// Element `id`'s name, or `""`.
-pub fn html.Doc.name(d: html.Doc, id: u64) -> str { d.nodes[id].name.clone() }
+pub fn whatwg.Doc.name(d: whatwg.Doc, id: u64) -> str { d.nodes[id].name.clone() }
 
 /// Element `id`'s attribute `name` (lower case), if it has it.
-pub fn html.Doc.attr(d: html.Doc, id: u64, name: str) -> Option<str> {
+pub fn whatwg.Doc.attr(d: whatwg.Doc, id: u64, name: str) -> Option<str> {
     for (k, v) in d.nodes[id].attrs {
         if k == name { return .Some(v.clone()) }
     }
@@ -60,13 +60,13 @@ pub fn html.Doc.attr(d: html.Doc, id: u64, name: str) -> Option<str> {
 }
 
 /// Node `id`'s children, in order.
-pub fn html.Doc.children(d: html.Doc, id: u64) -> Vec<u64> { d.nodes[id].children.clone() }
+pub fn whatwg.Doc.children(d: whatwg.Doc, id: u64) -> Vec<u64> { d.nodes[id].children.clone() }
 
 /// Node `id`'s parent (the root's is itself).
-pub fn html.Doc.parent(d: html.Doc, id: u64) -> u64 { d.nodes[id].parent }
+pub fn whatwg.Doc.parent(d: whatwg.Doc, id: u64) -> u64 { d.nodes[id].parent }
 
 /// The elements under `id`, in document order, `id` not included.
-pub fn html.Doc.descendants(d: html.Doc, id: u64) -> Vec<u64> {
+pub fn whatwg.Doc.descendants(d: whatwg.Doc, id: u64) -> Vec<u64> {
     let out: Vec<u64> = []
     let stack: Vec<u64> = []
     let kids = d.nodes[id].children
@@ -82,10 +82,10 @@ pub fn html.Doc.descendants(d: html.Doc, id: u64) -> Vec<u64> {
 }
 
 /// Every element, in document order.
-pub fn html.Doc.elements(d: html.Doc) -> Vec<u64> { d.descendants(0) }
+pub fn whatwg.Doc.elements(d: whatwg.Doc) -> Vec<u64> { d.descendants(0) }
 
 /// The first element named `name`, if there is one.
-pub fn html.Doc.first(d: html.Doc, name: str) -> Option<u64> {
+pub fn whatwg.Doc.first(d: whatwg.Doc, name: str) -> Option<u64> {
     for e in d.elements() { if d.nodes[e].name == name { return .Some(e) } }
     .None
 }
@@ -94,7 +94,7 @@ pub fn html.Doc.first(d: html.Doc, name: str) -> Option<u64> {
 
 /// The tree being built: the nodes, and the open elements (root first).
 priv struct Builder {
-    nodes: Vec<html.Node>
+    nodes: Vec<whatwg.Node>
     open: Vec<u64>
     head: u64 = 0
     body: u64 = 0
@@ -103,7 +103,7 @@ priv struct Builder {
     markers: bool = false
 }
 
-priv fn add(mut t: Builder, parent: u64, move n: html.Node) -> u64 {
+priv fn add(mut t: Builder, parent: u64, move n: whatwg.Node) -> u64 {
     let id = t.nodes.len()
     n.parent = parent
     t.nodes.push(move n)
@@ -112,7 +112,7 @@ priv fn add(mut t: Builder, parent: u64, move n: html.Node) -> u64 {
 }
 
 /// Adds `n` to `parent` just before child `before`.
-priv fn add_before(mut t: Builder, parent: u64, before: u64, move n: html.Node) -> u64 {
+priv fn add_before(mut t: Builder, parent: u64, before: u64, move n: whatwg.Node) -> u64 {
     let id = t.nodes.len()
     n.parent = parent
     t.nodes.push(move n)
@@ -161,7 +161,7 @@ priv fn is_open(t: Builder, name: str) -> bool {
 /// The `html` element, made if there's none yet.
 priv fn ensure_html(mut t: Builder) -> u64 {
     if t.html_el != 0 { return t.html_el }
-    let id = add(mut t, 0, html.Node { kind: .Element, name: "html" })
+    let id = add(mut t, 0, whatwg.Node { kind: .Element, name: "html" })
     t.html_el = id
     t.open = [0, id]
     id
@@ -171,7 +171,7 @@ priv fn ensure_html(mut t: Builder) -> u64 {
 priv fn ensure_head(mut t: Builder) -> u64 {
     let h = ensure_html(mut t)
     if t.head != 0 { return t.head }
-    let id = add(mut t, h, html.Node { kind: .Element, name: "head" })
+    let id = add(mut t, h, whatwg.Node { kind: .Element, name: "head" })
     t.head = id
     id
 }
@@ -182,7 +182,7 @@ priv fn ensure_body(mut t: Builder) -> u64 {
     if t.body != 0 { return t.body }
     let h = ensure_html(mut t)
     let _ = ensure_head(mut t)
-    let id = add(mut t, h, html.Node { kind: .Element, name: "body" })
+    let id = add(mut t, h, whatwg.Node { kind: .Element, name: "body" })
     t.body = id
     t.open = [0, h, id]
     id
@@ -205,7 +205,7 @@ priv fn is_heading_name(name: str) -> bool { name.len() == 2 && name.byte(0) == 
 
 /// Void elements: the ones `spec.blood` knows, and the obsolete ones a page may still hold.
 priv fn is_void(name: str) -> bool {
-    if html.element(name) is .Some(e) && e.holds == .Nothing { return true }
+    if whatwg.element(name) is .Some(e) && e.holds == .Nothing { return true }
     name == "keygen" || name == "param" || name == "frame" || name == "basefont" || name == "bgsound" || name == "image"
 }
 
@@ -220,7 +220,7 @@ priv fn breaks_foreign(name: str) -> bool {
 priv fn in_table_context(name: str) -> bool { name == "table" || name == "tbody" || name == "thead" || name == "tfoot" || name == "tr" }
 
 /// Puts `n` where misplaced table content goes: just before the innermost open `table`.
-priv fn foster(mut t: Builder, move n: html.Node) -> u64 {
+priv fn foster(mut t: Builder, move n: whatwg.Node) -> u64 {
     let table = loop (k: u64 = t.open.len()) {
         if k <= 1 { break 0u64 }
         if t.nodes[t.open[k - 1]].name == "table" { break t.open[k - 1] }
@@ -242,7 +242,7 @@ priv fn add_text(mut t: Builder, s: str) {
     let cur = top(t)
     let only_marks = t.markers && only_markers(s)
     if in_table_context(t.nodes[cur].name) && !blank && !only_marks {
-        let _ = foster(mut t, html.Node { kind: .Text, text: s.clone() })
+        let _ = foster(mut t, whatwg.Node { kind: .Text, text: s.clone() })
         return
     }
     let kids = t.nodes[cur].children
@@ -253,7 +253,7 @@ priv fn add_text(mut t: Builder, s: str) {
             return
         }
     }
-    let _ = add(mut t, cur, html.Node { kind: .Text, text: s.clone() })
+    let _ = add(mut t, cur, whatwg.Node { kind: .Text, text: s.clone() })
 }
 
 /// Opens element `name` in the current node (or fostered before a table), and answers it.
@@ -261,7 +261,7 @@ priv fn open_element(mut t: Builder, name: str, attrs: Vec<(str, str)>, foreign:
     let cur = top(t)
     let cur_name = t.nodes[cur].name
     let table_ok = name == "caption" || name == "colgroup" || name == "col" || name == "tbody" || name == "thead" || name == "tfoot" || name == "tr" || name == "td" || name == "th" || name == "script" || name == "style" || name == "template" || name == "form"
-    let n = html.Node { kind: .Element, name: name.clone(), attrs: attrs.clone(), foreign }
+    let n = whatwg.Node { kind: .Element, name: name.clone(), attrs: attrs.clone(), foreign }
     let id = if in_table_context(cur_name) && !table_ok && !foreign { foster(mut t, move n) } else { add(mut t, cur, move n) }
     if push { t.open.push(id) }
     id
@@ -275,7 +275,7 @@ priv fn tree_start(mut t: Builder, name_in: str, orig: str, attrs: Vec<(str, str
         if breaks_foreign(name) {
             while t.open.len() > 1 && t.nodes[top(t)].foreign { pop(mut t) }
         } else {
-            let svg = !(t.nodes[top(t)].name == "math" || html.math_element(name).is_some())
+            let svg = !(t.nodes[top(t)].name == "math" || whatwg.math_element(name).is_some())
             let fname = if svg { svg_case(orig) } else { name.clone() }
             let _ = open_element(mut t, fname, attrs, true, !self_closing)
             return
@@ -297,7 +297,7 @@ priv fn tree_start(mut t: Builder, name_in: str, orig: str, attrs: Vec<(str, str
     }
     if t.body == 0 && head_element(name) {
         let h = ensure_head(mut t)
-        let id = add(mut t, h, html.Node { kind: .Element, name: name.clone(), attrs: attrs.clone() })
+        let id = add(mut t, h, whatwg.Node { kind: .Element, name: name.clone(), attrs: attrs.clone() })
         if !is_void(name) { t.open = [0, t.html_el, h, id] }
         return
     }
@@ -418,7 +418,7 @@ priv fn raw_element(name: str) -> bool {
 }
 
 /// `src` as a tree.
-pub fn html.parse(input: str) -> html.Doc { parse_doc(input, false) }
+pub fn whatwg.parse(input: str) -> whatwg.Doc { parse_doc(input, false) }
 
 /// Whether `s` is lens markers (`lens.blood`) and whitespace.
 priv fn only_markers(s: str) -> bool {
@@ -431,12 +431,12 @@ priv fn only_markers(s: str) -> bool {
 }
 
 /// A template's source, its holes and blocks marked, parsed as a page is.
-priv fn parse_marked(src: str) -> html.Doc { parse_doc(src, true) }
+priv fn parse_marked(src: str) -> whatwg.Doc { parse_doc(src, true) }
 
-priv fn parse_doc(input: str, markers: bool) -> html.Doc {
+priv fn parse_doc(input: str, markers: bool) -> whatwg.Doc {
     // HTML reads CR LF, and a lone CR, as LF.
     let src = if input.contains("\r") { input.replace("\r\n", "\n").replace("\r", "\n") } else { input.clone() }
-    let t = Builder { nodes: [html.Node { kind: .Root }], open: [0], markers }
+    let t = Builder { nodes: [whatwg.Node { kind: .Root }], open: [0], markers }
     let n = src.len()
     let i: u64 = 0
     let text_start: u64 = 0
@@ -444,18 +444,18 @@ priv fn parse_doc(input: str, markers: bool) -> html.Doc {
         let rel = (try src.find_from("<", i)).ok() ?? n
         let at = rel
         if at >= n { break }
-        let m = html.markup_at(src, at)
+        let m = whatwg.markup_at(src, at)
         if m is .Text {
             i = at + 1
             continue
         }
-        if at > text_start { add_text(mut t, html.decode(src[text_start..at].clone())) }
+        if at > text_start { add_text(mut t, whatwg.decode(src[text_start..at].clone())) }
         match m {
             .Comment { end } => {
                 let body = src[at..end]
                 let text = if body.starts_with("<!--") { body[4..std.num.max(4, body.len() - (if body.ends_with("-->") { 3 } else { 0 }))].clone() } else { "" }
                 let parent = top(t)
-                let _ = add(mut t, parent, html.Node { kind: .Comment, text })
+                let _ = add(mut t, parent, whatwg.Node { kind: .Comment, text })
                 i = end
             },
             .Declaration { end } => i = end,
@@ -479,12 +479,12 @@ priv fn parse_doc(input: str, markers: bool) -> html.Doc {
                     if is_raw || is_rc {
                         let close = close_tag_start(src, end, name)
                         let body = src[end..close]
-                        let text = if is_rc { html.decode(body) } else { body.clone() }
+                        let text = if is_rc { whatwg.decode(body) } else { body.clone() }
                         // A newline right after `<textarea>` isn't part of it.
                         let text2 = if name == "textarea" && text.starts_with("\n") { text[1..text.len()].clone() } else { text }
                         if !text2.is_empty() {
                             let parent = top(t)
-                            let _ = add(mut t, parent, html.Node { kind: .Text, text: text2 })
+                            let _ = add(mut t, parent, whatwg.Node { kind: .Text, text: text2 })
                         }
                         tree_end(mut t, name)
                         i = close_tag_end(src, end, name)
@@ -497,33 +497,33 @@ priv fn parse_doc(input: str, markers: bool) -> html.Doc {
         }
         text_start = i
     }
-    if n > text_start { add_text(mut t, html.decode(src[text_start..n])) }
+    if n > text_start { add_text(mut t, whatwg.decode(src[text_start..n])) }
     let _ = ensure_body(mut t)
-    html.Doc { nodes: std.mem.take(mut t.nodes) }
+    whatwg.Doc { nodes: std.mem.take(mut t.nodes) }
 }
 
 /// Node `id` as markup: text escaped, attribute values quoted, void elements without an end
 /// tag, raw text (`script`, `style`) as it stands.
-pub fn html.Doc.outer_html(d: html.Doc, id: u64) -> str {
+pub fn whatwg.Doc.outer_html(d: whatwg.Doc, id: u64) -> str {
     let out = std.bytes.Bytes.new()
     write_node(d, id, mut out)
     out.to_str() ?? ""
 }
 
 /// What node `id` holds, as markup.
-pub fn html.Doc.inner_html(d: html.Doc, id: u64) -> str {
+pub fn whatwg.Doc.inner_html(d: whatwg.Doc, id: u64) -> str {
     let out = std.bytes.Bytes.new()
     for c in d.nodes[id].children { write_node(d, c, mut out) }
     out.to_str() ?? ""
 }
 
-priv fn write_node(d: html.Doc, id: u64, mut out: std.bytes.Bytes) {
+priv fn write_node(d: whatwg.Doc, id: u64, mut out: std.bytes.Bytes) {
     let n = d.nodes[id]
     match n.kind {
         .Root => for c in n.children { write_node(d, c, mut out) },
         .Text => {
             let p = d.nodes[n.parent].name
-            if raw_element(p) && !d.nodes[n.parent].foreign { out.push_str(n.text) } else { html.escape_into(mut out, n.text) }
+            if raw_element(p) && !d.nodes[n.parent].foreign { out.push_str(n.text) } else { whatwg.escape_into(mut out, n.text) }
         },
         .Comment => {
             out.push_str("<!--")
@@ -534,7 +534,7 @@ priv fn write_node(d: html.Doc, id: u64, mut out: std.bytes.Bytes) {
             out.push_str("<${n.name}")
             for (k, v) in n.attrs {
                 out.push_str(" ${k}=\"")
-                html.escape_into(mut out, v)
+                whatwg.escape_into(mut out, v)
                 out.push_str("\"")
             }
             if n.foreign && n.children.is_empty() {

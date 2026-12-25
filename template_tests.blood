@@ -1,44 +1,44 @@
-namespace html
+namespace whatwg
 
-@derive(html.Inline)
-@html.Inline(src: "<a href=\"{{url}}\">{{name}}</a>")
-pub struct html.TestLink {
+@derive(whatwg.Inline)
+@whatwg.Inline(src: "<a href=\"{{url}}\">{{name}}</a>")
+pub struct whatwg.TestLink {
     name: str
-    url: html.Url
+    url: whatwg.Url
 }
 
-@derive(html.Item)
-@html.Item(src: """
+@derive(whatwg.Item)
+@whatwg.Item(src: """
     <li class="client"><strong>{{name}}</strong>{{#if beta}} <span class="beta">beta</span>{{else}} <span>stable</span>{{/if}}
     <ol>{{#each steps as s}}<li>{{s}}</li>{{/each}}</ol>
     <p>See {{doc}}, {{count}} tries, <a href="{{base}}health">health</a>.</p></li>
     """)
-pub struct html.TestClient {
+pub struct whatwg.TestClient {
     name: str
     beta: bool
     steps: Vec<str>
-    doc: html.TestLink
+    doc: whatwg.TestLink
     count: u64
-    base: html.Url
+    base: whatwg.Url
 }
 
-@derive(html.Template)
-@html.Template(src: """
+@derive(whatwg.Template)
+@whatwg.Template(src: """
     <ul>{{#each clients as c}}{{c}}{{/each}}</ul><p hidden="{{quiet}}">{{#each groups as g}}{{g.title}}:{{#each g.items as i}} {{i}}{{/each}};{{/each}}</p>
     """)
-pub struct html.TestList {
-    clients: Vec<html.TestClient>
+pub struct whatwg.TestList {
+    clients: Vec<whatwg.TestClient>
     quiet: bool
-    groups: Vec<html.TestGroup>
+    groups: Vec<whatwg.TestGroup>
 }
 
-pub struct html.TestGroup {
+pub struct whatwg.TestGroup {
     title: str
     items: Vec<str>
 }
 
-@derive(html.Document)
-@html.Document(src: """
+@derive(whatwg.Document)
+@whatwg.Document(src: """
 <!doctype html>
 <html lang="en">
 <head>
@@ -54,86 +54,86 @@ body { margin: 0 }
 </body>
 </html>
 """)
-pub struct html.TestPage {
+pub struct whatwg.TestPage {
     title: str
-    content: html.SafeHtml
+    content: whatwg.SafeHtml
 }
 
-priv fn url(s: str) -> html.Url { html.Url.parse(s) ?? html.Url { text: "" } }
+priv fn url(s: str) -> whatwg.Url { whatwg.Url.parse(s) ?? whatwg.Url { text: "" } }
 
 test "template: holes, blocks, nested templates and escaping" {
-    let c = html.TestClient {
+    let c = whatwg.TestClient {
         name: "<opencode>",
         beta: true,
         steps: ["add", "a & b"],
-        doc: html.TestLink { name: "docs", url: url("https://x.dev/?a=1&b=\"2\"") },
+        doc: whatwg.TestLink { name: "docs", url: url("https://x.dev/?a=1&b=\"2\"") },
         count: 3,
         base: url("https://rss.dev/"),
     }
-    let out = html.render_items(c)
+    let out = whatwg.render_items(c)
     assert out.as_str() == "<li class=\"client\"><strong>&lt;opencode&gt;</strong> <span class=\"beta\">beta</span>\n<ol><li>add</li><li>a &amp; b</li></ol>\n<p>See <a href=\"https://x.dev/?a=1&amp;b=&quot;2&quot;\">docs</a>, 3 tries, <a href=\"https://rss.dev/health\">health</a>.</p></li>"
 }
 
 test "template: lists of templates, nested each, a boolean attribute" {
-    let one = html.TestClient { name: "a", beta: false, steps: [], doc: html.TestLink { name: "d", url: url("/d") }, count: 0, base: url("/") }
-    let list = html.TestList {
+    let one = whatwg.TestClient { name: "a", beta: false, steps: [], doc: whatwg.TestLink { name: "d", url: url("/d") }, count: 0, base: url("/") }
+    let list = whatwg.TestList {
         clients: [one],
         quiet: true,
-        groups: [html.TestGroup { title: "x", items: ["1", "2"] }, html.TestGroup { title: "y", items: [] }],
+        groups: [whatwg.TestGroup { title: "x", items: ["1", "2"] }, whatwg.TestGroup { title: "y", items: [] }],
     }
-    let out = html.render(list).into_str()
+    let out = whatwg.render(list).into_str()
     assert out.starts_with("<ul><li class=\"client\"><strong>a</strong> <span>stable</span>")
     assert out.ends_with("</li></ul><p hidden>x: 1 2;y:;</p>")
-    let shown = html.TestList { clients: [], quiet: false, groups: [] }
-    assert html.render(shown).as_str() == "<ul></ul><p></p>"
+    let shown = whatwg.TestList { clients: [], quiet: false, groups: [] }
+    assert whatwg.render(shown).as_str() == "<ul></ul><p></p>"
 }
 
 test "template: a document" {
-    let page = html.TestPage { title: "A & B", content: html.SafeHtml.trusted("<p>hi</p>") }
-    assert html.render_page(page).as_str() == "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>A &amp; B</title>\n<style>\nbody { margin: 0 }\n</style>\n</head>\n<body>\n\n<main><p>hi</p></main>\n</body>\n</html>"
+    let page = whatwg.TestPage { title: "A & B", content: whatwg.SafeHtml.trusted("<p>hi</p>") }
+    assert whatwg.render_page(page).as_str() == "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>A &amp; B</title>\n<style>\nbody { margin: 0 }\n</style>\n</head>\n<body>\n\n<main><p>hi</p></main>\n</body>\n</html>"
 }
 
 @derive(Copy, Eq)
-pub enum html.TestStage {
+pub enum whatwg.TestStage {
     Beta
     Stable
     Gone
 }
 
-@derive(html.Inline)
-@html.Inline(src: """
+@derive(whatwg.Inline)
+@whatwg.Inline(src: """
     {{name}}{{#if version as v}} v{{v}}{{else}} (no release){{/if}}{{#if note as n}}: <em>{{n.text}}</em>{{/if}}
     {{#match stage}}
       {{#case Beta}}<b>beta</b>{{#case Stable}}stable{{else}}<s>gone</s>
     {{/match}}
     """)
-pub struct html.TestProject {
+pub struct whatwg.TestProject {
     name: str
     version: Option<u64>
-    note: Option<html.TestNote>
-    stage: html.TestStage
+    note: Option<whatwg.TestNote>
+    stage: whatwg.TestStage
 }
 
-pub struct html.TestNote {
+pub struct whatwg.TestNote {
     text: str
 }
 
 test "template: Option and enum blocks" {
-    let a = html.TestProject { name: "a", version: .Some(2), note: .Some(html.TestNote { text: "<new>" }), stage: .Beta }
-    assert html.render(a).as_str() == "a v2: <em>&lt;new&gt;</em>\n<b>beta</b>"
-    let b = html.TestProject { name: "b", version: .None, note: .None, stage: .Stable }
-    assert html.render(b).as_str() == "b (no release)\nstable"
-    let c = html.TestProject { name: "c", version: .None, note: .None, stage: .Gone }
-    assert html.render(c).as_str() == "c (no release)\n<s>gone</s>\n"
+    let a = whatwg.TestProject { name: "a", version: .Some(2), note: .Some(whatwg.TestNote { text: "<new>" }), stage: .Beta }
+    assert whatwg.render(a).as_str() == "a v2: <em>&lt;new&gt;</em>\n<b>beta</b>"
+    let b = whatwg.TestProject { name: "b", version: .None, note: .None, stage: .Stable }
+    assert whatwg.render(b).as_str() == "b (no release)\nstable"
+    let c = whatwg.TestProject { name: "c", version: .None, note: .None, stage: .Gone }
+    assert whatwg.render(c).as_str() == "c (no release)\n<s>gone</s>\n"
 }
 
-pub struct html.TestRow {
+pub struct whatwg.TestRow {
     name: str
     count: u64
 }
 
-@derive(html.Template)
-@html.Template(src: """
+@derive(whatwg.Template)
+@whatwg.Template(src: """
     <table><caption>Feeds</caption><colgroup><col span="2"></colgroup>
     <thead><tr><th scope="col">Feed</th><th scope="col">Items</th></tr></thead>
     <tbody>{{#each rows as r}}<tr><td>{{r.name}}</td><td>{{r.count}}</td></tr>{{/each}}</tbody></table>
@@ -149,9 +149,9 @@ pub struct html.TestRow {
     <p><ins datetime="2026-12-23">new</ins> <data value="7">seven</data> <bdo dir="rtl">abc</bdo></p>
     <script src="/app.js" defer></script><script>window.x = 1 < 2;</script>
     """)
-pub struct html.TestForm {
-    rows: Vec<html.TestRow>
-    action: html.Url
+pub struct whatwg.TestForm {
+    rows: Vec<whatwg.TestRow>
+    action: whatwg.Url
     feed: str
     choices: Vec<str>
     note: str
@@ -159,15 +159,15 @@ pub struct html.TestForm {
 }
 
 test "template: tables, forms, media, details and scripts" {
-    let f = html.TestForm {
-        rows: [html.TestRow { name: "xkcd", count: 3 }, html.TestRow { name: "<HN>", count: 10 }],
+    let f = whatwg.TestForm {
+        rows: [whatwg.TestRow { name: "xkcd", count: 3 }, whatwg.TestRow { name: "<HN>", count: 10 }],
         action: url("/watch"),
         feed: "https://x.dev/?a=1&b=2",
         choices: ["1m", "1h"],
         note: "</textarea><script>",
         busy: false,
     }
-    let out = html.render(f).into_str()
+    let out = whatwg.render(f).into_str()
     assert out.contains("<tbody><tr><td>xkcd</td><td>3</td></tr><tr><td>&lt;HN&gt;</td><td>10</td></tr></tbody>")
     assert out.contains("<form action=\"/watch\" method=\"post\">")
     assert out.contains("value=\"https://x.dev/?a=1&amp;b=2\" required>")
@@ -175,12 +175,12 @@ test "template: tables, forms, media, details and scripts" {
     assert out.contains("<textarea name=\"note\" rows=\"3\">&lt;/textarea&gt;&lt;script&gt;</textarea>")
     assert out.contains("<button type=\"submit\">Watch</button>")
     assert out.contains("<script>window.x = 1 < 2;</script>")
-    let busy = html.TestForm { rows: [], action: url("/w"), feed: "", choices: [], note: "", busy: true }
-    assert html.render(busy).as_str().contains("<button type=\"submit\" disabled>Watch</button>")
+    let busy = whatwg.TestForm { rows: [], action: url("/w"), feed: "", choices: [], note: "", busy: true }
+    assert whatwg.render(busy).as_str().contains("<button type=\"submit\" disabled>Watch</button>")
 }
 
-@derive(html.Template)
-@html.Template(src: """
+@derive(whatwg.Template)
+@whatwg.Template(src: """
     <figure><svg viewBox="0 0 24 24" width="24" height="24"><title>{{label}}</title><defs><linearGradient id="g"><stop offset="0" stop-color="red"/></linearGradient></defs><a href="{{link}}"><path d="M0 0L24 24" stroke="url(#g)"/></a></svg><figcaption>{{label}}</figcaption></figure>
     <p><math display="block"><mfrac><mi>x</mi><mn>{{n}}</mn></mfrac></math></p>
     <noscript><p>Turn on JavaScript.</p></noscript>
@@ -188,23 +188,23 @@ test "template: tables, forms, media, details and scripts" {
     <object data="/a.pdf" type="application/pdf"><p>No PDF.</p></object><p><embed src="/a.swf" type="application/x-shockwave-flash"></p>
     <dl><dt>A</dt><dd>1</dd>{{#each terms as t}}<dt>{{t}}</dt><dd>?</dd>{{/each}}</dl>
     """)
-pub struct html.TestForeign {
+pub struct whatwg.TestForeign {
     label: str
-    link: html.Url
+    link: whatwg.Url
     n: u64
     terms: Vec<str>
 }
 
 test "template: SVG, MathML, noscript, template, object and embed" {
-    let f = html.TestForeign { label: "<Up>", link: url("/up"), n: 2, terms: ["B"] }
-    let out = html.render(f).into_str()
+    let f = whatwg.TestForeign { label: "<Up>", link: url("/up"), n: 2, terms: ["B"] }
+    let out = whatwg.render(f).into_str()
     assert out.contains("<svg viewBox=\"0 0 24 24\" width=\"24\" height=\"24\"><title>&lt;Up&gt;</title><defs><linearGradient id=\"g\"><stop offset=\"0\" stop-color=\"red\"/></linearGradient></defs><a href=\"/up\"><path d=\"M0 0L24 24\" stroke=\"url(#g)\"/></a></svg><figcaption>&lt;Up&gt;</figcaption></figure>")
     assert out.contains("<math display=\"block\"><mfrac><mi>x</mi><mn>2</mn></mfrac></math>")
     assert out.contains("<dl><dt>A</dt><dd>1</dd><dt>B</dt><dd>?</dd></dl>")
 }
 
-@derive(html.Document)
-@html.Document(src: """
+@derive(whatwg.Document)
+@whatwg.Document(src: """
     <!doctype html>
     <html lang="ja"><head><title>{{title}}</title></head>
     <body><main id="top-of-page"><hgroup><h1>{{title}}</h1><p>Subtitle</p></hgroup>
@@ -217,31 +217,31 @@ test "template: SVG, MathML, noscript, template, object and embed" {
     <p><map name="m"><area alt="A" href="/a" shape="rect" coords="0,0,1,1"></map><my-card heading="{{title}}" size="2"><slot name="x"></slot></my-card></p>
     </main></body></html>
     """)
-pub struct html.TestRefs {
+pub struct whatwg.TestRefs {
     title: str
 }
 
 test "template: references, ruby, hgroup, grouped dl, map and custom elements" {
-    let out = html.render_page(html.TestRefs { title: "<T>" }).into_str()
+    let out = whatwg.render_page(whatwg.TestRefs { title: "<T>" }).into_str()
     assert out.contains("<h1>&lt;T&gt;</h1>")
     assert out.contains("<my-card heading=\"&lt;T&gt;\" size=\"2\"><slot name=\"x\"></slot></my-card>")
     assert out.contains("<dl><div><dt>A</dt><dd>1</dd></div><div><dt>B</dt><dd>2</dd></div></dl>")
 }
 
-@derive(Copy, html.Inline)
-@html.Inline(src: """
+@derive(Copy, whatwg.Inline)
+@whatwg.Inline(src: """
     <input type="{{kind}}" name="q" dir="{{dir}}" aria-invalid="{{bad}}"><button type="{{button}}" formmethod="{{method}}">Go</button><img src="/i.png" alt="" loading="{{loading}}">
     """)
-pub struct html.TestEnums {
-    kind: html.InputType
-    dir: html.Dir
+pub struct whatwg.TestEnums {
+    kind: whatwg.InputType
+    dir: whatwg.Dir
     bad: bool
-    button: html.ButtonType
-    method: html.FormMethod
-    loading: html.Loading
+    button: whatwg.ButtonType
+    method: whatwg.FormMethod
+    loading: whatwg.Loading
 }
 
 test "template: enums and bools in attributes with a fixed set of values" {
-    let e = html.TestEnums { kind: .DatetimeLocal, dir: .Rtl, bad: true, button: .Submit, method: .Post, loading: .Lazy }
-    assert html.render(e).as_str() == "<input type=\"datetime-local\" name=\"q\" dir=\"rtl\" aria-invalid=\"true\"><button type=\"submit\" formmethod=\"post\">Go</button><img src=\"/i.png\" alt=\"\" loading=\"lazy\">"
+    let e = whatwg.TestEnums { kind: .DatetimeLocal, dir: .Rtl, bad: true, button: .Submit, method: .Post, loading: .Lazy }
+    assert whatwg.render(e).as_str() == "<input type=\"datetime-local\" name=\"q\" dir=\"rtl\" aria-invalid=\"true\"><button type=\"submit\" formmethod=\"post\">Go</button><img src=\"/i.png\" alt=\"\" loading=\"lazy\">"
 }

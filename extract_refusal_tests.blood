@@ -1,7 +1,7 @@
-/// What `@derive(html.Extract)` refuses, run on a schema built here: a struct with one field of
+/// What `@derive(whatwg.Extract)` refuses, run on a schema built here: a struct with one field of
 /// type `ty` (0 str, 1 bool, 2 u64, 3 Url, 4 Vec<str>, 5 SafeHtml, 6 Option<Url>, 7 Plain (a
 /// struct that doesn't derive it), 8 Dir (`Ltr`, `Rtl`, `Sideways`), 9 u32).
-namespace html
+namespace whatwg
 
 priv fn xinfo(name: str, path: str, move shape: std.meta.DefShape) -> std.meta.DefInfo {
     std.meta.DefInfo { name: name.clone(), has_origin: true, shape, path: path.clone(), generic_path: "", type_args: [], doc: "" }
@@ -13,16 +13,16 @@ priv fn xschema(ty: u64, select: str, attr: str) -> std.meta.Schema {
     let field = std.meta.Field { name: "f", ty: std.meta.Ty { id: ty }, born: "f", attrs, refined: .None }
     let defs: Vec<std.meta.DefInfo> = [
         xinfo("Page", "test.Page", .Struct { linear: false, fields: [field] }),
-        xinfo("Extract", "html.Extract", .Trait { fns: [] }),
-        xinfo("Url", "html.Url", .Struct { linear: false, fields: [] }),
+        xinfo("Extract", "whatwg.Extract", .Trait { fns: [] }),
+        xinfo("Url", "whatwg.Url", .Struct { linear: false, fields: [] }),
         xinfo("Vec", "std.Vec", .Struct { linear: false, fields: [] }),
-        xinfo("SafeHtml", "html.SafeHtml", .Struct { linear: false, fields: [] }),
+        xinfo("SafeHtml", "whatwg.SafeHtml", .Struct { linear: false, fields: [] }),
         xinfo("Option", "std.Option", .Enum { linear: false, variants: [] }),
         xinfo("Plain", "test.Plain", .Struct { linear: false, fields: [] }),
         xinfo("Dir", "test.Dir", .Enum { linear: false, variants: [std.meta.Variant { name: "Ltr", fields: [], attrs: [] }, std.meta.Variant { name: "Rtl", fields: [], attrs: [] }, std.meta.Variant { name: "Sideways", fields: [], attrs: [] }] }),
     ]
     let uses: Vec<std.meta.Def> = []
-    for h in ["html.ex_nodes", "html.ex_texts", "html.ex_attrs", "html.ex_urls", "html.ex_u64s", "html.ex_i64s", "html.ex_has", "html.ex_any", "html.ex_each", "html.first", "html.first_str", "html.is_some", "html.unwrap_some"] {
+    for h in ["whatwg.ex_nodes", "whatwg.ex_texts", "whatwg.ex_attrs", "whatwg.ex_urls", "whatwg.ex_u64s", "whatwg.ex_i64s", "whatwg.ex_has", "whatwg.ex_any", "whatwg.ex_each", "whatwg.first", "whatwg.first_str", "whatwg.is_some", "whatwg.unwrap_some"] {
         uses.push(std.meta.Def { id: defs.len() })
         defs.push(xinfo(h, h, .Other))
     }
@@ -51,7 +51,7 @@ priv fn xschema(ty: u64, select: str, attr: str) -> std.meta.Schema {
 
 priv fn xrefusal(ty: u64, select: str, attr: str = "") -> str {
     try {
-        let _ = html.derive_extract(xschema(ty, select, attr))?
+        let _ = whatwg.derive_extract(xschema(ty, select, attr))?
         ""
     } catch {
         std.meta.Refused { reason, .. } => reason.clone(),
@@ -81,18 +81,18 @@ test "extract refusals: selectors" {
     assert xrefusal(0, "form form").contains("<form> can't be inside <form>")
     assert xrefusal(0, "input[type=bogus]").contains("never matches: `type` is one of")
     assert xrefusal(0, "p >").contains("a combinator with nothing after it")
-    assert xrefusal(0, "").contains("needs `@html.Extract(select:")
+    assert xrefusal(0, "").contains("needs `@whatwg.Extract(select:")
 }
 
 test "extract refusals: types" {
-    assert xrefusal(0, "a", "href").contains("`href` is a URL: read it as an `html.Url`")
+    assert xrefusal(0, "a", "href").contains("`href` is a URL: read it as an `whatwg.Url`")
     assert xrefusal(3, "a", "title").contains("`title` isn't a URL attribute")
     assert xrefusal(0, "img", "width").contains("`width` is a number")
     assert xrefusal(2, "input", "checked").contains("`checked` is boolean")
     assert xrefusal(1, "input", "name").contains("`name` isn't a boolean attribute")
     assert xrefusal(0, "p", "href").contains("<p> has no attribute `href`")
     assert xrefusal(5, "div").contains("markup from a page isn't safe")
-    assert xrefusal(7, "div").contains("test.Plain doesn't derive html.Extract")
+    assert xrefusal(7, "div").contains("test.Plain doesn't derive whatwg.Extract")
     assert xrefusal(9, "td").contains("a number is read as a `u64` or `i64`")
     assert xrefusal(8, "html", "dir").contains("variant `Sideways` names none of ltr, rtl, auto")
 }

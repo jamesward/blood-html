@@ -1,9 +1,9 @@
 /// The HTML named character references, generated from the WHATWG list
 /// (https://html.spec.whatwg.org/entities.json) by `tools/entities.py`. Don't edit by hand.
-namespace html
+namespace whatwg
 
 /// Every name that takes a `;`, sorted by byte, without its `&` and `;`.
-pub const html.ENTITY_NAMES: [str; 2125] = [
+pub const whatwg.ENTITY_NAMES: [str; 2125] = [
     "AElig",
     "AMP",
     "Aacute",
@@ -2132,7 +2132,7 @@ pub const html.ENTITY_NAMES: [str; 2125] = [
 ]
 
 /// What each of `ENTITY_NAMES` stands for.
-pub const html.ENTITY_VALUES: [str; 2125] = [
+pub const whatwg.ENTITY_VALUES: [str; 2125] = [
     "\u{c6}",
     "&",
     "\u{c1}",
@@ -4261,7 +4261,7 @@ pub const html.ENTITY_VALUES: [str; 2125] = [
 ]
 
 /// The names a document may also write without the `;` (`&amp`, `&copy`), sorted.
-pub const html.LEGACY_ENTITY_NAMES: [str; 106] = [
+pub const whatwg.LEGACY_ENTITY_NAMES: [str; 106] = [
     "AElig",
     "AMP",
     "Aacute",

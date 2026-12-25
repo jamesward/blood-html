@@ -1,61 +1,61 @@
-/// Writing HTML: escaping, `html.SafeHtml` (markup a program may send as is), `html.Url` (a URL an
+/// Writing HTML: escaping, `whatwg.SafeHtml` (markup a program may send as is), `whatwg.Url` (a URL an
 /// attribute may hold), and the writers templates' generated code calls. Every value a page holds
 /// reaches the output escaped; only a `SafeHtml` reaches it as markup.
-namespace html
+namespace whatwg
 
 /// Markup safe to send as is: what a template wrote, or what the program vouches for with
 /// `SafeHtml.trusted`.
-pub struct html.SafeHtml {
+pub struct whatwg.SafeHtml {
     priv text: str
 }
 
 /// `s` taken as markup as it stands: the one escape hatch, for markup the program itself wrote
 /// (a stylesheet constant, say), never text it was given.
-pub fn html.SafeHtml.trusted(s: str) -> html.SafeHtml { html.SafeHtml { text: s.clone() } }
+pub fn whatwg.SafeHtml.trusted(s: str) -> whatwg.SafeHtml { whatwg.SafeHtml { text: s.clone() } }
 
 /// The markup, without copying.
-pub fn html.SafeHtml.as_str(v: html.SafeHtml) -> view str { v.text[..] }
+pub fn whatwg.SafeHtml.as_str(v: whatwg.SafeHtml) -> view str { v.text[..] }
 
 /// The markup, moved out.
-pub fn html.SafeHtml.into_str(move v: html.SafeHtml) -> str {
-    let html.SafeHtml { text } = move v
+pub fn whatwg.SafeHtml.into_str(move v: whatwg.SafeHtml) -> str {
+    let whatwg.SafeHtml { text } = move v
     text
 }
 
 /// A URL an `href` or `src` may hold: a relative one, or an `http`, `https` or `mailto` one. A
 /// `javascript:` URL, or any other scheme, can't be made into one.
-pub struct html.Url {
+pub struct whatwg.Url {
     priv text: str
 }
 
 /// `s` as a `Url`, if it's relative or its scheme is `http`, `https` or `mailto` (any case), and
 /// it has no control characters or spaces.
-pub fn html.Url.parse(s: str) -> Option<html.Url> {
-    if !html.is_safe_url(s) { return .None }
-    .Some(html.Url { text: s.clone() })
+pub fn whatwg.Url.parse(s: str) -> Option<whatwg.Url> {
+    if !whatwg.is_safe_url(s) { return .None }
+    .Some(whatwg.Url { text: s.clone() })
 }
 
 /// `u` with `rest` appended, when `rest` is relative (`health`, `?q=1`, `#top`) and has no control
 /// characters or spaces; else `u` as it is.
-pub fn html.Url.join(u: html.Url, rest: str) -> html.Url {
-    if !html.is_relative_url(rest) || html.has_space_or_control(rest) { return u.clone() }
-    html.Url { text: "${u.text}${rest}" }
+pub fn whatwg.Url.join(u: whatwg.Url, rest: str) -> whatwg.Url {
+    if !whatwg.is_relative_url(rest) || whatwg.has_space_or_control(rest) { return u.clone() }
+    whatwg.Url { text: "${u.text}${rest}" }
 }
 
 /// The URL, without copying.
-pub fn html.Url.as_str(u: html.Url) -> view str { u.text[..] }
+pub fn whatwg.Url.as_str(u: whatwg.Url) -> view str { u.text[..] }
 
 /// Whether `s` may be a `Url`: relative, or `http:`, `https:` or `mailto:`, with no control
 /// characters or spaces.
-pub fn html.is_safe_url(s: str) -> bool {
-    if html.has_space_or_control(s) { return false }
-    if html.is_relative_url(s) { return true }
+pub fn whatwg.is_safe_url(s: str) -> bool {
+    if whatwg.has_space_or_control(s) { return false }
+    if whatwg.is_relative_url(s) { return true }
     let l = s.lower()
     l.starts_with("http:") || l.starts_with("https:") || l.starts_with("mailto:")
 }
 
 /// Whether `s` has no scheme: no `:` before its first `/`, `?` or `#`.
-pub fn html.is_relative_url(s: str) -> bool {
+pub fn whatwg.is_relative_url(s: str) -> bool {
     for i in 0..s.len() {
         let b = s.byte(i)
         if b == '/' || b == '?' || b == '#' { return true }
@@ -64,7 +64,7 @@ pub fn html.is_relative_url(s: str) -> bool {
     true
 }
 
-priv fn html.has_space_or_control(s: str) -> bool {
+priv fn whatwg.has_space_or_control(s: str) -> bool {
     for i in 0..s.len() {
         let b = s.byte(i)
         if b <= ' ' || b == 0x7f { return true }
@@ -73,7 +73,7 @@ priv fn html.has_space_or_control(s: str) -> bool {
 }
 
 /// Appends `s` escaped for text or a quoted attribute value: `& < > " '` become references.
-pub fn html.escape_into(mut out: std.bytes.Bytes, s: str) {
+pub fn whatwg.escape_into(mut out: std.bytes.Bytes, s: str) {
     let start: u64 = 0
     for i in 0..s.len() {
         let b = s.byte(i)
@@ -85,10 +85,10 @@ pub fn html.escape_into(mut out: std.bytes.Bytes, s: str) {
     if start < s.len() { out.push_str(s[start..s.len()]) }
 }
 
-/// `s` escaped, as `html.escape_into` writes it.
-pub fn html.escape(s: str) -> str {
+/// `s` escaped, as `whatwg.escape_into` writes it.
+pub fn whatwg.escape(s: str) -> str {
     let out = std.bytes.Bytes.new()
-    html.escape_into(mut out, s)
+    whatwg.escape_into(mut out, s)
     out.to_str() ?? ""
 }
 
@@ -98,7 +98,7 @@ pub fn html.escape(s: str) -> str {
 
 /// An `input`'s `type`.
 @derive(Copy, Eq)
-pub enum html.InputType {
+pub enum whatwg.InputType {
     Hidden
     Text
     Search
@@ -125,7 +125,7 @@ pub enum html.InputType {
 
 /// A `form`'s `method`, or a button's `formmethod`.
 @derive(Copy, Eq)
-pub enum html.FormMethod {
+pub enum whatwg.FormMethod {
     Get
     Post
     Dialog
@@ -133,7 +133,7 @@ pub enum html.FormMethod {
 
 /// A `button`'s `type`.
 @derive(Copy, Eq)
-pub enum html.ButtonType {
+pub enum whatwg.ButtonType {
     Submit
     Reset
     Button
@@ -141,7 +141,7 @@ pub enum html.ButtonType {
 
 /// `dir`.
 @derive(Copy, Eq)
-pub enum html.Dir {
+pub enum whatwg.Dir {
     Ltr
     Rtl
     Auto
@@ -149,7 +149,7 @@ pub enum html.Dir {
 
 /// An `img` or `iframe`'s `loading`.
 @derive(Copy, Eq)
-pub enum html.Loading {
+pub enum whatwg.Loading {
     Lazy
     Eager
 }
@@ -157,29 +157,29 @@ pub enum html.Loading {
 // The writers the generated code calls.
 
 /// Appends markup as it stands: a template's own, checked when the program was compiled.
-pub fn html.put_raw(mut out: std.bytes.Bytes, s: str) { out.push_str(s) }
+pub fn whatwg.put_raw(mut out: std.bytes.Bytes, s: str) { out.push_str(s) }
 
 /// Appends `s` escaped.
-pub fn html.put_text(mut out: std.bytes.Bytes, s: str) { html.escape_into(mut out, s) }
+pub fn whatwg.put_text(mut out: std.bytes.Bytes, s: str) { whatwg.escape_into(mut out, s) }
 
-pub fn html.put_u64(mut out: std.bytes.Bytes, n: u64) { out.push_u64(n) }
+pub fn whatwg.put_u64(mut out: std.bytes.Bytes, n: u64) { out.push_u64(n) }
 
-pub fn html.put_i64(mut out: std.bytes.Bytes, n: i64) { out.push_i64(n) }
+pub fn whatwg.put_i64(mut out: std.bytes.Bytes, n: i64) { out.push_i64(n) }
 
 /// Appends `v` as markup.
-pub fn html.put_safe(mut out: std.bytes.Bytes, v: html.SafeHtml) { out.push_str(v.text) }
+pub fn whatwg.put_safe(mut out: std.bytes.Bytes, v: whatwg.SafeHtml) { out.push_str(v.text) }
 
 /// Appends `u` escaped, for an attribute value.
-pub fn html.put_url(mut out: std.bytes.Bytes, u: html.Url) { html.escape_into(mut out, u.text) }
+pub fn whatwg.put_url(mut out: std.bytes.Bytes, u: whatwg.Url) { whatwg.escape_into(mut out, u.text) }
 
 /// How many items `v` holds, for a template's `{{#each}}`.
-pub fn html.count<T>(v: Vec<T>) -> u64 { v.len() }
+pub fn whatwg.count<T>(v: Vec<T>) -> u64 { v.len() }
 
 /// Whether `o` holds a value, for a template's `{{#if}}`.
-pub fn html.is_some<T>(o: Option<T>) -> bool { o.is_some() }
+pub fn whatwg.is_some<T>(o: Option<T>) -> bool { o.is_some() }
 
 /// The value in `o`, for a template's `{{#if o as v}}`, which reads it only when there is one.
-pub fn html.unwrap_some<T: std.Clone>(o: Option<T>) -> T {
+pub fn whatwg.unwrap_some<T: std.Clone>(o: Option<T>) -> T {
     match o {
         .Some(v) => v.clone(),
         .None => {

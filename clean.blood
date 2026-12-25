@@ -1,10 +1,10 @@
-/// Making markup safe to show: `html.clean` keeps what a policy allows and the spec says fits,
-/// and answers an `html.SafeHtml`, which a template may hold.
+/// Making markup safe to show: `whatwg.clean` keeps what a policy allows and the spec says fits,
+/// and answers an `whatwg.SafeHtml`, which a template may hold.
 ///
-///     @derive(Copy, html.Policy)
+///     @derive(Copy, whatwg.Policy)
 ///     pub enum Summary { P, A, Em, Strong, Code, Pre, Ul, Ol, Li, Br, Img, Blockquote }
 ///
-///     let safe = html.clean<Summary>(item.summary_html)
+///     let safe = whatwg.clean<Summary>(item.summary_html)
 ///
 /// A policy is an enum, each variant an element (`H2` is `h2`). The deriver refuses one that
 /// isn't an element, or that a cleaned fragment can't safely hold: `script`, `style`, `iframe`,
@@ -21,11 +21,11 @@
 ///   `mailto`; a number that's a number; a fixed value that's one of its values.
 /// - An `a` without a URL it may keep loses its tag; an `img` without one goes; an `img` without
 ///   `alt` gets `alt=""`. Text where only elements may stand goes.
-namespace html
+namespace whatwg
 
 /// The elements markup may keep when it's cleaned.
-@deriver(html.derive_policy)
-pub trait html.Policy {
+@deriver(whatwg.derive_policy)
+pub trait whatwg.Policy {
     /// Whether element `name` (lower case) is kept.
     fn allows(name: str) -> bool
 }
@@ -46,9 +46,9 @@ priv fn dropped_whole(name: str) -> bool {
     }
 }
 
-/// The deriver of `html.Policy`.
+/// The deriver of `whatwg.Policy`.
 @budget(max_steps: 20000000)
-pub fn html.derive_policy(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+pub fn whatwg.derive_policy(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
     let info = std.meta.def_info(s, s.target)
     let .Enum { linear: false, variants } = info.shape else { fail std.meta.Refused { field: "", reason: "a policy is an enum, a variant for each element it keeps" } }
     let b = std.meta.builder(s)
@@ -57,7 +57,7 @@ pub fn html.derive_policy(s: std.meta.Schema) -> std.meta.DerivePlan fails { std
     for v in variants {
         if !v.fields.is_empty() { fail std.meta.Refused { field: v.name.clone(), reason: "`${v.name}`: a policy's variants carry nothing" } }
         let name = kebab_of(v.name)
-        let known = html.element(name) ?? fail std.meta.Refused { field: v.name.clone(), reason: "`${v.name}`: no element `${name}`" }
+        let known = whatwg.element(name) ?? fail std.meta.Refused { field: v.name.clone(), reason: "`${v.name}`: no element `${name}`" }
         if unsafe_element(name) { fail std.meta.Refused { field: v.name.clone(), reason: "`${v.name}`: a cleaned fragment can't safely hold <${name}>" } }
         let _ = known
         if seen.contains(name) { fail std.meta.Refused { field: v.name.clone(), reason: "`${v.name}`: <${name}> is named twice" } }
@@ -74,20 +74,20 @@ pub fn html.derive_policy(s: std.meta.Schema) -> std.meta.DerivePlan fails { std
 }
 
 /// `src` cleaned by policy `P`.
-pub fn html.clean<P: html.Policy>(src: str) -> html.SafeHtml {
-    let d = html.parse(src)
+pub fn whatwg.clean<P: whatwg.Policy>(src: str) -> whatwg.SafeHtml {
+    let d = whatwg.parse(src)
     d.clean<P>(d.body())
 }
 
 /// Node `id`'s content cleaned by policy `P`, as flow content.
-pub fn html.Doc.clean<P: html.Policy>(d: html.Doc, id: u64) -> html.SafeHtml {
+pub fn whatwg.Doc.clean<P: whatwg.Policy>(d: whatwg.Doc, id: u64) -> whatwg.SafeHtml {
     let out = std.bytes.Bytes.new()
     for c in d.nodes[id].children { clean_node<P>(d, c, .Flow, mut out) }
-    html.SafeHtml { text: out.to_str() ?? "" }
+    whatwg.SafeHtml { text: out.to_str() ?? "" }
 }
 
 /// The `body` element.
-pub fn html.Doc.body(d: html.Doc) -> u64 { d.first("body") ?? 0 }
+pub fn whatwg.Doc.body(d: whatwg.Doc) -> u64 { d.first("body") ?? 0 }
 
 /// Whether an attribute is never kept.
 priv fn never_kept(name: str) -> bool {
@@ -95,19 +95,19 @@ priv fn never_kept(name: str) -> bool {
 }
 
 /// The attributes element `e` keeps of `attrs`, each with a value it may hold.
-priv fn kept_attrs(e: html.Element, attrs: Vec<(str, str)>) -> Vec<(str, str)> {
+priv fn kept_attrs(e: whatwg.Element, attrs: Vec<(str, str)>) -> Vec<(str, str)> {
     let out: Vec<(str, str)> = []
     for (k, v) in attrs {
         if never_kept(k) { continue }
         if !(k == "title" || k == "lang" || k == "dir" || e.attrs.contains(k)) { continue }
-        if e.urls.contains(k) && !html.is_safe_url(v) { continue }
-        if (k == "srcset" || k == "imagesrcset") && !html.is_safe_srcset(v) { continue }
-        let number = html.number_of(e.name, k)
-        if number != .No && !html.is_number(v, number) { continue }
-        let allowed = for (n, vs) in e.values { if n == k { break vs.clone() } } else { html.global_values(k) }
+        if e.urls.contains(k) && !whatwg.is_safe_url(v) { continue }
+        if (k == "srcset" || k == "imagesrcset") && !whatwg.is_safe_srcset(v) { continue }
+        let number = whatwg.number_of(e.name, k)
+        if number != .No && !whatwg.is_number(v, number) { continue }
+        let allowed = for (n, vs) in e.values { if n == k { break vs.clone() } } else { whatwg.global_values(k) }
         if !allowed.is_empty() && !allowed.contains(v.lower()) { continue }
-        if k == "lang" && !html.is_lang(v) { continue }
-        if k == "datetime" && !html.is_datetime(v) { continue }
+        if k == "lang" && !whatwg.is_lang(v) { continue }
+        if k == "datetime" && !whatwg.is_datetime(v) { continue }
         if e.booleans.contains(k) {
             out.push((k.clone(), ""))
             continue
@@ -117,24 +117,24 @@ priv fn kept_attrs(e: html.Element, attrs: Vec<(str, str)>) -> Vec<(str, str)> {
     out
 }
 
-priv fn clean_node<P: html.Policy>(d: html.Doc, id: u64, holds: html.Holds, mut out: std.bytes.Bytes) {
+priv fn clean_node<P: whatwg.Policy>(d: whatwg.Doc, id: u64, holds: whatwg.Holds, mut out: std.bytes.Bytes) {
     let n = d.nodes[id]
     match n.kind {
         .Root => for c in n.children { clean_node<P>(d, c, holds, mut out) },
         .Comment => {},
         .Text => {
-            if html.holds_text(holds) || n.text.trim().is_empty() { html.escape_into(mut out, n.text) }
+            if whatwg.holds_text(holds) || n.text.trim().is_empty() { whatwg.escape_into(mut out, n.text) }
         },
         .Element => {
             let name = n.name
             if n.foreign || dropped_whole(name) { return }
-            let known = html.element(name)
+            let known = whatwg.element(name)
             let keep = P.allows(name) && known.is_some()
             let .Some(e) = known else {
                 for c in n.children { clean_node<P>(d, c, holds, mut out) }
                 return
             }
-            let fits = holds == .Transparent || html.may_hold(holds, e)
+            let fits = holds == .Transparent || whatwg.may_hold(holds, e)
             if !keep || !fits {
                 for c in n.children { clean_node<P>(d, c, holds, mut out) }
                 return
@@ -155,7 +155,7 @@ priv fn clean_node<P: html.Policy>(d: html.Doc, id: u64, holds: html.Holds, mut 
                     continue
                 }
                 out.push_str(" ${k}=\"")
-                html.escape_into(mut out, v)
+                whatwg.escape_into(mut out, v)
                 out.push_str("\"")
             }
             if name == "img" && !has_alt { out.push_str(" alt=\"\"") }

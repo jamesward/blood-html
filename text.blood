@@ -1,6 +1,6 @@
 /// A document's text as a browser renders it: HTML's `innerText`, with what's block and what's
 /// inline taken from the content models in `spec.blood`.
-namespace html
+namespace whatwg
 
 /// The text the browser shows for `doc` (`innerText`):
 ///
@@ -11,16 +11,16 @@ namespace html
 ///   `pre`, `textarea` and `listing`, whose text is kept as written.
 /// - What isn't rendered is left out: `head`, `script`, `style`, `template`, `noscript`,
 ///   `datalist`, SVG, elements with `hidden`, and a closed `details` but its `summary`.
-pub fn html.text(doc: str) -> str {
-    let d = html.parse(doc)
+pub fn whatwg.text(doc: str) -> str {
+    let d = whatwg.parse(doc)
     d.text(d.root())
 }
 
-/// `html.text` on one line: every run of whitespace, newlines and tabs included, is one space.
-pub fn html.line(doc: str) -> str { html.collapse(html.text(doc)) }
+/// `whatwg.text` on one line: every run of whitespace, newlines and tabs included, is one space.
+pub fn whatwg.line(doc: str) -> str { whatwg.collapse(whatwg.text(doc)) }
 
-/// The text node `id` renders, as `html.text` gives it.
-pub fn html.Doc.text(d: html.Doc, id: u64) -> str {
+/// The text node `id` renders, as `whatwg.text` gives it.
+pub fn whatwg.Doc.text(d: whatwg.Doc, id: u64) -> str {
     // An element that isn't rendered (a `title`, a `script`) gives its text content.
     if d.nodes[id].kind == .Element && text_hidden(d, id) { return d.text_content(id) }
     let w = TextOut {}
@@ -29,7 +29,7 @@ pub fn html.Doc.text(d: html.Doc, id: u64) -> str {
 }
 
 /// The text of node `id`'s text nodes, in order, as written.
-pub fn html.Doc.text_content(d: html.Doc, id: u64) -> str {
+pub fn whatwg.Doc.text_content(d: whatwg.Doc, id: u64) -> str {
     let out = std.bytes.Bytes.new()
     let stack: Vec<u64> = [id]
     while !stack.is_empty() {
@@ -116,7 +116,7 @@ priv fn text_breaks(mut w: TextOut, n: u64) {
 }
 
 /// Whether an element renders nothing (`display: none`, or never shown).
-priv fn text_hidden(d: html.Doc, id: u64) -> bool {
+priv fn text_hidden(d: whatwg.Doc, id: u64) -> bool {
     let n = d.nodes[id]
     if n.foreign { return n.name == "svg" }
     match n.name {
@@ -128,7 +128,7 @@ priv fn text_hidden(d: html.Doc, id: u64) -> bool {
 /// Whether an element is a block: it stands in flow content only, or in a list, a table or a
 /// `dl`, as `spec.blood` says.
 priv fn text_block(name: str) -> bool {
-    let .Some(e) = html.element(name) else { return name == "center" || name == "listing" || name == "plaintext" }
+    let .Some(e) = whatwg.element(name) else { return name == "center" || name == "listing" || name == "plaintext" }
     match e.place {
         .Flow | .List | .Term | .Summary | .Legend | .Html | .Document | .Option => true,
         // Row groups and rows aren't blocks: rows are separated by newlines, cells by tabs.
@@ -138,7 +138,7 @@ priv fn text_block(name: str) -> bool {
 }
 
 /// Whether `id` is the last element child of its parent.
-priv fn text_last_cell(d: html.Doc, id: u64) -> bool {
+priv fn text_last_cell(d: whatwg.Doc, id: u64) -> bool {
     let sibs = d.nodes[d.nodes[id].parent].children
     loop (k: u64 = sibs.len()) {
         if k == 0 { break true }
@@ -148,7 +148,7 @@ priv fn text_last_cell(d: html.Doc, id: u64) -> bool {
     }
 }
 
-priv fn text_render(d: html.Doc, id: u64, keep: bool, mut w: TextOut) {
+priv fn text_render(d: whatwg.Doc, id: u64, keep: bool, mut w: TextOut) {
     let n = d.nodes[id]
     match n.kind {
         .Comment => {},
@@ -178,7 +178,7 @@ priv fn text_render(d: html.Doc, id: u64, keep: bool, mut w: TextOut) {
 }
 
 /// Whether row `id` is the last of its table.
-priv fn text_last_row(d: html.Doc, id: u64) -> bool {
+priv fn text_last_row(d: whatwg.Doc, id: u64) -> bool {
     let table = loop (p: u64 = d.nodes[id].parent) {
         if p == 0 || d.nodes[p].name == "table" { break p }
         continue(d.nodes[p].parent)

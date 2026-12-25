@@ -26,20 +26,20 @@ def rows(xs):
 
 src = f'''/// The HTML named character references, generated from the WHATWG list
 /// (https://html.spec.whatwg.org/entities.json) by `tools/entities.py`. Don't edit by hand.
-namespace html
+namespace whatwg
 
 /// Every name that takes a `;`, sorted by byte, without its `&` and `;`.
-pub const html.ENTITY_NAMES: [str; {len(semi)}] = [
+pub const whatwg.ENTITY_NAMES: [str; {len(semi)}] = [
     {rows(lit(n) for n, _ in semi)},
 ]
 
 /// What each of `ENTITY_NAMES` stands for.
-pub const html.ENTITY_VALUES: [str; {len(semi)}] = [
+pub const whatwg.ENTITY_VALUES: [str; {len(semi)}] = [
     {rows(lit(v) for _, v in semi)},
 ]
 
 /// The names a document may also write without the `;` (`&amp`, `&copy`), sorted.
-pub const html.LEGACY_ENTITY_NAMES: [str; {len(legacy)}] = [
+pub const whatwg.LEGACY_ENTITY_NAMES: [str; {len(legacy)}] = [
     {rows(lit(n) for n in legacy)},
 ]
 '''

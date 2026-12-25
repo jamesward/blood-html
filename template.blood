@@ -1,23 +1,23 @@
 /// Templates checked when the program is compiled:
 ///
-///     @derive(html.Template)
-///     @html.Template(src: """
+///     @derive(whatwg.Template)
+///     @whatwg.Template(src: """
 ///         <li><a href="{{url}}">{{name}}</a>{{#if beta}} <span class="beta">beta</span>{{/if}}
 ///         <ol>{{#each steps as s}}<li>{{s}}</li>{{/each}}</ol></li>
 ///         """)
-///     pub struct Client { name: str, url: html.Url, beta: bool, steps: Vec<str> }
+///     pub struct Client { name: str, url: whatwg.Url, beta: bool, steps: Vec<str> }
 ///
 /// The deriver reads the template, checks it against the elements this package knows (`spec.blood`)
 /// and the struct's fields, and writes a `render` that appends the page with every value escaped
 /// for where it stands. A template that doesn't check is a compile error naming its line.
 ///
-/// - `html.Template`: flow content (what a `div` holds). `html.Inline`: phrasing content (what a
-///   `p` holds), and it's a `Template` too. `html.Item`: list items (what a `ul` holds).
-///   `html.Document`: a whole page, `<!doctype html>` first.
+/// - `whatwg.Template`: flow content (what a `div` holds). `whatwg.Inline`: phrasing content (what a
+///   `p` holds), and it's a `Template` too. `whatwg.Item`: list items (what a `ul` holds).
+///   `whatwg.Document`: a whole page, `<!doctype html>` first.
 /// - `{{path}}`: a field, a `{{#each}}` name, or a field of one (`{{item.title}}`). As content a
-///   `str`, an `html.Url` or an integer is text, a `SafeHtml` is markup, and another template is its output (an
+///   `str`, an `whatwg.Url` or an integer is text, a `SafeHtml` is markup, and another template is its output (an
 ///   `Inline` one inside phrasing content, an `Item` one inside a list). In an attribute it's text; a URL attribute (`href`,
-///   `src`, `cite`) takes an `html.Url`, which may be followed by relative text (`{{base}}health`);
+///   `src`, `cite`) takes an `whatwg.Url`, which may be followed by relative text (`{{base}}health`);
 ///   a boolean attribute (`hidden`, `reversed`) takes a `bool` and is written bare when it holds.
 /// - `{{#each list as name}}...{{/each}}` over a `Vec`. `{{#if flag}}...{{else}}...{{/if}}` on a
 ///   `bool`, or on an `Option` (whether it holds a value): `{{#if found as v}}` names the value
@@ -28,71 +28,71 @@
 ///   end tag, attributes are the element's own or global ones, never an `on*` handler or `style`,
 ///   and a URL attribute written as text must be relative, `http`, `https` or `mailto`.
 /// - `style` holds its text as it stands, with no holes. Comments are left out.
-namespace html
+namespace whatwg
 
-/// What `@html.Template(...)`, `@html.Inline(...)`, `@html.Item(...)` and `@html.Document(...)` carry.
-pub struct html.TemplateAttrs {
+/// What `@whatwg.Template(...)`, `@whatwg.Inline(...)`, `@whatwg.Item(...)` and `@whatwg.Document(...)` carry.
+pub struct whatwg.TemplateAttrs {
     /// The template.
     pub src: str = ""
 }
 
 /// A template of flow content.
-@deriver(html.derive_template, attrs: html.TemplateAttrs, uses: [html.put_raw, html.put_text, html.put_u64, html.put_i64, html.put_safe, html.put_url, html.count, html.put_template, html.put_inline, html.put_item, std.bytes.Bytes, html.is_some, html.unwrap_some, html.Lens, html.lens_read, html.LensSpec, html.spec_new, html.spec_with, html.k_field, html.k_some, html.k_item, html.cap_or_empty, html.cap_flag, html.cap_bool, html.cap_count, html.cap_enum, html.url_or_empty, html.u64_or_zero, html.i64_or_zero, html.safe_text, html.vec_new, html.vec_with, std.Option, html.Extract], outputs: ["default", "impl html.Lens for {T}", "impl html.Extract for {T}"])
-pub trait html.Template {
+@deriver(whatwg.derive_template, attrs: whatwg.TemplateAttrs, uses: [whatwg.put_raw, whatwg.put_text, whatwg.put_u64, whatwg.put_i64, whatwg.put_safe, whatwg.put_url, whatwg.count, whatwg.put_template, whatwg.put_inline, whatwg.put_item, std.bytes.Bytes, whatwg.is_some, whatwg.unwrap_some, whatwg.Lens, whatwg.lens_read, whatwg.LensSpec, whatwg.spec_new, whatwg.spec_with, whatwg.k_field, whatwg.k_some, whatwg.k_item, whatwg.cap_or_empty, whatwg.cap_flag, whatwg.cap_bool, whatwg.cap_count, whatwg.cap_enum, whatwg.url_or_empty, whatwg.u64_or_zero, whatwg.i64_or_zero, whatwg.safe_text, whatwg.vec_new, whatwg.vec_with, std.Option, whatwg.Extract], outputs: ["default", "impl whatwg.Lens for {T}", "impl whatwg.Extract for {T}"])
+pub trait whatwg.Template {
     /// Appends the template, filled from `v`.
     fn render(v: Self, mut out: std.bytes.Bytes)
 }
 
 /// A template of phrasing content.
-@deriver(html.derive_template, attrs: html.TemplateAttrs, uses: [html.put_raw, html.put_text, html.put_u64, html.put_i64, html.put_safe, html.put_url, html.count, html.put_template, html.put_inline, html.put_item, std.bytes.Bytes, html.is_some, html.unwrap_some, html.Lens, html.lens_read, html.LensSpec, html.spec_new, html.spec_with, html.k_field, html.k_some, html.k_item, html.cap_or_empty, html.cap_flag, html.cap_bool, html.cap_count, html.cap_enum, html.url_or_empty, html.u64_or_zero, html.i64_or_zero, html.safe_text, html.vec_new, html.vec_with, std.Option, html.Extract, html.Template], outputs: ["default", "impl html.Template for {T}", "impl html.Lens for {T}", "impl html.Extract for {T}"])
-pub trait html.Inline {
+@deriver(whatwg.derive_template, attrs: whatwg.TemplateAttrs, uses: [whatwg.put_raw, whatwg.put_text, whatwg.put_u64, whatwg.put_i64, whatwg.put_safe, whatwg.put_url, whatwg.count, whatwg.put_template, whatwg.put_inline, whatwg.put_item, std.bytes.Bytes, whatwg.is_some, whatwg.unwrap_some, whatwg.Lens, whatwg.lens_read, whatwg.LensSpec, whatwg.spec_new, whatwg.spec_with, whatwg.k_field, whatwg.k_some, whatwg.k_item, whatwg.cap_or_empty, whatwg.cap_flag, whatwg.cap_bool, whatwg.cap_count, whatwg.cap_enum, whatwg.url_or_empty, whatwg.u64_or_zero, whatwg.i64_or_zero, whatwg.safe_text, whatwg.vec_new, whatwg.vec_with, std.Option, whatwg.Extract, whatwg.Template], outputs: ["default", "impl whatwg.Template for {T}", "impl whatwg.Lens for {T}", "impl whatwg.Extract for {T}"])
+pub trait whatwg.Inline {
     /// Appends the template, filled from `v`.
     fn render_inline(v: Self, mut out: std.bytes.Bytes)
 }
 
 /// A template of list items: what a `ul` or `ol` holds.
-@deriver(html.derive_template, attrs: html.TemplateAttrs, uses: [html.put_raw, html.put_text, html.put_u64, html.put_i64, html.put_safe, html.put_url, html.count, html.put_template, html.put_inline, html.put_item, std.bytes.Bytes, html.is_some, html.unwrap_some, html.Lens, html.lens_read, html.LensSpec, html.spec_new, html.spec_with, html.k_field, html.k_some, html.k_item, html.cap_or_empty, html.cap_flag, html.cap_bool, html.cap_count, html.cap_enum, html.url_or_empty, html.u64_or_zero, html.i64_or_zero, html.safe_text, html.vec_new, html.vec_with, std.Option, html.Extract], outputs: ["default", "impl html.Lens for {T}", "impl html.Extract for {T}"])
-pub trait html.Item {
+@deriver(whatwg.derive_template, attrs: whatwg.TemplateAttrs, uses: [whatwg.put_raw, whatwg.put_text, whatwg.put_u64, whatwg.put_i64, whatwg.put_safe, whatwg.put_url, whatwg.count, whatwg.put_template, whatwg.put_inline, whatwg.put_item, std.bytes.Bytes, whatwg.is_some, whatwg.unwrap_some, whatwg.Lens, whatwg.lens_read, whatwg.LensSpec, whatwg.spec_new, whatwg.spec_with, whatwg.k_field, whatwg.k_some, whatwg.k_item, whatwg.cap_or_empty, whatwg.cap_flag, whatwg.cap_bool, whatwg.cap_count, whatwg.cap_enum, whatwg.url_or_empty, whatwg.u64_or_zero, whatwg.i64_or_zero, whatwg.safe_text, whatwg.vec_new, whatwg.vec_with, std.Option, whatwg.Extract], outputs: ["default", "impl whatwg.Lens for {T}", "impl whatwg.Extract for {T}"])
+pub trait whatwg.Item {
     /// Appends the items, filled from `v`.
     fn render_items(v: Self, mut out: std.bytes.Bytes)
 }
 
 /// A template of a whole page.
-@deriver(html.derive_template, attrs: html.TemplateAttrs, uses: [html.put_raw, html.put_text, html.put_u64, html.put_i64, html.put_safe, html.put_url, html.count, html.put_template, html.put_inline, html.put_item, std.bytes.Bytes, html.is_some, html.unwrap_some, html.Lens, html.lens_read, html.LensSpec, html.spec_new, html.spec_with, html.k_field, html.k_some, html.k_item, html.cap_or_empty, html.cap_flag, html.cap_bool, html.cap_count, html.cap_enum, html.url_or_empty, html.u64_or_zero, html.i64_or_zero, html.safe_text, html.vec_new, html.vec_with, std.Option, html.Extract], outputs: ["default", "impl html.Lens for {T}", "impl html.Extract for {T}"])
-pub trait html.Document {
+@deriver(whatwg.derive_template, attrs: whatwg.TemplateAttrs, uses: [whatwg.put_raw, whatwg.put_text, whatwg.put_u64, whatwg.put_i64, whatwg.put_safe, whatwg.put_url, whatwg.count, whatwg.put_template, whatwg.put_inline, whatwg.put_item, std.bytes.Bytes, whatwg.is_some, whatwg.unwrap_some, whatwg.Lens, whatwg.lens_read, whatwg.LensSpec, whatwg.spec_new, whatwg.spec_with, whatwg.k_field, whatwg.k_some, whatwg.k_item, whatwg.cap_or_empty, whatwg.cap_flag, whatwg.cap_bool, whatwg.cap_count, whatwg.cap_enum, whatwg.url_or_empty, whatwg.u64_or_zero, whatwg.i64_or_zero, whatwg.safe_text, whatwg.vec_new, whatwg.vec_with, std.Option, whatwg.Extract], outputs: ["default", "impl whatwg.Lens for {T}", "impl whatwg.Extract for {T}"])
+pub trait whatwg.Document {
     /// Appends the page, filled from `v`.
     fn render_page(v: Self, mut out: std.bytes.Bytes)
 }
 
 /// `v`'s template, as markup.
-pub fn html.render<T: html.Template>(v: T) -> html.SafeHtml {
+pub fn whatwg.render<T: whatwg.Template>(v: T) -> whatwg.SafeHtml {
     let out = std.bytes.Bytes.new()
     v.render(mut out)
-    html.SafeHtml { text: out.to_str() ?? "" }
+    whatwg.SafeHtml { text: out.to_str() ?? "" }
 }
 
 /// `v`'s list items, as markup.
-pub fn html.render_items<T: html.Item>(v: T) -> html.SafeHtml {
+pub fn whatwg.render_items<T: whatwg.Item>(v: T) -> whatwg.SafeHtml {
     let out = std.bytes.Bytes.new()
     v.render_items(mut out)
-    html.SafeHtml { text: out.to_str() ?? "" }
+    whatwg.SafeHtml { text: out.to_str() ?? "" }
 }
 
 /// `v`'s page, as markup.
-pub fn html.render_page<T: html.Document>(v: T) -> html.SafeHtml {
+pub fn whatwg.render_page<T: whatwg.Document>(v: T) -> whatwg.SafeHtml {
     let out = std.bytes.Bytes.new()
     v.render_page(mut out)
-    html.SafeHtml { text: out.to_str() ?? "" }
+    whatwg.SafeHtml { text: out.to_str() ?? "" }
 }
 
 /// Appends a nested template (the generated code's).
-pub fn html.put_template<T: html.Template>(mut out: std.bytes.Bytes, v: T) { v.render(mut out) }
+pub fn whatwg.put_template<T: whatwg.Template>(mut out: std.bytes.Bytes, v: T) { v.render(mut out) }
 
 /// Appends nested list items (the generated code's).
-pub fn html.put_item<T: html.Item>(mut out: std.bytes.Bytes, v: T) { v.render_items(mut out) }
+pub fn whatwg.put_item<T: whatwg.Item>(mut out: std.bytes.Bytes, v: T) { v.render_items(mut out) }
 
 /// Appends a nested inline template (the generated code's).
-pub fn html.put_inline<T: html.Inline>(mut out: std.bytes.Bytes, v: T) { v.render_inline(mut out) }
+pub fn whatwg.put_inline<T: whatwg.Inline>(mut out: std.bytes.Bytes, v: T) { v.render_inline(mut out) }
 
 // ── Reading the template ────────────────────────────────────────────────────────────────────
 
@@ -395,8 +395,8 @@ priv fn kind_of(s: std.meta.Schema, ty: std.meta.Ty) -> Kind {
         },
         .Named { def, args } => {
             let info = std.meta.def_info(s, def)
-            if info.path == "html.Url" { return .Url }
-            if info.path == "html.SafeHtml" { return .Safe }
+            if info.path == "whatwg.Url" { return .Url }
+            if info.path == "whatwg.SafeHtml" { return .Safe }
             if info.name == "Vec" && args.len() == 1 { return .Vec { elem: args[0] } }
             if info.name == "Option" && args.len() == 1 { return .Opt { elem: args[0] } }
             if info.shape is .Struct { .. } { return .Struct { def } }
@@ -421,8 +421,8 @@ priv fn kind_name(k: Kind) -> str {
         .Unsigned => "an unsigned integer",
         .Signed => "a signed integer",
         .Bool => "bool",
-        .Url => "html.Url",
-        .Safe => "html.SafeHtml",
+        .Url => "whatwg.Url",
+        .Safe => "whatwg.SafeHtml",
         .Vec { .. } => "a Vec",
         .Opt { .. } => "an Option",
         .Enum { .. } => "an enum",
@@ -513,7 +513,7 @@ priv struct Uses {
 
 /// What's open: an element, or a block whose statements are collected until it closes.
 priv enum Frame {
-    Element { name: str, holds: html.Holds, line: u64 }
+    Element { name: str, holds: whatwg.Holds, line: u64 }
     Each { binding: Binding, line: u64 }
     /// `bound`: it named its option's value, which is in scope until `{{else}}`.
     If { cond: std.meta.Expr, line: u64, then: Vec<std.meta.Expr>, has_else: bool, bound: bool }
@@ -545,7 +545,7 @@ priv fn push_stmt(mut b: std.meta.Builder, mut w: Writer, u: Uses, out: std.meta
 }
 
 /// What the innermost open element holds (`root` outside any).
-priv fn holding(frames: Vec<Frame>, root: html.Holds) -> html.Holds {
+priv fn holding(frames: Vec<Frame>, root: whatwg.Holds) -> whatwg.Holds {
     loop (k: u64 = frames.len()) {
         if k == 0 { break root }
         if frames[k - 1] is .Element { holds, .. } {
@@ -556,7 +556,7 @@ priv fn holding(frames: Vec<Frame>, root: html.Holds) -> html.Holds {
     }
 }
 
-priv fn holds_name(h: html.Holds) -> str {
+priv fn holds_name(h: whatwg.Holds) -> str {
     match h {
         .Nothing => "nothing",
         .Empty => "nothing",
@@ -587,11 +587,11 @@ priv fn holds_name(h: html.Holds) -> str {
 
 /// Checks that `e` isn't interactive inside an `a` or a `button`, nor inside an element that
 /// excludes it (a `form` in a `form`, a `main` in an `article`).
-priv fn check_ancestors(frames: Vec<Frame>, e: html.Element, line: u64) fails { std.meta.Refused } {
+priv fn check_ancestors(frames: Vec<Frame>, e: whatwg.Element, line: u64) fails { std.meta.Refused } {
     for f in frames {
         let .Element { name: anc, .. } = f else { continue }
         if e.interactive && (anc == "a" || anc == "button") { fail refuse(line, "<${e.name}> is interactive, and can't be inside <${anc}>") }
-        let excluded = if html.element(anc) is .Some(a) { a.excludes.contains(e.name) } else { false }
+        let excluded = if whatwg.element(anc) is .Some(a) { a.excludes.contains(e.name) } else { false }
         if excluded { fail refuse(line, "<${e.name}> can't be inside <${anc}>") }
     }
 }
@@ -685,7 +685,7 @@ priv fn count_headings(names: Vec<str>) -> u64 {
 priv fn is_heading(name: str) -> bool { name.len() == 2 && name.byte(0) == 'h' && name.byte(1) >= '1' && name.byte(1) <= '6' }
 
 /// Checks what element `name` held, as it closes.
-priv fn check_close(name: str, holds: html.Holds, kids: Vec<str>, line: u64) fails { std.meta.Refused } {
+priv fn check_close(name: str, holds: whatwg.Holds, kids: Vec<str>, line: u64) fails { std.meta.Refused } {
     let seen = plain(kids)
     if name == "div" && holds == .Terms {
         let terms = seen.filter { k => k != "#text" }
@@ -718,7 +718,7 @@ priv fn check_close(name: str, holds: html.Holds, kids: Vec<str>, line: u64) fai
 
 /// Checks a foreign (SVG or MathML) element's attributes: never an `on*` handler or `style`,
 /// nor (in MathML) `href`; in SVG, a written `href` is a URL a link may hold.
-priv fn check_foreign_attrs(name: str, attrs: Vec<TAttr>, e: html.Element, line: u64) fails { std.meta.Refused } {
+priv fn check_foreign_attrs(name: str, attrs: Vec<TAttr>, e: whatwg.Element, line: u64) fails { std.meta.Refused } {
     let math = e.holds == .Math
     let seen: Vec<str> = []
     for a in attrs {
@@ -731,9 +731,9 @@ priv fn check_foreign_attrs(name: str, attrs: Vec<TAttr>, e: html.Element, line:
         if link && math { fail refuse(line, "<${name} ${a.name}>: MathML links aren't written") }
         let .Some(parts) = a.value else { continue }
         let has_hole = for p in parts { if p is .Hole { .. } { break true } } else { false }
-        if link && !has_hole && !html.is_safe_url(html.decode_attr(literal_of(parts))) { fail refuse(line, "<${name} ${a.name}=\"${literal_of(parts)}\">: a URL must be relative, http, https or mailto") }
+        if link && !has_hole && !whatwg.is_safe_url(whatwg.decode_attr(literal_of(parts))) { fail refuse(line, "<${name} ${a.name}=\"${literal_of(parts)}\">: a URL must be relative, http, https or mailto") }
         let allowed = for (n, vs) in e.values { if n == lower { break vs.clone() } } else { Vec<str>.new() }
-        if !allowed.is_empty() && !has_hole && !allowed.contains(html.decode_attr(literal_of(parts)).lower()) {
+        if !allowed.is_empty() && !has_hole && !allowed.contains(whatwg.decode_attr(literal_of(parts)).lower()) {
             fail refuse(line, "<${name} ${a.name}=\"${literal_of(parts)}\">: `${a.name}` is one of ${std.text.join(allowed, ", ")}")
         }
     }
@@ -750,7 +750,7 @@ priv fn check_ids(frames: Vec<Frame>, mut ids: Vec<(str, str)>, mut hole_ids: bo
             hole_ids = true
             continue
         }
-        let id = html.decode_attr(literal_of(parts))
+        let id = whatwg.decode_attr(literal_of(parts))
         if in_each(frames) { fail refuse(line, "<${name} id=\"${id}\"> is inside a `{{#each}}`, where it would repeat: make the id a `{{...}}`") }
         if id.is_empty() || id.contains(" ") { fail refuse(line, "<${name} id=\"${id}\">: an id is one word") }
         for (seen, _) in ids { if seen == id { fail refuse(line, "id `${id}` is given twice") } }
@@ -764,7 +764,7 @@ priv fn note_nested(mut w: Writer, path: str, ty: std.meta.Ty) {
 }
 
 /// Writes a hole standing as content.
-priv fn content_hole(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer, u: Uses, out: std.meta.Expr, scope: Vec<Binding>, v: std.meta.Expr, path: str, holds: html.Holds, line: u64) fails { std.meta.Refused } {
+priv fn content_hole(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer, u: Uses, out: std.meta.Expr, scope: Vec<Binding>, v: std.meta.Expr, path: str, holds: whatwg.Holds, line: u64) fails { std.meta.Refused } {
     let (e, ty) = resolve(mut b, s, u, scope, v, path, line)?
     if holds == .List && kind_of(s, ty) is .Struct { .. } {
         note_nested(mut w, path, ty)
@@ -772,13 +772,13 @@ priv fn content_hole(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer,
         push_stmt(mut b, mut w, u, out, quote { $f(mut $out, $e) })
         return
     }
-    if !html.holds_text(holds) { fail refuse(line, "`{{${path}}}` stands where only elements may (it holds ${holds_name(holds)}); a template of list items (html.Item) may stand in a list") }
+    if !whatwg.holds_text(holds) { fail refuse(line, "`{{${path}}}` stands where only elements may (it holds ${holds_name(holds)}); a template of list items (whatwg.Item) may stand in a list") }
     let call = match kind_of(s, ty) {
         .Str => { let f = u.text; quote { $f(mut $out, $e) } },
         .Unsigned => { let f = u.u64; quote { $f(mut $out, $e) } },
         .Signed => { let f = u.i64; quote { $f(mut $out, $e) } },
-        .Safe if html.holds_flow(holds) || holds == .Phrasing => { let f = u.safe; quote { $f(mut $out, $e) } },
-        .Struct { .. } if html.holds_flow(holds) => { note_nested(mut w, path, ty); let f = u.template; quote { $f(mut $out, $e) } },
+        .Safe if whatwg.holds_flow(holds) || holds == .Phrasing => { let f = u.safe; quote { $f(mut $out, $e) } },
+        .Struct { .. } if whatwg.holds_flow(holds) => { note_nested(mut w, path, ty); let f = u.template; quote { $f(mut $out, $e) } },
         .Struct { .. } if holds == .Phrasing => { note_nested(mut w, path, ty); let f = u.inline; quote { $f(mut $out, $e) } },
         .Struct { .. } | .Safe => fail refuse(line, "`{{${path}}}` is markup, and this element holds only text"),
         .Url => { let f = u.url; quote { $f(mut $out, $e) } },
@@ -790,7 +790,7 @@ priv fn content_hole(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer,
 }
 
 /// Checks a start tag and writes it.
-priv fn start_tag(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer, u: Uses, out: std.meta.Expr, scope: Vec<Binding>, v: std.meta.Expr, name: str, attrs: Vec<TAttr>, src: str, holes: bool, e: html.Element, foreign: bool, line: u64) fails { std.meta.Refused } {
+priv fn start_tag(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer, u: Uses, out: std.meta.Expr, scope: Vec<Binding>, v: std.meta.Expr, name: str, attrs: Vec<TAttr>, src: str, holes: bool, e: whatwg.Element, foreign: bool, line: u64) fails { std.meta.Refused } {
     if foreign { check_foreign_attrs(name, attrs, e, line)? } else { check_attrs(name, attrs, e, line)? }
     if !holes {
         w.lit.push(src)
@@ -800,7 +800,7 @@ priv fn start_tag(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer, u:
     for a in attrs {
         let lower_name = a.name.lower()
         let is_url = if foreign { lower_name == "href" || lower_name == "xlink:href" } else { e.urls.contains(a.name) }
-        let is_bool = !foreign && (html.is_global_boolean(a.name) || e.booleans.contains(a.name))
+        let is_bool = !foreign && (whatwg.is_global_boolean(a.name) || e.booleans.contains(a.name))
         let .Some(parts) = a.value else {
             w.lit.push(" ${a.name}")
             continue
@@ -819,7 +819,7 @@ priv fn start_tag(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer, u:
             push_stmt(mut b, mut w, u, out, quote { if $cond { $raw(mut $out, $text) } })
             continue
         }
-        let allowed = for (n, vs) in e.values { if n == lower_name { break vs.clone() } } else { html.global_values(lower_name) }
+        let allowed = for (n, vs) in e.values { if n == lower_name { break vs.clone() } } else { whatwg.global_values(lower_name) }
         if !allowed.is_empty() {
             // A fixed set of values: the hole is the whole value, an enum naming them (or a bool
             // for `true` and `false`).
@@ -843,12 +843,12 @@ priv fn start_tag(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer, u:
                     let no = " ${a.name}=\"false\""
                     quote { if $x { $raw(mut $out, $yes) } else { $raw(mut $out, $no) } }
                 },
-                other => fail refuse(line, "<${name} ${a.name}=\"{{${path}}}\">: `${path}` is ${kind_name(other)}; `${a.name}` is one of ${std.text.join(allowed, ", ")}, so it takes an enum whose variants name them (html.InputType, html.FormMethod, html.ButtonType, html.Dir, html.Loading, or the program's own)"),
+                other => fail refuse(line, "<${name} ${a.name}=\"{{${path}}}\">: `${path}` is ${kind_name(other)}; `${a.name}` is one of ${std.text.join(allowed, ", ")}, so it takes an enum whose variants name them (whatwg.InputType, whatwg.FormMethod, whatwg.ButtonType, whatwg.Dir, whatwg.Loading, or the program's own)"),
             }
             push_stmt(mut b, mut w, u, out, stmt)
             continue
         }
-        let number = if foreign { html.Number.No } else { html.number_of(e.name, lower_name) }
+        let number = if foreign { whatwg.Number.No } else { whatwg.number_of(e.name, lower_name) }
         if number != .No && parts.len() == 1 {
             if only_hole(parts) is .Some(path) {
                 let (x, ty) = resolve(mut b, s, u, scope, v, path, line)?
@@ -878,7 +878,7 @@ priv fn start_tag(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer, u:
         for i in 0..parts.len() {
             match parts[i] {
                 .Lit { text } => {
-                    if is_url && i == 0 { fail refuse(line, "<${name} ${a.name}>: a URL with a `{{...}}` starts with it, an html.Url") }
+                    if is_url && i == 0 { fail refuse(line, "<${name} ${a.name}>: a URL with a `{{...}}` starts with it, an whatwg.Url") }
                     w.lit.push(text)
                 },
                 .Hole { path } => {
@@ -886,9 +886,9 @@ priv fn start_tag(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer, u:
                     let k = kind_of(s, ty)
                     if is_url {
                         if i != 0 { fail refuse(line, "<${name} ${a.name}>: only the start of a URL can be a `{{...}}`") }
-                        if !(k is .Url) { fail refuse(line, "<${name} ${a.name}=\"{{${path}}}\">: `${path}` is ${kind_name(k)}; a URL attribute takes an html.Url") }
+                        if !(k is .Url) { fail refuse(line, "<${name} ${a.name}=\"{{${path}}}\">: `${path}` is ${kind_name(k)}; a URL attribute takes an whatwg.Url") }
                         if parts.len() > 1 {
-                            if parts[1] is .Lit { text } && !html.is_relative_url(text) { fail refuse(line, "<${name} ${a.name}>: what follows the html.Url must be relative") }
+                            if parts[1] is .Lit { text } && !whatwg.is_relative_url(text) { fail refuse(line, "<${name} ${a.name}>: what follows the whatwg.Url must be relative") }
                         }
                         let f = u.url
                         push_stmt(mut b, mut w, u, out, quote { $f(mut $out, $x) })
@@ -912,19 +912,19 @@ priv fn start_tag(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer, u:
 /// Checks a start tag's attributes: each is the element's own or a global one, never an `on*`
 /// handler, given once, valued unless it's boolean, and a written URL, `srcset` or enumerated
 /// value is one the attribute may hold; required ones are there.
-priv fn check_attrs(name: str, attrs: Vec<TAttr>, e: html.Element, line: u64) fails { std.meta.Refused } {
+priv fn check_attrs(name: str, attrs: Vec<TAttr>, e: whatwg.Element, line: u64) fails { std.meta.Refused } {
     let seen: Vec<str> = []
     for a in attrs {
-        if !html.is_attr_name(a.name) { fail refuse(line, "<${name}>: write `${a.name}` in lower case letters, digits and `-`") }
+        if !whatwg.is_attr_name(a.name) { fail refuse(line, "<${name}>: write `${a.name}` in lower case letters, digits and `-`") }
         if seen.contains(a.name) { fail refuse(line, "<${name}> has `${a.name}` twice") }
         seen.push(a.name.clone())
         if a.name.starts_with("on") { fail refuse(line, "<${name} ${a.name}>: event handler attributes are never written") }
-        if a.name == "style" || !(html.is_global_attr(a.name) || e.attrs.contains(a.name) || e.custom) { fail refuse(line, "<${name}> has no attribute `${a.name}`") }
-        let is_bool = html.is_global_boolean(a.name) || e.booleans.contains(a.name)
+        if a.name == "style" || !(whatwg.is_global_attr(a.name) || e.attrs.contains(a.name) || e.custom) { fail refuse(line, "<${name}> has no attribute `${a.name}`") }
+        let is_bool = whatwg.is_global_boolean(a.name) || e.booleans.contains(a.name)
         let is_url = e.urls.contains(a.name)
         match a.value {
             .None => {
-                let bare_ok = a.name == "download" || a.name == "sandbox" || (for (n, vs) in e.values { if n == a.name { break vs.contains("") } } else { html.global_values(a.name).contains("") })
+                let bare_ok = a.name == "download" || a.name == "sandbox" || (for (n, vs) in e.values { if n == a.name { break vs.contains("") } } else { whatwg.global_values(a.name).contains("") })
                 if !is_bool && !bare_ok { fail refuse(line, "<${name} ${a.name}> needs a value") }
             },
             .Some(parts) => {
@@ -933,14 +933,14 @@ priv fn check_attrs(name: str, attrs: Vec<TAttr>, e: html.Element, line: u64) fa
                 let until_found = a.name == "hidden" && text.lower() == "until-found"
                 if is_bool && !has_hole && !until_found && !text.is_empty() { fail refuse(line, "<${name} ${a.name}=\"${text}\">: `${a.name}` is boolean: write it bare, or `${a.name}=\"{{flag}}\"`") }
                 if is_url && !has_hole {
-                    if !html.is_safe_url(html.decode_attr(text)) { fail refuse(line, "<${name} ${a.name}=\"${text}\">: a URL must be relative, http, https or mailto") }
+                    if !whatwg.is_safe_url(whatwg.decode_attr(text)) { fail refuse(line, "<${name} ${a.name}=\"${text}\">: a URL must be relative, http, https or mailto") }
                 }
                 if a.name == "srcset" || a.name == "imagesrcset" {
                     if has_hole { fail refuse(line, "<${name} ${a.name}>: a srcset is written out, with no `{{...}}`") }
-                    if !html.is_safe_srcset(html.decode_attr(text)) { fail refuse(line, "<${name} ${a.name}=\"${text}\">: each candidate's URL must be relative, http or https") }
+                    if !whatwg.is_safe_srcset(whatwg.decode_attr(text)) { fail refuse(line, "<${name} ${a.name}=\"${text}\">: each candidate's URL must be relative, http or https") }
                 }
-                let allowed = for (n, vs) in e.values { if n == a.name { break vs.clone() } } else { html.global_values(a.name) }
-                if !allowed.is_empty() && !has_hole && !allowed.contains(html.decode_attr(text).lower()) {
+                let allowed = for (n, vs) in e.values { if n == a.name { break vs.clone() } } else { whatwg.global_values(a.name) }
+                if !allowed.is_empty() && !has_hole && !allowed.contains(whatwg.decode_attr(text).lower()) {
                     fail refuse(line, "<${name} ${a.name}=\"${text}\">: `${a.name}` is one of ${std.text.join(allowed, ", ")}")
                 }
             },
@@ -966,7 +966,7 @@ priv fn only_hole(parts: Vec<Part>) -> Option<str> {
 }
 
 /// The statements that write the template `src` holding `root` content, filled from `v`.
-priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, root: html.Holds, v: std.meta.Expr, out: std.meta.Expr) -> (std.meta.Expr, Vec<(str, std.meta.Ty)>) fails { std.meta.Refused } {
+priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, root: whatwg.Holds, v: std.meta.Expr, out: std.meta.Expr) -> (std.meta.Expr, Vec<(str, std.meta.Ty)>) fails { std.meta.Refused } {
     let toks = scan(src)?
     let w = Writer { blocks: [[]], lit: "" }
     let frames: Vec<Frame> = []
@@ -992,7 +992,7 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
         let holds = holding(frames, root)
         match lt.tok {
             .Doctype => {
-                if root != .Html || started { fail refuse(line, "`<!doctype html>` only starts an html.Document") }
+                if root != .Html || started { fail refuse(line, "`<!doctype html>` only starts an whatwg.Document") }
                 w.lit.push("<!doctype html>")
             },
             .Text { parts } => {
@@ -1004,7 +1004,7 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
                                     let last = kids.len() - 1
                                     kids[last].push("#text")
                                 }
-                                if !html.holds_text(holds) && !(root == .Html && frames.is_empty()) { fail refuse(line, "text `${text.trim()}` stands where only elements may (it holds ${holds_name(holds)})") }
+                                if !whatwg.holds_text(holds) && !(root == .Html && frames.is_empty()) { fail refuse(line, "text `${text.trim()}` stands where only elements may (it holds ${holds_name(holds)})") }
                                 if root == .Html && frames.is_empty() { fail refuse(line, "text outside <html>") }
                                 if text.contains("<") { fail refuse(line, "write `&lt;` for a `<` in text") }
                             }
@@ -1024,21 +1024,21 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
                 started = true
                 let in_foreign = holds == .Svg || holds == .Math
                 let e = if holds == .Svg {
-                    html.svg_element(orig) ?? fail refuse(line, "<${orig}> isn't an SVG element templates know")
+                    whatwg.svg_element(orig) ?? fail refuse(line, "<${orig}> isn't an SVG element templates know")
                 } else if holds == .Math {
-                    html.math_element(name) ?? fail refuse(line, "<${orig}> isn't a MathML element templates know")
+                    whatwg.math_element(name) ?? fail refuse(line, "<${orig}> isn't a MathML element templates know")
                 } else if holds == .Terms && name == "div" {
                     // A `div` in a `dl` groups a term and its descriptions.
-                    html.Element { name: "div", place: .Term, holds: .Terms }
+                    whatwg.Element { name: "div", place: .Term, holds: .Terms }
                 } else {
-                    html.element(name) ?? fail refuse(line, "<${name}> isn't an element this package writes")
+                    whatwg.element(name) ?? fail refuse(line, "<${name}> isn't an element this package writes")
                 }
                 let foreign = in_foreign || e.holds == .Svg || e.holds == .Math
                 let this_roles: Vec<str> = []
                 let this_explicit: Vec<str> = []
                 if !in_foreign {
-                    let place_holds = if frames.is_empty() && root == .Html { html.Holds.Nothing } else { holds }
-                    let fits = if frames.is_empty() && root == .Html { e.place == .Document } else { html.may_hold(holds, e) }
+                    let place_holds = if frames.is_empty() && root == .Html { whatwg.Holds.Nothing } else { holds }
+                    let fits = if frames.is_empty() && root == .Html { e.place == .Document } else { whatwg.may_hold(holds, e) }
                     if !fits {
                         let where_ = if frames.is_empty() && root == .Html { "the document holds only <html>" } else { "this holds ${holds_name(place_holds)}" }
                         fail refuse(line, "<${name}> can't stand here: ${where_}")
@@ -1103,8 +1103,8 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
             },
             .Raw { name, attrs, src: raw_src } => {
                 started = true
-                let e = html.element(name) ?? fail refuse(line, "<${name}> isn't an element this package writes")
-                if !html.may_hold(holds, e) { fail refuse(line, "<${name}> can't stand here: this holds ${holds_name(holds)}") }
+                let e = whatwg.element(name) ?? fail refuse(line, "<${name}> isn't an element this package writes")
+                if !whatwg.may_hold(holds, e) { fail refuse(line, "<${name}> can't stand here: this holds ${holds_name(holds)}") }
                 check_ancestors(frames, e, line)?
                 check_attrs(name, attrs, e, line)?
                 check_values(name, attrs, line)?
@@ -1116,9 +1116,9 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
                 w.lit.push(raw_src)
             },
             .End { name, orig } => {
-                if !(holds == .Svg || holds == .Math) && html.element(name) is .Some(k) && k.holds == .Nothing { fail refuse(line, "<${name}> is void: it has no end tag") }
+                if !(holds == .Svg || holds == .Math) && whatwg.element(name) is .Some(k) && k.holds == .Nothing { fail refuse(line, "<${name}> is void: it has no end tag") }
                 let top = frames.pop() catch { _ => fail refuse(line, "</${name}> closes nothing") }
-                let closing_holds = if top is .Element { holds: h, .. } { h } else { html.Holds.Nothing }
+                let closing_holds = if top is .Element { holds: h, .. } { h } else { whatwg.Holds.Nothing }
                 match top {
                     .Element { name: open, .. } => {
                         if open != name { fail refuse(line, "</${name}> closes <${open}>: close </${open}> first") }
@@ -1291,10 +1291,10 @@ priv fn input_kinds(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, scope:
     for a in attrs {
         if a.name != "type" { continue }
         let .Some(parts) = a.value else { continue }
-        let .Some(path) = only_hole(parts) else { return [html.decode_attr(literal_of(parts)).lower()] }
+        let .Some(path) = only_hole(parts) else { return [whatwg.decode_attr(literal_of(parts)).lower()] }
         let (_, ty) = resolve(mut b, s, u, scope, v, path, line)?
         let .Enum { variants, .. } = kind_of(s, ty) else { return [] }
-        let allowed = for (n, vs) in (html.element("input") ?? html.Element { name: "", place: .Phrasing, holds: .Nothing }).values { if n == "type" { break vs.clone() } } else { Vec<str>.new() }
+        let allowed = for (n, vs) in (whatwg.element("input") ?? whatwg.Element { name: "", place: .Phrasing, holds: .Nothing }).values { if n == "type" { break vs.clone() } } else { Vec<str>.new() }
         let out: Vec<str> = []
         for vn in variants { if enum_value(vn, allowed) is .Some(t) { out.push(t) } }
         return out
@@ -1314,13 +1314,13 @@ priv fn roles_of(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, scope: Ve
         if a.name != "role" { continue }
         let .Some(parts) = a.value else { return [] }
         let .Some(path) = only_hole(parts) else {
-            let words = html.decode_attr(literal_of(parts)).split(" ").filter { w => !w.is_empty() }
+            let words = whatwg.decode_attr(literal_of(parts)).split(" ").filter { w => !w.is_empty() }
             return if words.is_empty() { [] } else { [words[0].clone()] }
         }
         let (_, ty) = resolve(mut b, s, u, scope, v, path, line)?
         let .Enum { variants, .. } = kind_of(s, ty) else { return [] }
         let out: Vec<str> = []
-        for vn in variants { if enum_value(vn, html.global_values("role")) is .Some(r) { out.push(r) } }
+        for vn in variants { if enum_value(vn, whatwg.global_values("role")) is .Some(r) { out.push(r) } }
         return out
     }
     implicit_role(name, has_href, kinds, list_select)
@@ -1331,7 +1331,7 @@ priv fn roles_of(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, scope: Ve
 priv fn check_aria(name: str, attrs: Vec<TAttr>, roles: Vec<str>, line: u64) fails { std.meta.Refused } {
     let explicit = for a in attrs { if a.name == "role" { break true } } else { false }
     if explicit {
-        if !html.takes_role(name) { fail refuse(line, "<${name}> takes no `role`") }
+        if !whatwg.takes_role(name) { fail refuse(line, "<${name}> takes no `role`") }
         if name == "img" {
             for a in attrs {
                 if a.name == "alt" && a.value is .Some(parts) && literal_of(parts).is_empty() {
@@ -1342,7 +1342,7 @@ priv fn check_aria(name: str, attrs: Vec<TAttr>, roles: Vec<str>, line: u64) fai
         let own = implicit_role(name, false, [], false)
         for r in roles {
             if own.contains(r) { continue }
-            for need in html.aria_required(r) {
+            for need in whatwg.aria_required(r) {
                 let has = for a in attrs { if a.name == need { break true } } else { false }
                 if !has { fail refuse(line, "<${name} role=\"${r}\"> needs `${need}`") }
             }
@@ -1351,9 +1351,9 @@ priv fn check_aria(name: str, attrs: Vec<TAttr>, roles: Vec<str>, line: u64) fai
     for a in attrs {
         if !a.name.starts_with("aria-") { continue }
         let naming = a.name == "aria-label" || a.name == "aria-labelledby" || a.name == "aria-braillelabel"
-        let applies = html.aria_roles_for(a.name)
+        let applies = whatwg.aria_roles_for(a.name)
         for r in roles {
-            if naming && html.aria_names_prohibited(r) { fail refuse(line, "<${name} ${a.name}>: role `${r}` can't be named; give the element a role that can, or name what's in it") }
+            if naming && whatwg.aria_names_prohibited(r) { fail refuse(line, "<${name} ${a.name}>: role `${r}` can't be named; give the element a role that can, or name what's in it") }
             if !applies.is_empty() && !applies.contains(r) { fail refuse(line, "<${name} ${a.name}>: `${a.name}` doesn't apply to role `${r}`") }
         }
     }
@@ -1364,7 +1364,7 @@ priv fn check_aria(name: str, attrs: Vec<TAttr>, roles: Vec<str>, line: u64) fai
 /// element with a role, given or not.
 priv fn check_context(name: str, roles: Vec<str>, role_stack: Vec<Vec<str>>, line: u64) fails { std.meta.Refused } {
     for r in roles {
-        let need = html.aria_context(r)
+        let need = whatwg.aria_context(r)
         if need.is_empty() { continue }
         let parent = loop (k: u64 = role_stack.len()) {
             if k == 0 { break Vec<str>.new() }
@@ -1386,7 +1386,7 @@ priv fn is_transparent_role(roles: Vec<str>) -> bool {
 /// Checks an element given a role that owns others (`list`, `tablist`, `row`, ...) held one.
 priv fn check_owned(name: str, roles: Vec<str>, held: Vec<str>, line: u64) fails { std.meta.Refused } {
     for r in roles {
-        let need = html.aria_owned(r)
+        let need = whatwg.aria_owned(r)
         if need.is_empty() { continue }
         let ok = for h in held { if need.contains(h) { break true } } else { false }
         if !ok { fail refuse(line, "<${name} role=\"${r}\"> holds ${std.text.join(need, " or ")}") }
@@ -1397,14 +1397,14 @@ priv fn check_owned(name: str, roles: Vec<str>, held: Vec<str>, line: u64) fails
 /// `coords`, browsing context names, and a `meta`'s attributes.
 priv fn check_values(name: str, attrs: Vec<TAttr>, line: u64) fails { std.meta.Refused } {
     let shape = ""
-    for a in attrs { if a.name == "shape" && a.value is .Some(parts) { shape = html.decode_attr(literal_of(parts)).lower() } }
+    for a in attrs { if a.name == "shape" && a.value is .Some(parts) { shape = whatwg.decode_attr(literal_of(parts)).lower() } }
     for a in attrs {
         let .Some(parts) = a.value else { continue }
         let has_hole = for p in parts { if p is .Hole { .. } { break true } } else { false }
         if has_hole { continue }
-        let text = html.decode_attr(literal_of(parts))
-        let number = html.number_of(name, a.name)
-        if number != .No && !html.is_number(text, number) {
+        let text = whatwg.decode_attr(literal_of(parts))
+        let number = whatwg.number_of(name, a.name)
+        if number != .No && !whatwg.is_number(text, number) {
             let what = match number {
                 .NonNegative => "a non-negative integer",
                 .Positive => "a positive integer",
@@ -1413,26 +1413,26 @@ priv fn check_values(name: str, attrs: Vec<TAttr>, line: u64) fails { std.meta.R
             }
             fail refuse(line, "<${name} ${a.name}=\"${text}\">: `${a.name}` is ${what}")
         }
-        if a.name == "media" && !html.is_media(text) { fail refuse(line, "<${name} media=\"${text}\">: not a media query (`print`, `(min-width: 600px)`, `screen and (prefers-color-scheme: dark)`)") }
-        if a.name == "pattern" && !html.is_pattern(text) { fail refuse(line, "<${name} pattern=\"${text}\">: not a well-formed regular expression") }
-        if a.name == "sizes" && (name == "img" || name == "source") && !html.is_sizes(text) { fail refuse(line, "<${name} sizes=\"${text}\">: `auto`, or `(media condition) length` entries ending in a length (`(max-width: 600px) 480px, 800px`)") }
-        if a.name == "sandbox" && name == "iframe" && !html.sandbox_problem(text).is_empty() { fail refuse(line, "<iframe sandbox=\"${text}\">: ${html.sandbox_problem(text)}") }
-        if a.name == "accesskey" && !html.is_accesskey(text) { fail refuse(line, "<${name} accesskey=\"${text}\">: single characters, separated by spaces") }
+        if a.name == "media" && !whatwg.is_media(text) { fail refuse(line, "<${name} media=\"${text}\">: not a media query (`print`, `(min-width: 600px)`, `screen and (prefers-color-scheme: dark)`)") }
+        if a.name == "pattern" && !whatwg.is_pattern(text) { fail refuse(line, "<${name} pattern=\"${text}\">: not a well-formed regular expression") }
+        if a.name == "sizes" && (name == "img" || name == "source") && !whatwg.is_sizes(text) { fail refuse(line, "<${name} sizes=\"${text}\">: `auto`, or `(media condition) length` entries ending in a length (`(max-width: 600px) 480px, 800px`)") }
+        if a.name == "sandbox" && name == "iframe" && !whatwg.sandbox_problem(text).is_empty() { fail refuse(line, "<iframe sandbox=\"${text}\">: ${whatwg.sandbox_problem(text)}") }
+        if a.name == "accesskey" && !whatwg.is_accesskey(text) { fail refuse(line, "<${name} accesskey=\"${text}\">: single characters, separated by spaces") }
         if (a.name == "srcset" || a.name == "imagesrcset") && text.contains("w") {
             let has_sizes = for b2 in attrs { if b2.name == "sizes" || b2.name == "imagesizes" { break true } } else { false }
             let widths = for c in text.split(",") { if c.trim().ends_with("w") && c.trim().contains(" ") { break true } } else { false }
             if widths && !has_sizes { fail refuse(line, "<${name} ${a.name}>: width descriptors (`480w`) need `sizes`") }
         }
-        if a.name == "integrity" && !html.is_integrity(text) { fail refuse(line, "<${name} integrity=\"${text}\">: not a `sha256-`, `sha384-` or `sha512-` digest") }
-        if a.name == "accept" && !html.is_accept(text) { fail refuse(line, "<${name} accept=\"${text}\">: not a list of MIME types, `image/*`-style types or `.extensions`") }
-        if a.name == "autocomplete" && name != "form" && !html.is_autocomplete(text) { fail refuse(line, "<${name} autocomplete=\"${text}\">: not `on`, `off` or an autofill field (`email`, `shipping postal-code`, `section-a work tel`, ...)") }
-        if a.name == "sizes" && name == "link" && !html.is_icon_sizes(text) { fail refuse(line, "<link sizes=\"${text}\">: `any`, or sizes like `16x16 32x32`") }
-        if a.name == "step" && !(text.lower() == "any" || (html.is_float(text) && !text.starts_with("-") && text != "0")) { fail refuse(line, "<${name} step=\"${text}\">: `any`, or a positive number") }
-        if a.name == "type" && (name == "source" || name == "link" || name == "object" || name == "embed" || name == "a" || name == "style") && !html.is_mime(text) { fail refuse(line, "<${name} type=\"${text}\">: not a MIME type (`video/webm`, `text/css`)") }
-        if a.name == "type" && name == "script" && !(text.is_empty() || text == "module" || text == "importmap" || text == "speculationrules" || html.is_mime(text)) { fail refuse(line, "<script type=\"${text}\">: `module`, `importmap`, `speculationrules` or a MIME type") }
-        if a.name == "datetime" && !html.is_datetime(text) { fail refuse(line, "<${name} datetime=\"${text}\">: not a date, time, date and time, or duration (`2026-12-23`, `14:30`, `2026-12-23T14:30Z`, `PT2H`)") }
-        if (a.name == "lang" || a.name == "hreflang" || a.name == "srclang") && !html.is_lang(text) { fail refuse(line, "<${name} ${a.name}=\"${text}\">: not a language tag (`en`, `pt-BR`)") }
-        if a.name == "coords" && !html.is_coords(text, shape) { fail refuse(line, "<${name} coords=\"${text}\">: a `${if shape.is_empty() { "rect" } else { shape }}` takes ${if shape == "circle" { "3 numbers" } else if shape == "poly" { "an even count of at least 6 numbers" } else if shape == "default" { "none" } else { "4 numbers" }}") }
+        if a.name == "integrity" && !whatwg.is_integrity(text) { fail refuse(line, "<${name} integrity=\"${text}\">: not a `sha256-`, `sha384-` or `sha512-` digest") }
+        if a.name == "accept" && !whatwg.is_accept(text) { fail refuse(line, "<${name} accept=\"${text}\">: not a list of MIME types, `image/*`-style types or `.extensions`") }
+        if a.name == "autocomplete" && name != "form" && !whatwg.is_autocomplete(text) { fail refuse(line, "<${name} autocomplete=\"${text}\">: not `on`, `off` or an autofill field (`email`, `shipping postal-code`, `section-a work tel`, ...)") }
+        if a.name == "sizes" && name == "link" && !whatwg.is_icon_sizes(text) { fail refuse(line, "<link sizes=\"${text}\">: `any`, or sizes like `16x16 32x32`") }
+        if a.name == "step" && !(text.lower() == "any" || (whatwg.is_float(text) && !text.starts_with("-") && text != "0")) { fail refuse(line, "<${name} step=\"${text}\">: `any`, or a positive number") }
+        if a.name == "type" && (name == "source" || name == "link" || name == "object" || name == "embed" || name == "a" || name == "style") && !whatwg.is_mime(text) { fail refuse(line, "<${name} type=\"${text}\">: not a MIME type (`video/webm`, `text/css`)") }
+        if a.name == "type" && name == "script" && !(text.is_empty() || text == "module" || text == "importmap" || text == "speculationrules" || whatwg.is_mime(text)) { fail refuse(line, "<script type=\"${text}\">: `module`, `importmap`, `speculationrules` or a MIME type") }
+        if a.name == "datetime" && !whatwg.is_datetime(text) { fail refuse(line, "<${name} datetime=\"${text}\">: not a date, time, date and time, or duration (`2026-12-23`, `14:30`, `2026-12-23T14:30Z`, `PT2H`)") }
+        if (a.name == "lang" || a.name == "hreflang" || a.name == "srclang") && !whatwg.is_lang(text) { fail refuse(line, "<${name} ${a.name}=\"${text}\">: not a language tag (`en`, `pt-BR`)") }
+        if a.name == "coords" && !whatwg.is_coords(text, shape) { fail refuse(line, "<${name} coords=\"${text}\">: a `${if shape.is_empty() { "rect" } else { shape }}` takes ${if shape == "circle" { "3 numbers" } else if shape == "poly" { "an even count of at least 6 numbers" } else if shape == "default" { "none" } else { "4 numbers" }}") }
         if (a.name == "target" || a.name == "formtarget") && text.starts_with("_") {
             let t = text.lower()
             if !(t == "_blank" || t == "_self" || t == "_parent" || t == "_top") { fail refuse(line, "<${name} ${a.name}=\"${text}\">: a name starting with `_` is `_blank`, `_self`, `_parent` or `_top`") }
@@ -1445,7 +1445,7 @@ priv fn check_values(name: str, attrs: Vec<TAttr>, line: u64) fails { std.meta.R
         let has_content = for a in attrs { if a.name == "content" { break true } } else { false }
         if kinds[0] == "charset" {
             for a in attrs {
-                if a.name == "charset" && a.value is .Some(parts) && html.decode_attr(literal_of(parts)).lower() != "utf-8" { fail refuse(line, "<meta charset>: a page's encoding is `utf-8`") }
+                if a.name == "charset" && a.value is .Some(parts) && whatwg.decode_attr(literal_of(parts)).lower() != "utf-8" { fail refuse(line, "<meta charset>: a page's encoding is `utf-8`") }
             }
             if has_content { fail refuse(line, "<meta charset> takes no `content`") }
         } else if kinds[0] != "itemprop" && !has_content {
@@ -1458,15 +1458,15 @@ priv fn check_values(name: str, attrs: Vec<TAttr>, line: u64) fails { std.meta.R
 /// written out, are values of that type.
 priv fn check_input(attrs: Vec<TAttr>, kinds: Vec<str>, line: u64) fails { std.meta.Refused } {
     for kind in kinds {
-        let syntax = html.input_value_syntax(kind)
+        let syntax = whatwg.input_value_syntax(kind)
         for a in attrs {
-            let types = html.input_types_for(a.name)
+            let types = whatwg.input_types_for(a.name)
             if !types.is_empty() && !types.contains(kind) { fail refuse(line, "<input type=\"${kind}\"> takes no `${a.name}`") }
             if syntax.is_empty() || !(a.name == "value" || a.name == "min" || a.name == "max") { continue }
             let .Some(parts) = a.value else { continue }
             if only_hole(parts).is_some() || parts.len() != 1 { continue }
-            let text = html.decode_attr(literal_of(parts))
-            if !text.is_empty() && !html.is_input_value(text, syntax) { fail refuse(line, "<input type=\"${kind}\" ${a.name}=\"${text}\">: not a ${syntax}") }
+            let text = whatwg.decode_attr(literal_of(parts))
+            if !text.is_empty() && !whatwg.is_input_value(text, syntax) { fail refuse(line, "<input type=\"${kind}\" ${a.name}=\"${text}\">: not a ${syntax}") }
         }
     }
 }
@@ -1507,7 +1507,7 @@ priv fn note_refs(mut refs: Vec<(str, str, str, u64)>, name: str, attrs: Vec<TAt
         let .Some(parts) = a.value else { continue }
         let has_hole = for p in parts { if p is .Hole { .. } { break true } } else { false }
         if has_hole { continue }
-        let text = html.decode_attr(literal_of(parts))
+        let text = whatwg.decode_attr(literal_of(parts))
         let is_link = a.name == "href" && (name == "a" || name == "area") && text.starts_with("#")
         if is_link || ref_attr(a.name).is_some() { refs.push((a.name.clone(), text, name.clone(), line)) }
     }
@@ -1531,7 +1531,7 @@ priv fn check_refs(ids: Vec<(str, str)>, refs: Vec<(str, str, str, u64)>) fails 
             let target = for (id, e) in ids { if id == n { break Option<str>.Some(e.clone()) } } else { Option<str>.None }
             let .Some(t) = target else { fail refuse(line, "<${elem} ${attr}=\"${value}\">: no element has id `${n}`") }
             let want = match attr {
-                "for" => if html.is_labelable(t) { "" } else { "a labelable element (button, input, meter, output, progress, select or textarea)" },
+                "for" => if whatwg.is_labelable(t) { "" } else { "a labelable element (button, input, meter, output, progress, select or textarea)" },
                 "list" => if t == "datalist" { "" } else { "a <datalist>" },
                 "headers" => if t == "th" { "" } else { "a <th>" },
                 "form" => if t == "form" { "" } else { "a <form>" },
@@ -1581,30 +1581,30 @@ priv fn frame_name(f: Frame) -> str {
     }
 }
 
-/// The deriver of `html.Template`, `html.Inline` and `html.Document`.
+/// The deriver of `whatwg.Template`, `whatwg.Inline` and `whatwg.Document`.
 @budget(max_steps: 200000000)
-pub fn html.derive_template(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+pub fn whatwg.derive_template(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
     let info = std.meta.def_info(s, s.target)
     if !(info.shape is .Struct { linear: false, .. }) { fail std.meta.Refused { field: "", reason: "a template is a non-linear struct" } }
     let src = std.meta.attr_str(std.meta.def_attrs(s, s.target), "src", "")?
     let trait_path = std.meta.def_info(s, s.trait_def).path
-    let root = if trait_path == "html.Inline" { html.Holds.Phrasing } else if trait_path == "html.Document" { html.Holds.Html } else if trait_path == "html.Item" { html.Holds.List } else { html.Holds.Flow }
+    let root = if trait_path == "whatwg.Inline" { whatwg.Holds.Phrasing } else if trait_path == "whatwg.Document" { whatwg.Holds.Html } else if trait_path == "whatwg.Item" { whatwg.Holds.List } else { whatwg.Holds.Flow }
     let u = Uses {
-        raw: std.meta.declared_use(s, "html.put_raw")?,
-        text: std.meta.declared_use(s, "html.put_text")?,
-        u64: std.meta.declared_use(s, "html.put_u64")?,
-        i64: std.meta.declared_use(s, "html.put_i64")?,
-        safe: std.meta.declared_use(s, "html.put_safe")?,
-        url: std.meta.declared_use(s, "html.put_url")?,
-        count: std.meta.declared_use(s, "html.count")?,
-        template: std.meta.declared_use(s, "html.put_template")?,
-        inline: std.meta.declared_use(s, "html.put_inline")?,
-        item: std.meta.declared_use(s, "html.put_item")?,
-        is_some: std.meta.declared_use(s, "html.is_some")?,
-        unwrap_some: std.meta.declared_use(s, "html.unwrap_some")?,
+        raw: std.meta.declared_use(s, "whatwg.put_raw")?,
+        text: std.meta.declared_use(s, "whatwg.put_text")?,
+        u64: std.meta.declared_use(s, "whatwg.put_u64")?,
+        i64: std.meta.declared_use(s, "whatwg.put_i64")?,
+        safe: std.meta.declared_use(s, "whatwg.put_safe")?,
+        url: std.meta.declared_use(s, "whatwg.put_url")?,
+        count: std.meta.declared_use(s, "whatwg.count")?,
+        template: std.meta.declared_use(s, "whatwg.put_template")?,
+        inline: std.meta.declared_use(s, "whatwg.put_inline")?,
+        item: std.meta.declared_use(s, "whatwg.put_item")?,
+        is_some: std.meta.declared_use(s, "whatwg.is_some")?,
+        unwrap_some: std.meta.declared_use(s, "whatwg.unwrap_some")?,
     }
     let trimmed = src.trim()
-    if root == .Html && !trimmed.lower().starts_with("<!doctype html>") { fail refuse(1, "an html.Document starts with `<!doctype html>`") }
+    if root == .Html && !trimmed.lower().starts_with("<!doctype html>") { fail refuse(1, "an whatwg.Document starts with `<!doctype html>`") }
     let b = std.meta.builder(s)
     let v = std.meta.param(mut b, 0u32)
     let out = std.meta.param(mut b, 1u32)
@@ -1621,16 +1621,16 @@ pub fn html.derive_template(s: std.meta.Schema) -> std.meta.DerivePlan fails { s
         let out2 = std.meta.param(mut b, 1u32)
         let (body2, _) = compile(mut b, s, u, trimmed, root, v2, out2)?
         items.push(std.meta.Item.Impl { trait_def: s.trait_def, self_type: self_ty, fns: [std.meta.ImplFn { name: "render_inline", overflow: .Default, body }] })
-        items.push(std.meta.Item.Impl { trait_def: std.meta.declared_use(s, "html.Template")?, self_type: self_ty, fns: [std.meta.ImplFn { name: "render", overflow: .Default, body: body2 }] })
+        items.push(std.meta.Item.Impl { trait_def: std.meta.declared_use(s, "whatwg.Template")?, self_type: self_ty, fns: [std.meta.ImplFn { name: "render", overflow: .Default, body: body2 }] })
     }
     for it in lens { items.push(it.clone()) }
     std.meta.items(b, items)
 }
 
-/// The template's lens: `impl html.Lens` (its spec, and `from_captures` turning a match's
-/// captures into the struct) and `impl html.Extract` (reading through it).
-priv fn lens_items(mut b: std.meta.Builder, s: std.meta.Schema, src: str, root: html.Holds, nested: Vec<(str, std.meta.Ty)>, self_ty: std.meta.Ty) -> Vec<std.meta.Item> fails { std.meta.Refused } {
-    let lens_tr = std.meta.declared_use(s, "html.Lens")?
+/// The template's lens: `impl whatwg.Lens` (its spec, and `from_captures` turning a match's
+/// captures into the struct) and `impl whatwg.Extract` (reading through it).
+priv fn lens_items(mut b: std.meta.Builder, s: std.meta.Schema, src: str, root: whatwg.Holds, nested: Vec<(str, std.meta.Ty)>, self_ty: std.meta.Ty) -> Vec<std.meta.Item> fails { std.meta.Refused } {
+    let lens_tr = std.meta.declared_use(s, "whatwg.Lens")?
     let kind: u64 = match root {
         .Phrasing => 1,
         .List => 2,
@@ -1638,8 +1638,8 @@ priv fn lens_items(mut b: std.meta.Builder, s: std.meta.Schema, src: str, root: 
         _ => 0,
     }
     // lens_spec(): the source, and each nested hole's template.
-    let spec_new = std.meta.declared_use(s, "html.spec_new")?
-    let spec_with = std.meta.declared_use(s, "html.spec_with")?
+    let spec_new = std.meta.declared_use(s, "whatwg.spec_new")?
+    let spec_with = std.meta.declared_use(s, "whatwg.spec_with")?
     let k = std.meta.u64_lit(mut b, kind)
     let spec = quote { $spec_new($src, $k) }
     for (path, ty) in nested {
@@ -1657,13 +1657,13 @@ priv fn lens_items(mut b: std.meta.Builder, s: std.meta.Schema, src: str, root: 
         .Err(_) => quote { std.Option.None },
     }
     // extract_at(doc, node): read through the lens.
-    let read = std.meta.declared_use(s, "html.lens_read")?
+    let read = std.meta.declared_use(s, "whatwg.lens_read")?
     let doc = std.meta.param(mut b, 0u32)
     let node = std.meta.param(mut b, 1u32)
     let extract = quote { $read($doc, $node) }
     [
         std.meta.Item.Impl { trait_def: lens_tr, self_type: self_ty, fns: [std.meta.ImplFn { name: "lens_spec", overflow: .Default, body: spec }, std.meta.ImplFn { name: "from_captures", overflow: .Default, body: value }] },
-        std.meta.Item.Impl { trait_def: std.meta.declared_use(s, "html.Extract")?, self_type: self_ty, fns: [std.meta.ImplFn { name: "extract_at", overflow: .Default, body: extract }] },
+        std.meta.Item.Impl { trait_def: std.meta.declared_use(s, "whatwg.Extract")?, self_type: self_ty, fns: [std.meta.ImplFn { name: "extract_at", overflow: .Default, body: extract }] },
     ]
 }
 
@@ -1672,7 +1672,7 @@ priv fn lens_struct(mut b: std.meta.Builder, s: std.meta.Schema, def: std.meta.D
     let info = std.meta.def_info(s, def)
     let .Struct { fields, .. } = info.shape else { fail std.meta.Refused { field: "", reason: "${info.path} can't be read back" } }
     if depth > 6 { fail std.meta.Refused { field: "", reason: "${info.path} nests too deeply to read back" } }
-    let kf = std.meta.declared_use(s, "html.k_field")?
+    let kf = std.meta.declared_use(s, "whatwg.k_field")?
     let inits: Vec<std.meta.FieldInit> = []
     for f in fields {
         if f.private && depth > 0 { fail std.meta.Refused { field: f.name.clone(), reason: "${info.path}.${f.name} is private, so a template can't read it back" } }
@@ -1685,26 +1685,26 @@ priv fn lens_struct(mut b: std.meta.Builder, s: std.meta.Schema, def: std.meta.D
 
 /// A value of type `ty` from captures `c` at key `key`.
 priv fn lens_value(mut b: std.meta.Builder, s: std.meta.Schema, ty: std.meta.Ty, c: std.meta.Expr, key: std.meta.Expr, depth: u64) -> std.meta.Expr fails { std.meta.Refused } {
-    let text = std.meta.declared_use(s, "html.cap_or_empty")?
+    let text = std.meta.declared_use(s, "whatwg.cap_or_empty")?
     match kind_of(s, ty) {
         .Str => quote { $text($c, $key) },
-        .Url => { let f = std.meta.declared_use(s, "html.url_or_empty")?; quote { $f($text($c, $key)) } },
-        .Unsigned => { let f = std.meta.declared_use(s, "html.u64_or_zero")?; quote { $f($text($c, $key)) } },
-        .Signed => { let f = std.meta.declared_use(s, "html.i64_or_zero")?; quote { $f($text($c, $key)) } },
-        .Bool => { let f = std.meta.declared_use(s, "html.cap_bool")?; quote { $f($c, $key) } },
-        .Safe => { let f = std.meta.declared_use(s, "html.safe_text")?; quote { $f($text($c, $key)) } },
+        .Url => { let f = std.meta.declared_use(s, "whatwg.url_or_empty")?; quote { $f($text($c, $key)) } },
+        .Unsigned => { let f = std.meta.declared_use(s, "whatwg.u64_or_zero")?; quote { $f($text($c, $key)) } },
+        .Signed => { let f = std.meta.declared_use(s, "whatwg.i64_or_zero")?; quote { $f($text($c, $key)) } },
+        .Bool => { let f = std.meta.declared_use(s, "whatwg.cap_bool")?; quote { $f($c, $key) } },
+        .Safe => { let f = std.meta.declared_use(s, "whatwg.safe_text")?; quote { $f($text($c, $key)) } },
         .Opt { elem } => {
-            let flag = std.meta.declared_use(s, "html.cap_flag")?
-            let ks = std.meta.declared_use(s, "html.k_some")?
+            let flag = std.meta.declared_use(s, "whatwg.cap_flag")?
+            let ks = std.meta.declared_use(s, "whatwg.k_some")?
             let inner_key = quote { $ks($key) }
             let inner = lens_value(mut b, s, elem, c, inner_key, depth + 1)?
             quote { if $flag($c, $key) { std.Option.Some { value: $inner } } else { std.Option.None } }
         },
         .Vec { elem } => {
-            let count = std.meta.declared_use(s, "html.cap_count")?
-            let ki = std.meta.declared_use(s, "html.k_item")?
-            let with = std.meta.declared_use(s, "html.vec_with")?
-            let new = std.meta.declared_use(s, "html.vec_new")?
+            let count = std.meta.declared_use(s, "whatwg.cap_count")?
+            let ki = std.meta.declared_use(s, "whatwg.k_item")?
+            let with = std.meta.declared_use(s, "whatwg.vec_with")?
+            let new = std.meta.declared_use(s, "whatwg.vec_new")?
             let i_name = "html_li${depth}"
             let a_name = "html_la${depth}"
             let i = std.meta.local(mut b, i_name)
@@ -1730,9 +1730,9 @@ priv fn lens_value(mut b: std.meta.Builder, s: std.meta.Schema, ty: std.meta.Ty,
         .Enum { def, variants, payload } => {
             if payload { fail std.meta.Refused { field: "", reason: "an enum with payloads can't be read back" } }
             if variants.is_empty() { fail std.meta.Refused { field: "", reason: "an enum with no variants can't be read back" } }
-            let f = std.meta.declared_use(s, "html.cap_enum")?
-            let with = std.meta.declared_use(s, "html.vec_with")?
-            let new = std.meta.declared_use(s, "html.vec_new")?
+            let f = std.meta.declared_use(s, "whatwg.cap_enum")?
+            let with = std.meta.declared_use(s, "whatwg.vec_with")?
+            let new = std.meta.declared_use(s, "whatwg.vec_new")?
             let names = quote { $new() }
             for vn in variants {
                 let n = vn

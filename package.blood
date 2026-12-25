@@ -1,5 +1,5 @@
 Package {
-    toolchain: "0.0.21"
-    name: "html"
+    toolchain: "0.0.23"
+    name: "whatwg"
     version: "0.1.0"
 }

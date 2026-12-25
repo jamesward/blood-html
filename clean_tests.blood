@@ -1,7 +1,7 @@
-namespace html
+namespace whatwg
 
-@derive(Copy, html.Policy)
-pub enum html.TestSummary {
+@derive(Copy, whatwg.Policy)
+pub enum whatwg.TestSummary {
     P
     A
     Em
@@ -17,7 +17,7 @@ pub enum html.TestSummary {
     H2
 }
 
-priv fn cleaned(src: str) -> str { html.clean<html.TestSummary>(src).into_str() }
+priv fn cleaned(src: str) -> str { whatwg.clean<whatwg.TestSummary>(src).into_str() }
 
 test "clean: what the policy keeps, with the attributes the spec allows" {
     assert cleaned("<p>Hi <b>there</b> <em class=\"x\" onclick=\"evil()\">you</em></p>") == "<p>Hi there <em>you</em></p>"
@@ -45,10 +45,10 @@ test "clean: content goes where it fits" {
     assert cleaned("<p><em><blockquote>q</blockquote></em></p>") == "<p><em></em></p><blockquote>q</blockquote><p></p>"
 }
 
-test "clean: the result passes html.check" {
+test "clean: the result passes whatwg.check" {
     for src in ["<p>Hi <a href=\"/x\" onclick=\"y\">x</a><img src=\"/i.png\"></p>", "<ul><li><p>a</p></li></ul><pre>  code\n</pre>", "<table><tr><td>t</td></tr></table><h2>H</h2><blockquote><p>q</p></blockquote>", "<div id=a><p id=a>dup ids</p></div>"] {
         let out = cleaned(src)
-        let problem = html.check(out)
+        let problem = whatwg.check(out)
         if problem is .Some(p) { let _ = dbg("${src} => ${out}: ${p.reason}") }
         assert problem.is_none()
     }
@@ -62,7 +62,7 @@ priv fn policy_refusal(variants: Vec<str>) -> str {
         trait_def: std.meta.Def { id: 1 },
         defs: [
             std.meta.DefInfo { name: "P", has_origin: true, shape: .Enum { linear: false, variants: vs }, path: "test.P", generic_path: "", type_args: [], doc: "" },
-            std.meta.DefInfo { name: "Policy", has_origin: true, shape: .Trait { fns: [] }, path: "html.Policy", generic_path: "", type_args: [], doc: "" },
+            std.meta.DefInfo { name: "Policy", has_origin: true, shape: .Trait { fns: [] }, path: "whatwg.Policy", generic_path: "", type_args: [], doc: "" },
         ],
         types: [],
         implemented: [],
@@ -70,7 +70,7 @@ priv fn policy_refusal(variants: Vec<str>) -> str {
         layouts: [],
     }
     try {
-        let _ = html.derive_policy(schema)?
+        let _ = whatwg.derive_policy(schema)?
         ""
     } catch {
         std.meta.Refused { reason, .. } => reason.clone(),

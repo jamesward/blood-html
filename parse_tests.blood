@@ -1,7 +1,7 @@
-namespace html
+namespace whatwg
 
 priv fn tree(src: str) -> str {
-    let d = html.parse(src)
+    let d = whatwg.parse(src)
     d.outer_html(d.root())
 }
 
@@ -47,7 +47,7 @@ test "parse: SVG and MathML" {
 }
 
 test "parse: queries on the tree" {
-    let d = html.parse("<ul id=\"l\"><li>a</li><li class=\"x\">b</li></ul>")
+    let d = whatwg.parse("<ul id=\"l\"><li>a</li><li class=\"x\">b</li></ul>")
     let ul = d.first("ul") ?? return assert false
     assert d.attr(ul, "id") == .Some("l")
     assert d.children(ul).len() == 2

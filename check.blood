@@ -1,10 +1,10 @@
 /// Checking markup with the rules templates are held to, when it isn't a template: a page or a
 /// fragment written by hand, by another tool, or kept in a file.
-namespace html
+namespace whatwg
 
 /// What's wrong with a document: its line, and why.
 @derive(Eq, std.Show)
-pub struct html.Problem {
+pub struct whatwg.Problem {
     pub line: u64
     pub reason: str
 }
@@ -13,27 +13,27 @@ pub struct html.Problem {
 /// it starts with `<!doctype html>`, else flow content. It's read strictly, as a template is:
 /// attribute values quoted, elements closed in order, every rule in `spec.blood` (content
 /// models, attributes, URLs, ARIA, value syntax, ids and the references to them).
-pub fn html.check(src: str) -> Option<html.Problem> {
+pub fn whatwg.check(src: str) -> Option<whatwg.Problem> {
     let page = src.trim().lower().starts_with("<!doctype html>")
     // `{{` has no meaning here: written as references, it's text.
     let text = src.replace("{{", "&#123;&#123;")
-    let result = try { html.derive_template(check_schema(text, if page { "html.Document" } else { "html.Template" }))? }
+    let result = try { whatwg.derive_template(check_schema(text, if page { "whatwg.Document" } else { "whatwg.Template" }))? }
     match result {
         .Ok(_) => .None,
         .Err(std.meta.Refused { reason, .. }) => .Some(problem_of(reason)),
     }
 }
 
-/// `html.check` for content of one kind: `html.Inline` for phrasing content (what a `p` holds),
-/// `html.Item` for list items.
-pub fn html.check_as(src: str, kind: html.Content) -> Option<html.Problem> {
+/// `whatwg.check` for content of one kind: `whatwg.Inline` for phrasing content (what a `p` holds),
+/// `whatwg.Item` for list items.
+pub fn whatwg.check_as(src: str, kind: whatwg.Content) -> Option<whatwg.Problem> {
     let trait_path = match kind {
-        .Flow => "html.Template",
-        .Phrasing => "html.Inline",
-        .Items => "html.Item",
-        .Page => "html.Document",
+        .Flow => "whatwg.Template",
+        .Phrasing => "whatwg.Inline",
+        .Items => "whatwg.Item",
+        .Page => "whatwg.Document",
     }
-    let result = try { html.derive_template(check_schema(src.replace("{{", "&#123;&#123;"), trait_path))? }
+    let result = try { whatwg.derive_template(check_schema(src.replace("{{", "&#123;&#123;"), trait_path))? }
     match result {
         .Ok(_) => .None,
         .Err(std.meta.Refused { reason, .. }) => .Some(problem_of(reason)),
@@ -42,7 +42,7 @@ pub fn html.check_as(src: str, kind: html.Content) -> Option<html.Problem> {
 
 /// What markup is: the kinds templates are.
 @derive(Copy, Eq)
-pub enum html.Content {
+pub enum whatwg.Content {
     /// Flow content: what a `div` holds.
     Flow
     /// Phrasing content: what a `p` holds.
@@ -53,15 +53,15 @@ pub enum html.Content {
     Page
 }
 
-priv fn problem_of(reason: str) -> html.Problem {
+priv fn problem_of(reason: str) -> whatwg.Problem {
     // `template line N: why`
     if reason.starts_with("template line ") {
         let rest = reason[14..reason.len()]
-        let colon = (try rest.find(": ")).ok() ?? return html.Problem { line: 0, reason: reason.clone() }
+        let colon = (try rest.find(": ")).ok() ?? return whatwg.Problem { line: 0, reason: reason.clone() }
         let n = (try std.num.parse_u64(rest[0..colon])).ok() ?? 0
-        return html.Problem { line: n, reason: rest[colon + 2..rest.len()].clone() }
+        return whatwg.Problem { line: n, reason: rest[colon + 2..rest.len()].clone() }
     }
-    html.Problem { line: 0, reason: reason.clone() }
+    whatwg.Problem { line: 0, reason: reason.clone() }
 }
 
 priv fn check_def(name: str, path: str, move shape: std.meta.DefShape) -> std.meta.DefInfo {
@@ -70,9 +70,9 @@ priv fn check_def(name: str, path: str, move shape: std.meta.DefShape) -> std.me
 
 /// A schema for a template with no fields, holding `src`, derived as `trait_path`.
 priv fn check_schema(src: str, trait_path: str) -> std.meta.Schema {
-    let helpers = ["html.put_raw", "html.put_text", "html.put_u64", "html.put_i64", "html.put_safe", "html.put_url", "html.count", "html.put_template", "html.put_inline", "html.put_item", "std.bytes.Bytes", "html.is_some", "html.unwrap_some", "html.Lens", "html.lens_read", "html.LensSpec", "html.spec_new", "html.spec_with", "html.k_field", "html.k_some", "html.k_item", "html.cap_or_empty", "html.cap_flag", "html.cap_bool", "html.cap_count", "html.cap_enum", "html.url_or_empty", "html.u64_or_zero", "html.i64_or_zero", "html.safe_text", "html.vec_new", "html.vec_with", "std.Option", "html.Extract", "html.Template"]
+    let helpers = ["whatwg.put_raw", "whatwg.put_text", "whatwg.put_u64", "whatwg.put_i64", "whatwg.put_safe", "whatwg.put_url", "whatwg.count", "whatwg.put_template", "whatwg.put_inline", "whatwg.put_item", "std.bytes.Bytes", "whatwg.is_some", "whatwg.unwrap_some", "whatwg.Lens", "whatwg.lens_read", "whatwg.LensSpec", "whatwg.spec_new", "whatwg.spec_with", "whatwg.k_field", "whatwg.k_some", "whatwg.k_item", "whatwg.cap_or_empty", "whatwg.cap_flag", "whatwg.cap_bool", "whatwg.cap_count", "whatwg.cap_enum", "whatwg.url_or_empty", "whatwg.u64_or_zero", "whatwg.i64_or_zero", "whatwg.safe_text", "whatwg.vec_new", "whatwg.vec_with", "std.Option", "whatwg.Extract", "whatwg.Template"]
     let defs: Vec<std.meta.DefInfo> = [
-        check_def("Markup", "html.Markup", .Struct { linear: false, fields: [] }),
+        check_def("Markup", "whatwg.Markup", .Struct { linear: false, fields: [] }),
         check_def("Template", trait_path, .Trait { fns: [] }),
     ]
     let uses: Vec<std.meta.Def> = []
@@ -92,9 +92,9 @@ priv fn check_schema(src: str, trait_path: str) -> std.meta.Schema {
     }
 }
 
-/// `html.check` on the document as parsed: what the parser repaired (an unclosed `p`, a row
+/// `whatwg.check` on the document as parsed: what the parser repaired (an unclosed `p`, a row
 /// outside a `tbody`) passes, and what it couldn't (an unknown element, a `javascript:` link, an
 /// `aria-*` typo, a missing `title`) doesn't.
-pub fn html.Doc.check(d: html.Doc) -> Option<html.Problem> {
-    html.check("<!doctype html>\n${d.outer_html(d.root())}")
+pub fn whatwg.Doc.check(d: whatwg.Doc) -> Option<whatwg.Problem> {
+    whatwg.check("<!doctype html>\n${d.outer_html(d.root())}")
 }

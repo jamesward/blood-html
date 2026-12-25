@@ -1,6 +1,6 @@
-namespace html
+namespace whatwg
 
-/// Each corpus file's text against `fixtures/expected`: `html.text`'s own output, reviewed when it
+/// Each corpus file's text against `fixtures/expected`: `whatwg.text`'s own output, reviewed when it
 /// changes. Run the tests with `HTML_WRITE_EXPECTED=1` to write it afresh, then read the diff.
 /// `fixtures/local/` holds third-party content checked on a developer's machine but not
 /// redistributed; it's checked when it's there.
@@ -10,7 +10,7 @@ priv fn corpus_mismatches(dir: str, write: bool) -> Vec<(str, str, str)> needs {
     for e in entries {
         if !(e.kind is .File) { continue }
         let doc = std.sys.Fs.read_text("${dir}/corpus/${e.name}")?
-        let got = html.text(doc)
+        let got = whatwg.text(doc)
         if write {
             std.sys.write_text("${dir}/expected/${e.name}.txt", got)?
             continue
@@ -29,7 +29,7 @@ priv fn first_difference(a: str, b: str) -> u64 {
     n
 }
 
-test "corpus: html.text of real feed content and pages is what was reviewed" {
+test "corpus: whatwg.text of real feed content and pages is what was reviewed" {
     provide { std.sys.Host } {
         let write = (std.sys.Env.var("HTML_WRITE_EXPECTED") ?? "") == "1"
         let bad = corpus_mismatches("fixtures", write)?

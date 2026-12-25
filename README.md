@@ -2,24 +2,24 @@
 
 HTML for [Blood](https://github.com/anomalyco/blood), read and written, with one description of
 HTML behind both: `spec.blood`, which says for each element where it may stand, what it may
-hold and which attributes it may carry, with what values. Package and namespace `html`. Pure
+hold and which attributes it may carry, with what values. Package and namespace `whatwg`. Pure
 Blood, no I/O.
 
-- **Reading:** `html.parse` builds a tree by HTML's rules; `html.text` gives the text a browser
-  shows; selectors find elements; `@derive(html.Extract)` reads a typed struct from a page, its
-  selectors checked when compiled; `html.clean` makes markup safe to show by a policy that's an
+- **Reading:** `whatwg.parse` builds a tree by HTML's rules; `whatwg.text` gives the text a browser
+  shows; selectors find elements; `@derive(whatwg.Extract)` reads a typed struct from a page, its
+  selectors checked when compiled; `whatwg.clean` makes markup safe to show by a policy that's an
   enum.
 - **Writing:** templates on structs, checked when compiled against the spec and the struct's
-  fields, every value escaped; `html.check` holds any markup to the same rules.
+  fields, every value escaped; `whatwg.check` holds any markup to the same rules.
 - **Both:** every template is a lens: it reads back the page it renders.
 
 > Blood is pre-alpha, and so is this library.
 
 ## Reading HTML
 
-### `html.parse(src)`
+### `whatwg.parse(src)`
 
-A document as a tree (`html.Doc`), built the way HTML's tree construction builds one, as far as
+A document as a tree (`whatwg.Doc`), built the way HTML's tree construction builds one, as far as
 the elements in `spec.blood` go: void elements; the end tags a start tag implies (a block closes
 an open `p`, an `li` the open `li`, a `dd` or `dt` the open one, a heading an open heading, an
 `option` the open option); the `tbody` and `tr` that rows and cells are put in, and content
@@ -28,7 +28,7 @@ misplaced in a table moved before it; `head` and `body` made when they're missin
 case. CR LF reads as LF.
 
 ```blood
-let d = html.parse("<ul id=\"menu\"><li>Home<li><a href=\"/about\">About</a></ul>")
+let d = whatwg.parse("<ul id=\"menu\"><li>Home<li><a href=\"/about\">About</a></ul>")
 let menu = d.first("ul") ?? return
 let items = d.children(menu)        // the two li elements
 let link = d.select_first("li > a[href]") ?? return
@@ -36,11 +36,11 @@ let href = d.attr(link, "href")     // .Some("/about")
 let markup = d.outer_html(menu)     // "<ul id=\"menu\"><li>Home</li><li><a href=\"/about\">About</a></li></ul>"
 ```
 
-Node `0` is the root. `d.node(id)` is an `html.Node` (its `kind`, `name`, `attrs`, `text`,
+Node `0` is the root. `d.node(id)` is an `whatwg.Node` (its `kind`, `name`, `attrs`, `text`,
 `parent`, `children`); `d.name`, `d.attr`, `d.children`, `d.parent`, `d.descendants`,
 `d.elements`, `d.first(name)`, `d.body()`, `d.inner_html` and `d.outer_html` read it.
 
-### `html.text(src)`
+### `whatwg.text(src)`
 
 The text a browser shows: HTML's `innerText`, with what's a block taken from the content models:
 
@@ -55,13 +55,13 @@ The text a browser shows: HTML's `innerText`, with what's a block taken from the
   `d.text(id)` gives its text content.
 
 ```blood
-let text = html.text("<p>Hello <b>world</b> &amp; friends</p><p>again</p>")
+let text = whatwg.text("<p>Hello <b>world</b> &amp; friends</p><p>again</p>")
 // "Hello world & friends\n\nagain"
-let line = html.line("<p>Hello <b>world</b></p><p>again</p>")
+let line = whatwg.line("<p>Hello <b>world</b></p><p>again</p>")
 // "Hello world again"
 ```
 
-`html.line` is the same text on one line. `d.text(id)` is one node's.
+`whatwg.line` is the same text on one line. `d.text(id)` is one node's.
 
 ### Selectors
 
@@ -70,42 +70,42 @@ let line = html.line("<p>Hello <b>world</b></p><p>again</p>")
 (`p`, `*`), `#id`, `.class`, attribute tests (`[href]`, `[rel=alternate]`, `~=`, `^=`, `$=`, `*=`,
 `|=`, quoted or bare values), `:first-child`, `:last-child`, `:only-child`, `:nth-child(n)`,
 `:empty`, combinators (descendant, `>`, `+`, `~`), lists (`a, b`), and a leading `>` for
-children of where it's run (`> li`). `html.Selector.parse(s)` answers why a selector isn't one.
+children of where it's run (`> li`). `whatwg.Selector.parse(s)` answers why a selector isn't one.
 
-### `@derive(html.Extract)`: typed queries
+### `@derive(whatwg.Extract)`: typed queries
 
 A struct whose fields say what to read from a page, each with a selector:
 
 ```blood
-@derive(html.Extract)
+@derive(whatwg.Extract)
 pub struct readme.Blog {
-    @html.Extract(select: "head > title")
+    @whatwg.Extract(select: "head > title")
     title: Option<str>
-    @html.Extract(select: "link[rel=alternate]", attr: "href")
-    feeds: Vec<html.Url>
-    @html.Extract(select: "article")
+    @whatwg.Extract(select: "link[rel=alternate]", attr: "href")
+    feeds: Vec<whatwg.Url>
+    @whatwg.Extract(select: "article")
     posts: Vec<readme.Post>
 }
 
-@derive(html.Extract)
+@derive(whatwg.Extract)
 pub struct readme.Post {
-    @html.Extract(select: "h2")
+    @whatwg.Extract(select: "h2")
     title: str
-    @html.Extract(select: "time", attr: "datetime")
+    @whatwg.Extract(select: "time", attr: "datetime")
     published: Option<str>
 }
 
-let blog = html.extract<readme.Blog>(page)
+let blog = whatwg.extract<readme.Blog>(page)
 ```
 
-A field's selector runs where the struct is read: the document for `html.extract`, each match
+A field's selector runs where the struct is read: the document for `whatwg.extract`, each match
 for a nested struct. Its type says how many matches it takes: a `Vec` every one, an `Option` the
 first if any, anything else the first, which must be there (else the struct reads as `None`).
-With `attr`, a match gives that attribute: an `html.Url` for a URL attribute (only URLs it may
+With `attr`, a match gives that attribute: an `whatwg.Url` for a URL attribute (only URLs it may
 hold are kept), a `u64` or `i64` for a number attribute, a `bool` for a boolean one (whether the
 first match has it), an enum whose variants name the values (or a `str`) for one with a fixed
 set, a `str` for any other. Without, its text: a `str`, a number or an enum; a `bool` for whether
-anything matches; another `html.Extract` struct, read at each match.
+anything matches; another `whatwg.Extract` struct, read at each match.
 
 The deriver checks each selector against the spec and each field's type against what it reads.
 These don't compile:
@@ -115,17 +115,17 @@ These don't compile:
 - a selector that never matches: `ul > p`, `a a`, `img span`, `form form`, and `table > tr` (once
   parsed, a table's rows are in a `tbody`);
 - an `attr` the element doesn't have, or a type that doesn't fit it: a `str` for an `href`, a
-  `str` for a `width`, a `u64` for a `checked`; and `html.SafeHtml` for markup from a page, which
-  isn't safe until `html.clean` makes it so.
+  `str` for a `width`, a `u64` for a `checked`; and `whatwg.SafeHtml` for markup from a page, which
+  isn't safe until `whatwg.clean` makes it so.
 
-### `html.clean`: a sanitizer the spec defines
+### `whatwg.clean`: a sanitizer the spec defines
 
 ```blood
-@derive(Copy, html.Policy)
+@derive(Copy, whatwg.Policy)
 pub enum readme.Summary { P, A, Em, Strong, Code, Pre, Ul, Ol, Li, Br, Img, Blockquote }
 
-let safe = html.clean<readme.Summary>("<p onclick=\"x()\">Hi <a href=\"javascript:y()\">there</a><script>z()</script></p>")
-// "<p>Hi there</p>", an html.SafeHtml a template may hold
+let safe = whatwg.clean<readme.Summary>("<p onclick=\"x()\">Hi <a href=\"javascript:y()\">there</a><script>z()</script></p>")
+// "<p>Hi there</p>", an whatwg.SafeHtml a template may hold
 ```
 
 A policy is an enum of the elements to keep (`H2` is `h2`). The deriver refuses a name that isn't
@@ -143,12 +143,12 @@ Cleaning parses the markup and writes the body's content again:
 - An `a` without a URL it keeps loses its tag, an `img` without one goes, and an `img` without
   `alt` gets `alt=""`. Text where only elements may stand goes.
 
-What it writes passes `html.check`.
+What it writes passes `whatwg.check`.
 
 ## References
 
-`html.decode(text)` decodes character references as in a document's text, and
-`html.decode_attr(value)` as in an attribute value:
+`whatwg.decode(text)` decodes character references as in a document's text, and
+`whatwg.decode_attr(value)` as in an attribute value:
 
 - All 2,125 named references in the WHATWG list (`&amp;`, `&mdash;`, `&NotEqualTilde;`), from
   `entities.blood`, which `tools/entities.py` generates from the list.
@@ -160,36 +160,36 @@ What it writes passes `html.check`.
 
 Anything else that starts with `&` stays as it is (`AT&T`, `&NotAnEntity;`).
 
-`html.entity(name)` looks up one name (without `&` and `;`), and `html.code_point(n)` gives
+`whatwg.entity(name)` looks up one name (without `&` and `;`), and `whatwg.code_point(n)` gives
 the text of a numeric reference.
 
 ## Tags
 
-`html.tags(doc, name)` answers every start tag named `name` (any case) outside comments and
-raw-text elements, as an `html.Tag`: its name and its attributes in order, names in lower case
+`whatwg.tags(doc, name)` answers every start tag named `name` (any case) outside comments and
+raw-text elements, as an `whatwg.Tag`: its name and its attributes in order, names in lower case
 and values decoded. A repeated attribute keeps its first value. `tag.attr(name)` reads one, and
-an attribute without a value reads as `""`. `html.start_tags(doc)` answers every start tag.
+an attribute without a value reads as `""`. `whatwg.start_tags(doc)` answers every start tag.
 
 ## Writing HTML
 
 HTML is written with templates: HTML on a struct, which the compiler checks against the
 elements this package knows and the struct's fields. Every value is escaped for where it
-stands, and only an `html.SafeHtml` reaches the page as markup.
+stands, and only an `whatwg.SafeHtml` reaches the page as markup.
 
 ```blood
-@derive(html.Item)
-@html.Item(src: """
+@derive(whatwg.Item)
+@whatwg.Item(src: """
     <li><a href="{{url}}">{{name}}</a>{{#if beta}} <span class="beta">beta</span>{{/if}}
     <ol>{{#each steps as s}}<li>{{s}}</li>{{/each}}</ol></li>
     """)
 pub struct readme.Client {
     name: str
-    url: html.Url
+    url: whatwg.Url
     beta: bool
     steps: Vec<str>
 }
 
-let items = html.render_items(readme.Client { name: "opencode", url: home, beta: true, steps: ["Add the server", "Ask for a watch"] })
+let items = whatwg.render_items(readme.Client { name: "opencode", url: home, beta: true, steps: ["Add the server", "Ask for a watch"] })
 ```
 
 The deriver reads the template when the program is compiled and checks it against the elements
@@ -198,20 +198,20 @@ compile error naming its line:
 
 ```text
 [expand] rejected derive_attr: template line 32: <div> can't stand here: this holds phrasing content
-[expand] rejected derive_attr: template line 79: <a href="{{prompt}}">: `prompt` is str; a URL attribute takes an html.Url
+[expand] rejected derive_attr: template line 79: <a href="{{prompt}}">: `prompt` is str; a URL attribute takes an whatwg.Url
 [expand] rejected derive_attr: template line 59: `{{promt}}`: the struct has no field `promt`
 ```
 
-- **What a template is:** `html.Template` is flow content (what a `div` holds), rendered with
-  `html.render(v)`. `html.Inline` is phrasing content, and is a `Template` too. `html.Item` is
-  list items, rendered with `html.render_items(v)`. `html.Document` is a whole page,
-  `<!doctype html>` first, rendered with `html.render_page(v)`. Each answers an `html.SafeHtml`:
+- **What a template is:** `whatwg.Template` is flow content (what a `div` holds), rendered with
+  `whatwg.render(v)`. `whatwg.Inline` is phrasing content, and is a `Template` too. `whatwg.Item` is
+  list items, rendered with `whatwg.render_items(v)`. `whatwg.Document` is a whole page,
+  `<!doctype html>` first, rendered with `whatwg.render_page(v)`. Each answers an `whatwg.SafeHtml`:
   `v.as_str()` or `v.into_str()` gives the text.
 - **Holes:** `{{name}}` is a field, a `{{#each}}` item, or a field of one (`{{item.title}}`). As
-  content, a `str`, an `html.Url` or an integer is escaped text, an `html.SafeHtml` is markup, and
+  content, a `str`, an `whatwg.Url` or an integer is escaped text, an `whatwg.SafeHtml` is markup, and
   a struct is another template: an `Inline` inside phrasing content, an `Item` inside a list, a
   `Template` elsewhere. In an attribute, a hole is text or a number. A URL attribute (`href`,
-  `src`, `cite`) takes an `html.Url`, which relative text may follow (`{{base}}health`). A
+  `src`, `cite`) takes an `whatwg.Url`, which relative text may follow (`{{base}}health`). A
   boolean attribute (`hidden`, `reversed`) takes a `bool` and is written bare when it holds.
 - **Blocks** stand between elements, and close inside the element (or case) they opened in:
   - `{{#each list as name}}...{{/each}}` over a `Vec`.
@@ -229,10 +229,10 @@ compile error naming its line:
   its references are decoded. A `<` in text is written `&lt;`.
 - `<style>` holds its text as it stands, with no holes. Comments are left out. Everything else
   is written as the template has it, whitespace included.
-- **Values:** `html.Url.parse(s)` answers `None` unless `s` is relative or `http`, `https` or
+- **Values:** `whatwg.Url.parse(s)` answers `None` unless `s` is relative or `http`, `https` or
   `mailto`, so a `javascript:` URL can't be made; `u.join("health")` appends relative text.
-  `html.SafeHtml.trusted(s)` is the one way to put markup the program wrote itself (a stylesheet,
-  say) in a template's hole; `html.escape(s)` escapes text for HTML.
+  `whatwg.SafeHtml.trusted(s)` is the one way to put markup the program wrote itself (a stylesheet,
+  say) in a template's hole; `whatwg.escape(s)` escapes text for HTML.
 
 Templates know these elements, each with the attributes the HTML standard gives it:
 
@@ -286,7 +286,7 @@ Beyond where each element stands and what it holds:
     `tablist`, `cell` in a `row`, `row` in a `grid`, `table` or `rowgroup`, ...), and one that
     owns others holds one (`list` a `listitem`, `tablist` a `tab`, `row` a cell, ...), looking
     through `generic`, `none` and `presentation` elements between them.
-- **References** (in an `html.Document`, whose ids are all written out). Each id an attribute
+- **References** (in an `whatwg.Document`, whose ids are all written out). Each id an attribute
   names exists: `label for` (on a labelable element: `button`, `input`, `meter`, `output`,
   `progress`, `select` or `textarea`), `list` (a `datalist`), `headers` (`th`s), `form` (a
   `form`), `aria-labelledby`, `aria-describedby`, `aria-controls` and the other ARIA references,
@@ -298,7 +298,7 @@ Beyond where each element stands and what it holds:
   or is one `{{...}}` of an enum whose variants each name one: a variant's name in kebab case
   (`DatetimeLocal` is `datetime-local`) or in lower case (`AlertDialog` is `alertdialog`). An
   attribute whose values include `true` and `false` (`aria-hidden`, `draggable`) also takes a
-  `bool`. `html.InputType`, `html.FormMethod`, `html.ButtonType`, `html.Dir` and `html.Loading`
+  `bool`. `whatwg.InputType`, `whatwg.FormMethod`, `whatwg.ButtonType`, `whatwg.Dir` and `whatwg.Loading`
   are ready-made. An `input` whose `type` is such a `{{...}}` has attributes that suit every type
   the enum names. A boolean attribute (`required`, `disabled`, `checked`,
   `controls`, `defer`, ...) is written bare, or as `name="{{flag}}"`. `<li value>` is for an
@@ -340,34 +340,34 @@ Beyond where each element stands and what it holds:
   A hole in foreign content is text, never markup.
 
 Not checked when compiled: that an `id` written as a `{{...}}` is unique, or that the ids such
-holes name exist; `html.id_problems(page)` checks a rendered page for both, for a test. Nor the
+holes name exist; `whatwg.id_problems(page)` checks a rendered page for both, for a test. Nor the
 full syntax of `pattern` (it's read for balance, not compiled) or of media feature values, `allow` (a permissions policy) and `rel` (link types are extensible), nor
 what a `{{...}}` in a date, a language tag or a MIME type holds. Templates don't
 write `frameset` or the obsolete elements.
 
-### `html.check`: the rules, for any markup
+### `whatwg.check`: the rules, for any markup
 
-`html.check(src)` holds markup that isn't a template (a page in a file, another tool's output) to
-the rules templates are held to, and answers the first problem as an `html.Problem` (its `line`
+`whatwg.check(src)` holds markup that isn't a template (a page in a file, another tool's output) to
+the rules templates are held to, and answers the first problem as an `whatwg.Problem` (its `line`
 and `reason`), or `None`. It's a whole page when it starts with `<!doctype html>`, else flow
-content; `html.check_as(src, .Phrasing)` (or `.Items`, `.Page`) says which. It reads strictly, as
+content; `whatwg.check_as(src, .Phrasing)` (or `.Items`, `.Page`) says which. It reads strictly, as
 templates are read: attribute values quoted, elements closed in order. `d.check()` checks a
 parsed document as the parser repaired it.
 
 ```blood
-let problem = html.check("<div>\n<p>\n<div>x</div></p></div>")
-// .Some(html.Problem { line: 3, reason: "<div> can't stand here: this holds phrasing content" })
+let problem = whatwg.check("<div>\n<p>\n<div>x</div></p></div>")
+// .Some(whatwg.Problem { line: 3, reason: "<div> can't stand here: this holds phrasing content" })
 ```
 
 ### Templates as lenses
 
-Every template reads back what it renders: `@derive(html.Template)` (and `Inline`, `Item`,
-`Document`) also derives `html.Extract`, whose `extract_at` matches a page against the template
+Every template reads back what it renders: `@derive(whatwg.Template)` (and `Inline`, `Item`,
+`Document`) also derives `whatwg.Extract`, whose `extract_at` matches a page against the template
 and reads the struct from what its holes captured.
 
 ```blood
-@derive(html.Template)
-@html.Template(src: """
+@derive(whatwg.Template)
+@whatwg.Template(src: """
     <article><h2>{{title}}</h2>{{#if draft}}<p class="draft">Draft</p>{{/if}}
     <ul>{{#each tags as t}}<li>{{t}}</li>{{/each}}</ul></article>
     """)
@@ -378,8 +378,8 @@ pub struct readme.Card {
 }
 
 let card = readme.Card { title: "Lenses", draft: true, tags: ["html", "blood"] }
-let page = html.render(card).into_str()
-let back = html.extract<readme.Card>(page)    // .Some(card), field for field
+let page = whatwg.render(card).into_str()
+let back = whatwg.extract<readme.Card>(page)    // .Some(card), field for field
 ```
 
 The template is parsed as a page is (with markers for its holes and blocks), so it's compared with
@@ -389,14 +389,14 @@ in its place (the shortest that lets the rest match), or all of an element it's 
 of; `{{#each}}` repeats while it can, `{{#if}}` tries its first branch, then the second, and
 `{{#match}}` its cases in order. A nested template is matched where its hole is.
 
-Fields come back by type: a `str`, an `html.Url`, a number; a `bool` from `{{#if}}` or a
+Fields come back by type: a `str`, an `whatwg.Url`, a number; a `bool` from `{{#if}}` or a
 boolean attribute; an `Option` from `{{#if x as v}}`; a `Vec` from `{{#each}}`; an enum from the
 `{{#match}}` case (or `{{else}}`) or the attribute value; structs, nested templates or not; an
-`html.SafeHtml` as the text it held, escaped. A template whose fields can't all be read from a
+`whatwg.SafeHtml` as the text it held, escaped. A template whose fields can't all be read from a
 page (a `Map`, an enum with payloads) reads as `None`.
 
-A fragment template reads from what node `node` holds: `html.Extract.extract_at<T>(d, node)`
-(`html.extract` reads a fragment from the body, an `html.Item` from the list it's given).
+A fragment template reads from what node `node` holds: `whatwg.Extract.extract_at<T>(d, node)`
+(`whatwg.extract` reads a fragment from the body, an `whatwg.Item` from the list it's given).
 
 ## Testing
 
@@ -407,13 +407,13 @@ blood check && blood lint
 
 | File | Covers |
 |---|---|
-| `html_tests.blood` | `html.text` and `html.line`, references, tags, a rendered page's id problems |
+| `whatwg_tests.blood` | `whatwg.text` and `whatwg.line`, references, tags, a rendered page's id problems |
 | `parse_tests.blood` | The tree: head and body, implied end tags, void elements, raw text, tables, SVG and MathML, queries |
 | `select_tests.blood` | Selectors: types, ids, classes, attributes, combinators, pseudo-classes, what isn't one |
-| `extract_tests.blood`, `extract_refusal_tests.blood` | `@derive(html.Extract)`, and what it refuses (on a schema built in the test) |
-| `clean_tests.blood` | `html.clean` and policies: what's kept, what goes, where content fits, that the result checks |
-| `check_tests.blood` | `html.check`, `html.check_as` and `d.check()` |
-| `corpus_tests.blood` | `html.text` of each file in `fixtures/corpus` against `fixtures/expected`, its reviewed output |
+| `extract_tests.blood`, `extract_refusal_tests.blood` | `@derive(whatwg.Extract)`, and what it refuses (on a schema built in the test) |
+| `clean_tests.blood` | `whatwg.clean` and policies: what's kept, what goes, where content fits, that the result checks |
+| `check_tests.blood` | `whatwg.check`, `whatwg.check_as` and `d.check()` |
+| `corpus_tests.blood` | `whatwg.text` of each file in `fixtures/corpus` against `fixtures/expected`, its reviewed output |
 | `write_tests.blood` | URLs, escaping, trusted markup |
 | `template_tests.blood` | Templates: holes, blocks (`each`, `if` on a `bool` or an `Option`, `match`), nesting, escaping, documents, tables, forms, media, scripts |
 | `template_refusal_tests.blood` | What templates refuse, with the deriver run on a schema built in the test |
@@ -422,6 +422,6 @@ blood check && blood lint
 
 The committed corpus holds items from the Rust and Go blogs (licensed for redistribution), three
 web pages and eight files of edge cases. More documents can go in the gitignored
-`fixtures/local/corpus`, and the tests check them as well. When `html.text` changes,
+`fixtures/local/corpus`, and the tests check them as well. When `whatwg.text` changes,
 `HTML_WRITE_EXPECTED=1 blood test corpus_tests.blood` writes the expected text afresh; review the
 diff before committing it.

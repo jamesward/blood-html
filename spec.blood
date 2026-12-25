@@ -1,10 +1,10 @@
 /// The elements templates may hold, where each may stand and what it may hold and carry: what a
 /// template is checked against when the program is compiled.
-namespace html
+namespace whatwg
 
 /// Where an element may stand.
 @derive(Copy, Eq)
-pub enum html.Place {
+pub enum whatwg.Place {
     /// The root, after `<!doctype html>`: only `html`.
     Document
     /// Inside `html`: `head`, `body`.
@@ -47,7 +47,7 @@ pub enum html.Place {
 
 /// What an element holds.
 @derive(Copy, Eq)
-pub enum html.Holds {
+pub enum whatwg.Holds {
     /// Nothing: a void element, with no end tag.
     Nothing
     /// Nothing, but with an end tag (`iframe`).
@@ -99,14 +99,14 @@ pub enum html.Holds {
 }
 
 /// One element: where it stands, what it holds, and the attributes it may carry besides the
-/// global ones (`html.is_global_attr`).
-pub struct html.Element {
+/// global ones (`whatwg.is_global_attr`).
+pub struct whatwg.Element {
     pub name: str
-    pub place: html.Place
-    pub holds: html.Holds
+    pub place: whatwg.Place
+    pub holds: whatwg.Holds
     /// Attributes it may carry, besides the global ones.
     pub attrs: Vec<str> = []
-    /// Of those, the ones that hold a URL: an `html.Url`, or text that is one.
+    /// Of those, the ones that hold a URL: an `whatwg.Url`, or text that is one.
     pub urls: Vec<str> = []
     /// Of those, the boolean ones: written bare (`reversed`).
     pub booleans: Vec<str> = []
@@ -124,8 +124,8 @@ pub struct html.Element {
     pub custom: bool = false
 }
 
-priv fn html.el(name: str, place: html.Place, holds: html.Holds) -> html.Element {
-    html.Element { name: name.clone(), place, holds }
+priv fn whatwg.el(name: str, place: whatwg.Place, holds: whatwg.Holds) -> whatwg.Element {
+    whatwg.Element { name: name.clone(), place, holds }
 }
 
 priv const CROSSORIGIN: [str; 3] = ["anonymous", "use-credentials", ""]
@@ -137,209 +137,209 @@ priv const SECTIONING: [str; 4] = ["section", "article", "aside", "nav"]
 
 /// The headings, sectioning elements, `header` and `footer`: what an `address`, a `th` or a `dt`
 /// may not hold.
-priv fn html.no_sections() -> Vec<str> {
-    let out = html.list(HEADINGS)
+priv fn whatwg.no_sections() -> Vec<str> {
+    let out = whatwg.list(HEADINGS)
     for x in SECTIONING { out.push(x.clone()) }
     out.push("header")
     out.push("footer")
     out
 }
 
-priv fn html.with(move xs: Vec<str>, x: str) -> Vec<str> {
+priv fn whatwg.with(move xs: Vec<str>, x: str) -> Vec<str> {
     xs.push(x.clone())
     xs
 }
 
-priv fn html.list(xs: [str]) -> Vec<str> {
+priv fn whatwg.list(xs: [str]) -> Vec<str> {
     let out: Vec<str> = []
     for x in xs { out.push(x.clone()) }
     out
 }
 
 /// The element named `name` (lower case), if templates may hold it.
-pub fn html.element(name: str) -> Option<html.Element> {
+pub fn whatwg.element(name: str) -> Option<whatwg.Element> {
     let e = match name {
-        "html" => html.el(name, .Document, .Html),
-        "head" => html.el(name, .Html, .Head),
-        "body" => html.el(name, .Html, .Flow),
-        "title" => html.el(name, .Head, .Text),
-        "base" => html.Element { attrs: ["href", "target"], urls: ["href"], ..html.el(name, .Head, .Nothing) },
-        "meta" => html.Element { attrs: ["charset", "name", "content", "property", "http-equiv", "media"], values: [("http-equiv", ["content-type", "default-style", "refresh", "x-ua-compatible", "content-security-policy", "content-language"])], ..html.el(name, .Head, .Nothing) },
-        "link" => html.Element {
+        "html" => whatwg.el(name, .Document, .Html),
+        "head" => whatwg.el(name, .Html, .Head),
+        "body" => whatwg.el(name, .Html, .Flow),
+        "title" => whatwg.el(name, .Head, .Text),
+        "base" => whatwg.Element { attrs: ["href", "target"], urls: ["href"], ..whatwg.el(name, .Head, .Nothing) },
+        "meta" => whatwg.Element { attrs: ["charset", "name", "content", "property", "http-equiv", "media"], values: [("http-equiv", ["content-type", "default-style", "refresh", "x-ua-compatible", "content-security-policy", "content-language"])], ..whatwg.el(name, .Head, .Nothing) },
+        "link" => whatwg.Element {
             attrs: ["rel", "href", "type", "media", "sizes", "hreflang", "as", "crossorigin", "integrity", "referrerpolicy", "title", "color", "fetchpriority", "imagesrcset", "imagesizes"],
             urls: ["href"],
             required: ["rel", "href"],
-            values: [("crossorigin", html.list(CROSSORIGIN)), ("referrerpolicy", html.list(REFERRER)), ("fetchpriority", ["high", "low", "auto"])],
-            ..html.el(name, .Head, .Nothing)
+            values: [("crossorigin", whatwg.list(CROSSORIGIN)), ("referrerpolicy", whatwg.list(REFERRER)), ("fetchpriority", ["high", "low", "auto"])],
+            ..whatwg.el(name, .Head, .Nothing)
         },
-        "style" => html.Element { attrs: ["media", "blocking"], ..html.el(name, .Head, .Raw) },
-        "noscript" => html.Element { excludes: ["noscript"], ..html.el(name, .Script, .Transparent) },
-        "template" => html.Element { attrs: ["shadowrootmode", "shadowrootdelegatesfocus", "shadowrootclonable", "shadowrootserializable"], booleans: ["shadowrootdelegatesfocus", "shadowrootclonable", "shadowrootserializable"], values: [("shadowrootmode", ["open", "closed"])], ..html.el(name, .Script, .Transparent) },
-        "script" => html.Element {
+        "style" => whatwg.Element { attrs: ["media", "blocking"], ..whatwg.el(name, .Head, .Raw) },
+        "noscript" => whatwg.Element { excludes: ["noscript"], ..whatwg.el(name, .Script, .Transparent) },
+        "template" => whatwg.Element { attrs: ["shadowrootmode", "shadowrootdelegatesfocus", "shadowrootclonable", "shadowrootserializable"], booleans: ["shadowrootdelegatesfocus", "shadowrootclonable", "shadowrootserializable"], values: [("shadowrootmode", ["open", "closed"])], ..whatwg.el(name, .Script, .Transparent) },
+        "script" => whatwg.Element {
             attrs: ["src", "type", "async", "defer", "nomodule", "crossorigin", "integrity", "referrerpolicy", "fetchpriority", "blocking"],
             urls: ["src"],
             booleans: ["async", "defer", "nomodule"],
-            values: [("crossorigin", html.list(CROSSORIGIN)), ("referrerpolicy", html.list(REFERRER)), ("fetchpriority", ["high", "low", "auto"])],
-            ..html.el(name, .Script, .Raw)
+            values: [("crossorigin", whatwg.list(CROSSORIGIN)), ("referrerpolicy", whatwg.list(REFERRER)), ("fetchpriority", ["high", "low", "auto"])],
+            ..whatwg.el(name, .Script, .Raw)
         },
         // Sections and grouping.
-        "pre" => html.el(name, .Flow, .Phrasing),
-        "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => html.el(name, .Flow, .Phrasing),
-        "div" | "main" | "figure" | "figcaption" | "search" => html.el(name, .Flow, .Flow),
-        "hgroup" => html.el(name, .Flow, .Hgroup),
-        "section" => html.el(name, .Flow, .Flow),
-        "article" | "aside" | "nav" => html.Element { excludes: ["main"], ..html.el(name, .Flow, .Flow) },
-        "header" | "footer" => html.Element { excludes: ["header", "footer", "main"], ..html.el(name, .Flow, .Flow) },
-        "address" => html.Element { excludes: html.with(html.no_sections(), "address"), ..html.el(name, .Flow, .Flow) },
-        "blockquote" => html.Element { attrs: ["cite"], urls: ["cite"], ..html.el(name, .Flow, .Flow) },
-        "ul" | "menu" => html.el(name, .Flow, .List),
-        "ol" => html.Element { attrs: ["start", "reversed", "type"], booleans: ["reversed"], values: [("type", ["1", "a", "i"])], ..html.el(name, .Flow, .List) },
-        "li" => html.Element { attrs: ["value"], ..html.el(name, .List, .Flow) },
-        "dl" => html.el(name, .Flow, .Terms),
-        "dt" => html.Element { excludes: html.no_sections(), ..html.el(name, .Term, .Flow) },
-        "dd" => html.el(name, .Term, .Flow),
-        "hr" => html.el(name, .Flow, .Nothing),
-        "details" => html.Element { attrs: ["open", "name"], booleans: ["open"], interactive: true, ..html.el(name, .Flow, .Details) },
-        "summary" => html.el(name, .Summary, .Phrasing),
-        "dialog" => html.Element { attrs: ["open"], booleans: ["open"], ..html.el(name, .Flow, .Flow) },
+        "pre" => whatwg.el(name, .Flow, .Phrasing),
+        "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => whatwg.el(name, .Flow, .Phrasing),
+        "div" | "main" | "figure" | "figcaption" | "search" => whatwg.el(name, .Flow, .Flow),
+        "hgroup" => whatwg.el(name, .Flow, .Hgroup),
+        "section" => whatwg.el(name, .Flow, .Flow),
+        "article" | "aside" | "nav" => whatwg.Element { excludes: ["main"], ..whatwg.el(name, .Flow, .Flow) },
+        "header" | "footer" => whatwg.Element { excludes: ["header", "footer", "main"], ..whatwg.el(name, .Flow, .Flow) },
+        "address" => whatwg.Element { excludes: whatwg.with(whatwg.no_sections(), "address"), ..whatwg.el(name, .Flow, .Flow) },
+        "blockquote" => whatwg.Element { attrs: ["cite"], urls: ["cite"], ..whatwg.el(name, .Flow, .Flow) },
+        "ul" | "menu" => whatwg.el(name, .Flow, .List),
+        "ol" => whatwg.Element { attrs: ["start", "reversed", "type"], booleans: ["reversed"], values: [("type", ["1", "a", "i"])], ..whatwg.el(name, .Flow, .List) },
+        "li" => whatwg.Element { attrs: ["value"], ..whatwg.el(name, .List, .Flow) },
+        "dl" => whatwg.el(name, .Flow, .Terms),
+        "dt" => whatwg.Element { excludes: whatwg.no_sections(), ..whatwg.el(name, .Term, .Flow) },
+        "dd" => whatwg.el(name, .Term, .Flow),
+        "hr" => whatwg.el(name, .Flow, .Nothing),
+        "details" => whatwg.Element { attrs: ["open", "name"], booleans: ["open"], interactive: true, ..whatwg.el(name, .Flow, .Details) },
+        "summary" => whatwg.el(name, .Summary, .Phrasing),
+        "dialog" => whatwg.Element { attrs: ["open"], booleans: ["open"], ..whatwg.el(name, .Flow, .Flow) },
         // Text-level.
-        "a" => html.Element {
+        "a" => whatwg.Element {
             attrs: ["href", "target", "rel", "hreflang", "download", "type", "referrerpolicy", "ping"],
             urls: ["href"],
             required: ["href"],
-            values: [("referrerpolicy", html.list(REFERRER))],
+            values: [("referrerpolicy", whatwg.list(REFERRER))],
             interactive: true,
-            ..html.el(name, .Phrasing, .Transparent)
+            ..whatwg.el(name, .Phrasing, .Transparent)
         },
-        "em" | "strong" | "code" | "span" | "small" | "b" | "i" | "u" | "s" | "kbd" | "samp" | "var" | "sub" | "sup" | "mark" | "abbr" | "cite" | "bdi" => html.el(name, .Phrasing, .Phrasing),
-        "dfn" => html.Element { excludes: ["dfn"], ..html.el(name, .Phrasing, .Phrasing) },
-        "ruby" => html.el(name, .Phrasing, .Ruby),
-        "rt" => html.el(name, .Ruby, .Phrasing),
-        "rp" => html.el(name, .Ruby, .Text),
-        "slot" => html.Element { attrs: ["name"], ..html.el(name, .Phrasing, .Transparent) },
-        "map" => html.Element { attrs: ["name"], required: ["name"], ..html.el(name, .Phrasing, .Transparent) },
-        "area" => html.Element {
+        "em" | "strong" | "code" | "span" | "small" | "b" | "i" | "u" | "s" | "kbd" | "samp" | "var" | "sub" | "sup" | "mark" | "abbr" | "cite" | "bdi" => whatwg.el(name, .Phrasing, .Phrasing),
+        "dfn" => whatwg.Element { excludes: ["dfn"], ..whatwg.el(name, .Phrasing, .Phrasing) },
+        "ruby" => whatwg.el(name, .Phrasing, .Ruby),
+        "rt" => whatwg.el(name, .Ruby, .Phrasing),
+        "rp" => whatwg.el(name, .Ruby, .Text),
+        "slot" => whatwg.Element { attrs: ["name"], ..whatwg.el(name, .Phrasing, .Transparent) },
+        "map" => whatwg.Element { attrs: ["name"], required: ["name"], ..whatwg.el(name, .Phrasing, .Transparent) },
+        "area" => whatwg.Element {
             attrs: ["alt", "coords", "shape", "href", "target", "download", "rel", "referrerpolicy", "ping"],
             urls: ["href"],
             required: ["alt"],
-            values: [("shape", ["rect", "circle", "poly", "default"]), ("referrerpolicy", html.list(REFERRER))],
+            values: [("shape", ["rect", "circle", "poly", "default"]), ("referrerpolicy", whatwg.list(REFERRER))],
             inside: "map",
-            ..html.el(name, .Phrasing, .Nothing)
+            ..whatwg.el(name, .Phrasing, .Nothing)
         },
-        "bdo" => html.Element { required: ["dir"], ..html.el(name, .Phrasing, .Phrasing) },
-        "q" => html.Element { attrs: ["cite"], urls: ["cite"], ..html.el(name, .Phrasing, .Phrasing) },
-        "time" => html.Element { attrs: ["datetime"], ..html.el(name, .Phrasing, .Phrasing) },
-        "data" => html.Element { attrs: ["value"], required: ["value"], ..html.el(name, .Phrasing, .Phrasing) },
-        "ins" | "del" => html.Element { attrs: ["cite", "datetime"], urls: ["cite"], ..html.el(name, .Phrasing, .Transparent) },
-        "br" | "wbr" => html.el(name, .Phrasing, .Nothing),
+        "bdo" => whatwg.Element { required: ["dir"], ..whatwg.el(name, .Phrasing, .Phrasing) },
+        "q" => whatwg.Element { attrs: ["cite"], urls: ["cite"], ..whatwg.el(name, .Phrasing, .Phrasing) },
+        "time" => whatwg.Element { attrs: ["datetime"], ..whatwg.el(name, .Phrasing, .Phrasing) },
+        "data" => whatwg.Element { attrs: ["value"], required: ["value"], ..whatwg.el(name, .Phrasing, .Phrasing) },
+        "ins" | "del" => whatwg.Element { attrs: ["cite", "datetime"], urls: ["cite"], ..whatwg.el(name, .Phrasing, .Transparent) },
+        "br" | "wbr" => whatwg.el(name, .Phrasing, .Nothing),
         // Embedded.
-        "img" => html.Element {
+        "img" => whatwg.Element {
             attrs: ["src", "alt", "width", "height", "loading", "decoding", "srcset", "sizes", "crossorigin", "referrerpolicy", "fetchpriority", "usemap", "ismap"],
             urls: ["src"],
             booleans: ["ismap"],
             required: ["src", "alt"],
-            values: [("loading", ["lazy", "eager"]), ("decoding", ["sync", "async", "auto"]), ("crossorigin", html.list(CROSSORIGIN)), ("referrerpolicy", html.list(REFERRER)), ("fetchpriority", ["high", "low", "auto"])],
-            ..html.el(name, .Phrasing, .Nothing)
+            values: [("loading", ["lazy", "eager"]), ("decoding", ["sync", "async", "auto"]), ("crossorigin", whatwg.list(CROSSORIGIN)), ("referrerpolicy", whatwg.list(REFERRER)), ("fetchpriority", ["high", "low", "auto"])],
+            ..whatwg.el(name, .Phrasing, .Nothing)
         },
-        "picture" => html.el(name, .Phrasing, .Picture),
-        "source" => html.Element { attrs: ["src", "type", "srcset", "sizes", "media", "width", "height"], urls: ["src"], ..html.el(name, .Source, .Nothing) },
-        "video" => html.Element {
+        "picture" => whatwg.el(name, .Phrasing, .Picture),
+        "source" => whatwg.Element { attrs: ["src", "type", "srcset", "sizes", "media", "width", "height"], urls: ["src"], ..whatwg.el(name, .Source, .Nothing) },
+        "video" => whatwg.Element {
             attrs: ["src", "poster", "controls", "autoplay", "loop", "muted", "playsinline", "preload", "width", "height", "crossorigin"],
             urls: ["src", "poster"],
             booleans: ["controls", "autoplay", "loop", "muted", "playsinline"],
-            values: [("preload", ["none", "metadata", "auto"]), ("crossorigin", html.list(CROSSORIGIN))],
+            values: [("preload", ["none", "metadata", "auto"]), ("crossorigin", whatwg.list(CROSSORIGIN))],
             interactive: true,
-            ..html.el(name, .Phrasing, .Media)
+            ..whatwg.el(name, .Phrasing, .Media)
         },
-        "audio" => html.Element {
+        "audio" => whatwg.Element {
             attrs: ["src", "controls", "autoplay", "loop", "muted", "preload", "crossorigin"],
             urls: ["src"],
             booleans: ["controls", "autoplay", "loop", "muted"],
-            values: [("preload", ["none", "metadata", "auto"]), ("crossorigin", html.list(CROSSORIGIN))],
+            values: [("preload", ["none", "metadata", "auto"]), ("crossorigin", whatwg.list(CROSSORIGIN))],
             interactive: true,
-            ..html.el(name, .Phrasing, .Media)
+            ..whatwg.el(name, .Phrasing, .Media)
         },
-        "track" => html.Element {
+        "track" => whatwg.Element {
             attrs: ["kind", "src", "srclang", "label", "default"],
             urls: ["src"],
             booleans: ["default"],
             required: ["src"],
             values: [("kind", ["subtitles", "captions", "descriptions", "chapters", "metadata"])],
-            ..html.el(name, .Track, .Nothing)
+            ..whatwg.el(name, .Track, .Nothing)
         },
-        "iframe" => html.Element {
+        "iframe" => whatwg.Element {
             attrs: ["src", "name", "width", "height", "loading", "allow", "allowfullscreen", "referrerpolicy", "sandbox"],
             urls: ["src"],
             booleans: ["allowfullscreen"],
             required: ["src", "title"],
-            values: [("loading", ["lazy", "eager"]), ("referrerpolicy", html.list(REFERRER))],
+            values: [("loading", ["lazy", "eager"]), ("referrerpolicy", whatwg.list(REFERRER))],
             interactive: true,
-            ..html.el(name, .Phrasing, .Empty)
+            ..whatwg.el(name, .Phrasing, .Empty)
         },
-        "canvas" => html.Element { attrs: ["width", "height"], ..html.el(name, .Phrasing, .Transparent) },
-        "object" => html.Element { attrs: ["data", "type", "name", "form", "width", "height"], urls: ["data"], required: ["data"], ..html.el(name, .Phrasing, .Transparent) },
-        "embed" => html.Element { attrs: ["src", "type", "width", "height"], urls: ["src"], required: ["src"], interactive: true, ..html.el(name, .Phrasing, .Nothing) },
-        "svg" => html.Element { attrs: ["viewbox", "width", "height", "xmlns", "preserveaspectratio", "fill", "stroke", "role"], ..html.el(name, .Phrasing, .Svg) },
-        "math" => html.Element { attrs: ["display", "xmlns", "dir", "mathvariant"], values: [("display", ["block", "inline"])], ..html.el(name, .Phrasing, .Math) },
+        "canvas" => whatwg.Element { attrs: ["width", "height"], ..whatwg.el(name, .Phrasing, .Transparent) },
+        "object" => whatwg.Element { attrs: ["data", "type", "name", "form", "width", "height"], urls: ["data"], required: ["data"], ..whatwg.el(name, .Phrasing, .Transparent) },
+        "embed" => whatwg.Element { attrs: ["src", "type", "width", "height"], urls: ["src"], required: ["src"], interactive: true, ..whatwg.el(name, .Phrasing, .Nothing) },
+        "svg" => whatwg.Element { attrs: ["viewbox", "width", "height", "xmlns", "preserveaspectratio", "fill", "stroke", "role"], ..whatwg.el(name, .Phrasing, .Svg) },
+        "math" => whatwg.Element { attrs: ["display", "xmlns", "dir", "mathvariant"], values: [("display", ["block", "inline"])], ..whatwg.el(name, .Phrasing, .Math) },
         // Tables.
-        "table" => html.el(name, .Flow, .Table),
-        "caption" => html.Element { excludes: ["table"], ..html.el(name, .TablePart, .Flow) },
-        "colgroup" => html.Element { attrs: ["span"], ..html.el(name, .TablePart, .Cols) },
-        "col" => html.Element { attrs: ["span"], ..html.el(name, .Col, .Nothing) },
-        "thead" | "tbody" | "tfoot" => html.el(name, .TablePart, .Rows),
-        "tr" => html.el(name, .Row, .Cells),
-        "td" => html.Element { attrs: ["colspan", "rowspan", "headers"], ..html.el(name, .Cell, .Flow) },
-        "th" => html.Element { attrs: ["colspan", "rowspan", "headers", "scope", "abbr"], values: [("scope", ["row", "col", "rowgroup", "colgroup"])], excludes: html.no_sections(), ..html.el(name, .Cell, .Flow) },
+        "table" => whatwg.el(name, .Flow, .Table),
+        "caption" => whatwg.Element { excludes: ["table"], ..whatwg.el(name, .TablePart, .Flow) },
+        "colgroup" => whatwg.Element { attrs: ["span"], ..whatwg.el(name, .TablePart, .Cols) },
+        "col" => whatwg.Element { attrs: ["span"], ..whatwg.el(name, .Col, .Nothing) },
+        "thead" | "tbody" | "tfoot" => whatwg.el(name, .TablePart, .Rows),
+        "tr" => whatwg.el(name, .Row, .Cells),
+        "td" => whatwg.Element { attrs: ["colspan", "rowspan", "headers"], ..whatwg.el(name, .Cell, .Flow) },
+        "th" => whatwg.Element { attrs: ["colspan", "rowspan", "headers", "scope", "abbr"], values: [("scope", ["row", "col", "rowgroup", "colgroup"])], excludes: whatwg.no_sections(), ..whatwg.el(name, .Cell, .Flow) },
         // Forms.
-        "form" => html.Element {
+        "form" => whatwg.Element {
             attrs: ["action", "method", "enctype", "target", "name", "autocomplete", "novalidate", "accept-charset", "rel"],
             urls: ["action"],
             booleans: ["novalidate"],
             values: [("method", ["get", "post", "dialog"]), ("enctype", ["application/x-www-form-urlencoded", "multipart/form-data", "text/plain"]), ("autocomplete", ["on", "off"])],
             excludes: ["form"],
-            ..html.el(name, .Flow, .Flow)
+            ..whatwg.el(name, .Flow, .Flow)
         },
-        "fieldset" => html.Element { attrs: ["disabled", "name", "form"], booleans: ["disabled"], ..html.el(name, .Flow, .Fieldset) },
-        "legend" => html.el(name, .Legend, .Phrasing),
-        "label" => html.Element { attrs: ["for"], interactive: true, excludes: ["label"], ..html.el(name, .Phrasing, .Phrasing) },
-        "input" => html.Element {
+        "fieldset" => whatwg.Element { attrs: ["disabled", "name", "form"], booleans: ["disabled"], ..whatwg.el(name, .Flow, .Fieldset) },
+        "legend" => whatwg.el(name, .Legend, .Phrasing),
+        "label" => whatwg.Element { attrs: ["for"], interactive: true, excludes: ["label"], ..whatwg.el(name, .Phrasing, .Phrasing) },
+        "input" => whatwg.Element {
             attrs: ["type", "name", "value", "placeholder", "required", "disabled", "readonly", "checked", "min", "max", "step", "minlength", "maxlength", "pattern", "size", "multiple", "list", "form", "formaction", "formmethod", "formnovalidate", "formtarget", "src", "alt", "accept", "autocomplete", "dirname", "width", "height", "capture"],
             urls: ["formaction", "src"],
             booleans: ["required", "disabled", "readonly", "checked", "multiple", "formnovalidate"],
-            values: [("type", html.list(INPUT_TYPES)), ("formmethod", ["get", "post", "dialog"])],
+            values: [("type", whatwg.list(INPUT_TYPES)), ("formmethod", ["get", "post", "dialog"])],
             interactive: true,
-            ..html.el(name, .Phrasing, .Nothing)
+            ..whatwg.el(name, .Phrasing, .Nothing)
         },
-        "button" => html.Element {
+        "button" => whatwg.Element {
             attrs: ["type", "name", "value", "disabled", "form", "formaction", "formmethod", "formnovalidate", "formtarget", "popovertarget", "popovertargetaction", "command", "commandfor"],
             urls: ["formaction"],
             booleans: ["disabled", "formnovalidate"],
             values: [("type", ["submit", "reset", "button"]), ("formmethod", ["get", "post", "dialog"]), ("popovertargetaction", ["toggle", "show", "hide"])],
             interactive: true,
-            ..html.el(name, .Phrasing, .Phrasing)
+            ..whatwg.el(name, .Phrasing, .Phrasing)
         },
-        "select" => html.Element { attrs: ["name", "required", "disabled", "multiple", "size", "form", "autocomplete"], booleans: ["required", "disabled", "multiple"], interactive: true, ..html.el(name, .Phrasing, .Options) },
-        "datalist" => html.el(name, .Phrasing, .Options),
-        "optgroup" => html.Element { attrs: ["label", "disabled"], booleans: ["disabled"], required: ["label"], excludes: ["optgroup"], ..html.el(name, .Option, .Options) },
-        "option" => html.Element { attrs: ["value", "selected", "disabled", "label"], booleans: ["selected", "disabled"], ..html.el(name, .Option, .Text) },
-        "textarea" => html.Element {
+        "select" => whatwg.Element { attrs: ["name", "required", "disabled", "multiple", "size", "form", "autocomplete"], booleans: ["required", "disabled", "multiple"], interactive: true, ..whatwg.el(name, .Phrasing, .Options) },
+        "datalist" => whatwg.el(name, .Phrasing, .Options),
+        "optgroup" => whatwg.Element { attrs: ["label", "disabled"], booleans: ["disabled"], required: ["label"], excludes: ["optgroup"], ..whatwg.el(name, .Option, .Options) },
+        "option" => whatwg.Element { attrs: ["value", "selected", "disabled", "label"], booleans: ["selected", "disabled"], ..whatwg.el(name, .Option, .Text) },
+        "textarea" => whatwg.Element {
             attrs: ["name", "rows", "cols", "placeholder", "required", "disabled", "readonly", "minlength", "maxlength", "wrap", "autocomplete", "form", "dirname"],
             booleans: ["required", "disabled", "readonly"],
             values: [("wrap", ["soft", "hard"])],
             interactive: true,
-            ..html.el(name, .Phrasing, .Text)
+            ..whatwg.el(name, .Phrasing, .Text)
         },
-        "output" => html.Element { attrs: ["for", "name", "form"], ..html.el(name, .Phrasing, .Phrasing) },
-        "progress" => html.Element { attrs: ["value", "max"], excludes: ["progress"], ..html.el(name, .Phrasing, .Phrasing) },
-        "meter" => html.Element { attrs: ["value", "min", "max", "low", "high", "optimum"], required: ["value"], excludes: ["meter"], ..html.el(name, .Phrasing, .Phrasing) },
-        _ => return html.custom_element(name),
+        "output" => whatwg.Element { attrs: ["for", "name", "form"], ..whatwg.el(name, .Phrasing, .Phrasing) },
+        "progress" => whatwg.Element { attrs: ["value", "max"], excludes: ["progress"], ..whatwg.el(name, .Phrasing, .Phrasing) },
+        "meter" => whatwg.Element { attrs: ["value", "min", "max", "low", "high", "optimum"], required: ["value"], excludes: ["meter"], ..whatwg.el(name, .Phrasing, .Phrasing) },
+        _ => return whatwg.custom_element(name),
     }
     .Some(e)
 }
 
 /// A custom element named `name`, if it's a valid custom element name: a lower-case letter, then
 /// lower-case letters, digits, `-`, `.` or `_`, with a `-`, and not one SVG and MathML reserve.
-pub fn html.custom_element(name: str) -> Option<html.Element> {
+pub fn whatwg.custom_element(name: str) -> Option<whatwg.Element> {
     if !name.contains("-") || name.is_empty() { return .None }
     let first = name.byte(0)
     if !(first >= 'a' && first <= 'z') { return .None }
@@ -349,16 +349,16 @@ pub fn html.custom_element(name: str) -> Option<html.Element> {
     }
     let reserved: Vec<str> = ["annotation-xml", "color-profile", "font-face", "font-face-src", "font-face-uri", "font-face-format", "font-face-name", "missing-glyph"]
     if reserved.contains(name) { return .None }
-    .Some(html.Element { name: name.clone(), place: .Phrasing, holds: .Transparent, urls: ["href", "src", "action"], custom: true })
+    .Some(whatwg.Element { name: name.clone(), place: .Phrasing, holds: .Transparent, urls: ["href", "src", "action"], custom: true })
 }
 
 /// The elements a `label` may name with `for`.
-pub fn html.is_labelable(name: str) -> bool {
+pub fn whatwg.is_labelable(name: str) -> bool {
     name == "button" || name == "input" || name == "meter" || name == "output" || name == "progress" || name == "select" || name == "textarea"
 }
 
 /// The `input` types an attribute applies to, or `[]` for all of them.
-pub fn html.input_types_for(attr: str) -> Vec<str> {
+pub fn whatwg.input_types_for(attr: str) -> Vec<str> {
     match attr {
         "checked" => ["checkbox", "radio"],
         "min" | "max" | "step" => ["date", "month", "week", "time", "datetime-local", "number", "range"],
@@ -403,9 +403,9 @@ priv const ARIA_ATTRS: [str; 51] = [
 ]
 
 /// Whether `name` (lower case) is an attribute every element may carry.
-pub fn html.is_global_attr(name: str) -> bool {
-    if name.starts_with("aria-") { return html.list(ARIA_ATTRS).contains(name) }
-    if name.starts_with("data-") { return name.len() > 5 && html.is_attr_name(name) }
+pub fn whatwg.is_global_attr(name: str) -> bool {
+    if name.starts_with("aria-") { return whatwg.list(ARIA_ATTRS).contains(name) }
+    if name.starts_with("data-") { return name.len() > 5 && whatwg.is_attr_name(name) }
     match name {
         "id" | "class" | "title" | "lang" | "dir" | "hidden" | "role" | "tabindex" | "accesskey" | "draggable" | "spellcheck" | "translate" | "inert" | "autofocus" | "popover" | "contenteditable" | "autocapitalize" | "enterkeyhint" | "inputmode" | "nonce" | "slot" | "is" | "itemscope" | "itemtype" | "itemprop" | "itemid" | "itemref" => true,
         _ => false,
@@ -413,10 +413,10 @@ pub fn html.is_global_attr(name: str) -> bool {
 }
 
 /// Whether global attribute `name` is boolean: written bare.
-pub fn html.is_global_boolean(name: str) -> bool { name == "hidden" || name == "inert" || name == "autofocus" || name == "itemscope" }
+pub fn whatwg.is_global_boolean(name: str) -> bool { name == "hidden" || name == "inert" || name == "autofocus" || name == "itemscope" }
 
 /// The values a global attribute's written value must be one of, or `[]` for any.
-pub fn html.global_values(name: str) -> Vec<str> {
+pub fn whatwg.global_values(name: str) -> Vec<str> {
     match name {
         "dir" => ["ltr", "rtl", "auto"],
         "draggable" | "spellcheck" => ["true", "false"],
@@ -426,7 +426,7 @@ pub fn html.global_values(name: str) -> Vec<str> {
         "enterkeyhint" => ["enter", "done", "go", "next", "previous", "search", "send"],
         "inputmode" => ["none", "text", "tel", "url", "email", "numeric", "decimal", "search"],
         "autocapitalize" => ["off", "none", "on", "sentences", "words", "characters"],
-        "role" => html.list(ARIA_ROLES),
+        "role" => whatwg.list(ARIA_ROLES),
         "aria-atomic" | "aria-busy" | "aria-disabled" | "aria-modal" | "aria-multiline" | "aria-multiselectable" | "aria-readonly" | "aria-required" => ["true", "false"],
         "aria-hidden" | "aria-expanded" | "aria-selected" => ["true", "false", "undefined"],
         "aria-checked" | "aria-pressed" => ["true", "false", "mixed", "undefined"],
@@ -442,7 +442,7 @@ pub fn html.global_values(name: str) -> Vec<str> {
 }
 
 /// Whether `name` is lower-case letters, digits and `-`, starting with a letter.
-pub fn html.is_attr_name(name: str) -> bool {
+pub fn whatwg.is_attr_name(name: str) -> bool {
     if name.is_empty() { return false }
     for i in 0..name.len() {
         let b = name.byte(i)
@@ -453,7 +453,7 @@ pub fn html.is_attr_name(name: str) -> bool {
 }
 
 /// Whether element `e` may be inside one that holds `holds`.
-pub fn html.may_hold(holds: html.Holds, e: html.Element) -> bool {
+pub fn whatwg.may_hold(holds: whatwg.Holds, e: whatwg.Element) -> bool {
     let place = e.place
     let flow = place == .Flow || place == .Phrasing || place == .Script
     match holds {
@@ -479,10 +479,10 @@ pub fn html.may_hold(holds: html.Holds, e: html.Element) -> bool {
 }
 
 /// Whether text that isn't all whitespace may be inside an element that holds `holds`.
-pub fn html.holds_text(holds: html.Holds) -> bool { holds is .Flow | .Phrasing | .Text | .Details | .Fieldset | .Svg | .Math | .Ruby }
+pub fn whatwg.holds_text(holds: whatwg.Holds) -> bool { holds is .Flow | .Phrasing | .Text | .Details | .Fieldset | .Svg | .Math | .Ruby }
 
 /// Whether an element that holds `holds` holds flow content (and so templates of it).
-pub fn html.holds_flow(holds: html.Holds) -> bool { holds is .Flow | .Details | .Fieldset }
+pub fn whatwg.holds_flow(holds: whatwg.Holds) -> bool { holds is .Flow | .Details | .Fieldset }
 
 // Foreign content: SVG and MathML elements, which keep their names' case, may be written
 // self-closed (`<path/>`), and take any attribute but an `on*` handler, `style`, or (in MathML)
@@ -505,30 +505,30 @@ priv const MATH_ELEMENTS: [str; 29] = [
 ]
 
 /// The SVG element named `name` (case as SVG spells it), if templates may hold it.
-pub fn html.svg_element(name: str) -> Option<html.Element> {
-    if !html.list(SVG_ELEMENTS).contains(name) { return .None }
-    .Some(html.Element { name: name.clone(), place: .Phrasing, holds: .Svg, urls: ["href", "xlink:href"] })
+pub fn whatwg.svg_element(name: str) -> Option<whatwg.Element> {
+    if !whatwg.list(SVG_ELEMENTS).contains(name) { return .None }
+    .Some(whatwg.Element { name: name.clone(), place: .Phrasing, holds: .Svg, urls: ["href", "xlink:href"] })
 }
 
 /// The MathML element named `name`, if templates may hold it.
-pub fn html.math_element(name: str) -> Option<html.Element> {
-    if !html.list(MATH_ELEMENTS).contains(name) { return .None }
-    .Some(html.Element { name: name.clone(), place: .Phrasing, holds: .Math })
+pub fn whatwg.math_element(name: str) -> Option<whatwg.Element> {
+    if !whatwg.list(MATH_ELEMENTS).contains(name) { return .None }
+    .Some(whatwg.Element { name: name.clone(), place: .Phrasing, holds: .Math })
 }
 
 /// Whether `srcset` is a list of image candidates whose URLs are each relative, `http` or
 /// `https`.
-pub fn html.is_safe_srcset(srcset: str) -> bool {
+pub fn whatwg.is_safe_srcset(srcset: str) -> bool {
     for candidate in srcset.split(",") {
         let words: Vec<str> = []
         for w in candidate.trim().split(" ") { if !w.is_empty() { words.push(w.clone()) } }
         if words.is_empty() { return false }
-        if !html.is_safe_url(words[0]) || words[0].lower().starts_with("mailto:") { return false }
+        if !whatwg.is_safe_url(words[0]) || words[0].lower().starts_with("mailto:") { return false }
         if words.len() > 2 { return false }
         if words.len() == 2 {
             let d = words[1]
             let n = d[0..d.len() - 1]
-            let ok = if d.ends_with("x") { html.is_float(n) && !n.starts_with("-") } else if d.ends_with("w") { html.is_number(n, .Positive) } else { false }
+            let ok = if d.ends_with("x") { whatwg.is_float(n) && !n.starts_with("-") } else if d.ends_with("w") { whatwg.is_number(n, .Positive) } else { false }
             if !ok { return false }
         }
     }
@@ -538,7 +538,7 @@ pub fn html.is_safe_srcset(srcset: str) -> bool {
 // ── ARIA: which roles each state or property applies to ─────────────────────────────────────
 
 /// The roles ARIA attribute `attr` applies to, or `[]` when it's global (any role).
-pub fn html.aria_roles_for(attr: str) -> Vec<str> {
+pub fn whatwg.aria_roles_for(attr: str) -> Vec<str> {
     match attr {
         "aria-activedescendant" => ["application", "combobox", "grid", "group", "listbox", "menu", "menubar", "radiogroup", "row", "searchbox", "spinbutton", "tablist", "textbox", "toolbar", "tree", "treegrid"],
         "aria-autocomplete" | "aria-placeholder" => ["combobox", "searchbox", "textbox"],
@@ -565,7 +565,7 @@ pub fn html.aria_roles_for(attr: str) -> Vec<str> {
 }
 
 /// Whether role `role` may not be named (`aria-label`, `aria-labelledby`, `aria-braillelabel`).
-pub fn html.aria_names_prohibited(role: str) -> bool {
+pub fn whatwg.aria_names_prohibited(role: str) -> bool {
     match role {
         "caption" | "code" | "deletion" | "emphasis" | "generic" | "insertion" | "paragraph" | "presentation" | "none" | "strong" | "subscript" | "superscript" => true,
         _ => false,
@@ -575,7 +575,7 @@ pub fn html.aria_names_prohibited(role: str) -> bool {
 /// The role element `name` has without a `role` attribute (HTML-AAM), given its `href`, the
 /// types it may have (an `input`'s), and whether it's a multiple or sized `select`; `""` when
 /// it has none this package knows.
-priv fn html.implicit_role(name: str, has_href: bool, input_types: Vec<str>, list_select: bool) -> Vec<str> {
+priv fn whatwg.implicit_role(name: str, has_href: bool, input_types: Vec<str>, list_select: bool) -> Vec<str> {
     let one = match name {
         "a" | "area" => if has_href { "link" } else { "generic" },
         "article" => "article",
@@ -647,7 +647,7 @@ priv fn html.implicit_role(name: str, has_href: bool, input_types: Vec<str>, lis
 
 /// What kind of number an attribute holds.
 @derive(Copy, Eq)
-pub enum html.Number {
+pub enum whatwg.Number {
     /// Not a number.
     No
     /// A non-negative integer (`width`, `maxlength`).
@@ -661,7 +661,7 @@ pub enum html.Number {
 }
 
 /// The kind of number `attr` holds on element `name`.
-pub fn html.number_of(name: str, attr: str) -> html.Number {
+pub fn whatwg.number_of(name: str, attr: str) -> whatwg.Number {
     match attr {
         "tabindex" => .Integer,
         "width" | "height" => if name == "svg" { .No } else { .NonNegative },
@@ -675,7 +675,7 @@ pub fn html.number_of(name: str, attr: str) -> html.Number {
     }
 }
 
-priv fn html.all_digits(s: str) -> bool {
+priv fn whatwg.all_digits(s: str) -> bool {
     if s.is_empty() { return false }
     for i in 0..s.len() {
         let c = s.byte(i)
@@ -685,19 +685,19 @@ priv fn html.all_digits(s: str) -> bool {
 }
 
 /// Whether `s` is a number of kind `kind`, as HTML writes it.
-pub fn html.is_number(s: str, kind: html.Number) -> bool {
+pub fn whatwg.is_number(s: str, kind: whatwg.Number) -> bool {
     match kind {
         .No => true,
-        .NonNegative => html.all_digits(s),
-        .Positive => html.all_digits(s) && (for i in 0..s.len() { if s.byte(i) != '0' { break true } } else { false }),
-        .Integer => if s.starts_with("-") { html.all_digits(s[1..s.len()]) } else { html.all_digits(s) },
-        .Float => html.is_float(s),
+        .NonNegative => whatwg.all_digits(s),
+        .Positive => whatwg.all_digits(s) && (for i in 0..s.len() { if s.byte(i) != '0' { break true } } else { false }),
+        .Integer => if s.starts_with("-") { whatwg.all_digits(s[1..s.len()]) } else { whatwg.all_digits(s) },
+        .Float => whatwg.is_float(s),
     }
 }
 
 /// A valid floating-point number: an optional `-`, digits, an optional fraction, an optional
 /// exponent (`1`, `-0.5`, `.5`, `2e3`).
-pub fn html.is_float(s: str) -> bool {
+pub fn whatwg.is_float(s: str) -> bool {
     let t = if s.starts_with("-") { s[1..s.len()].clone() } else { s.clone() }
     let e = (try t.lower().find("e")).ok()
     let (mant, exp) = match e {
@@ -709,84 +709,84 @@ pub fn html.is_float(s: str) -> bool {
         .Some(at) => {
             let a = mant[0..at]
             let b = mant[at + 1..mant.len()]
-            (a.is_empty() || html.all_digits(a)) && html.all_digits(b)
+            (a.is_empty() || whatwg.all_digits(a)) && whatwg.all_digits(b)
         },
-        .None => html.all_digits(mant),
+        .None => whatwg.all_digits(mant),
     }
     if !ok_mant { return false }
     if e.is_some() {
         let x = if exp.starts_with("-") || exp.starts_with("+") { exp[1..exp.len()].clone() } else { exp.clone() }
-        return html.all_digits(x)
+        return whatwg.all_digits(x)
     }
     true
 }
 
-priv fn html.num_in(s: str, lo: u64, hi: u64) -> bool {
-    if !html.all_digits(s) { return false }
+priv fn whatwg.num_in(s: str, lo: u64, hi: u64) -> bool {
+    if !whatwg.all_digits(s) { return false }
     let n = (try std.num.parse_u64(s)).ok() ?? return false
     n >= lo && n <= hi
 }
 
-priv fn html.is_date(s: str) -> bool {
+priv fn whatwg.is_date(s: str) -> bool {
     let p = s.split("-")
-    p.len() == 3 && p[0].len() >= 4 && html.all_digits(p[0]) && p[1].len() == 2 && html.num_in(p[1], 1, 12) && p[2].len() == 2 && html.num_in(p[2], 1, 31)
+    p.len() == 3 && p[0].len() >= 4 && whatwg.all_digits(p[0]) && p[1].len() == 2 && whatwg.num_in(p[1], 1, 12) && p[2].len() == 2 && whatwg.num_in(p[2], 1, 31)
 }
 
-priv fn html.is_time(s: str) -> bool {
+priv fn whatwg.is_time(s: str) -> bool {
     let p = s.split(":")
     if p.len() < 2 || p.len() > 3 { return false }
-    if !(p[0].len() == 2 && html.num_in(p[0], 0, 23) && p[1].len() == 2 && html.num_in(p[1], 0, 59)) { return false }
+    if !(p[0].len() == 2 && whatwg.num_in(p[0], 0, 23) && p[1].len() == 2 && whatwg.num_in(p[1], 0, 59)) { return false }
     if p.len() == 3 {
         let sec = p[2]
         let dot = (try sec.find(".")).ok()
         let whole = match dot { .Some(at) => sec[0..at].clone(), .None => sec.clone() }
-        if !(whole.len() == 2 && html.num_in(whole, 0, 59)) { return false }
+        if !(whole.len() == 2 && whatwg.num_in(whole, 0, 59)) { return false }
         if dot is .Some(at) {
             let frac = sec[at + 1..sec.len()]
-            if frac.is_empty() || frac.len() > 3 || !html.all_digits(frac) { return false }
+            if frac.is_empty() || frac.len() > 3 || !whatwg.all_digits(frac) { return false }
         }
     }
     true
 }
 
-priv fn html.is_zone(s: str) -> bool {
+priv fn whatwg.is_zone(s: str) -> bool {
     if s == "Z" { return true }
     if !(s.starts_with("+") || s.starts_with("-")) { return false }
     let r = s[1..s.len()]
-    if r.len() == 5 && r.byte(2) == ':' { return html.num_in(r[0..2], 0, 23) && html.num_in(r[3..5], 0, 59) }
-    if r.len() == 4 { return html.num_in(r[0..2], 0, 23) && html.num_in(r[2..4], 0, 59) }
+    if r.len() == 5 && r.byte(2) == ':' { return whatwg.num_in(r[0..2], 0, 23) && whatwg.num_in(r[3..5], 0, 59) }
+    if r.len() == 4 { return whatwg.num_in(r[0..2], 0, 23) && whatwg.num_in(r[2..4], 0, 59) }
     false
 }
 
 /// Whether `s` is a valid `datetime` value: a year, month, date, yearless date, week, time,
 /// local or global date and time, time zone, or duration (HTML's "valid date string with
 /// optional time", and the `time` element's other forms).
-pub fn html.is_datetime(s: str) -> bool {
+pub fn whatwg.is_datetime(s: str) -> bool {
     if s.is_empty() { return false }
-    if html.all_digits(s) { return s.len() >= 4 }
+    if whatwg.all_digits(s) { return s.len() >= 4 }
     let dash = s.split("-")
-    if dash.len() == 2 && dash[0].len() >= 4 && html.all_digits(dash[0]) {
-        if dash[1].len() == 2 && html.num_in(dash[1], 1, 12) { return true }
-        if dash[1].len() == 3 && dash[1].starts_with("W") && html.num_in(dash[1][1..3], 1, 53) { return true }
+    if dash.len() == 2 && dash[0].len() >= 4 && whatwg.all_digits(dash[0]) {
+        if dash[1].len() == 2 && whatwg.num_in(dash[1], 1, 12) { return true }
+        if dash[1].len() == 3 && dash[1].starts_with("W") && whatwg.num_in(dash[1][1..3], 1, 53) { return true }
     }
-    if s.starts_with("--") { return html.is_date("2000-${s[2..s.len()]}") }
-    if html.is_date(s) || html.is_time(s) || html.is_zone(s) || html.is_duration(s) { return true }
+    if s.starts_with("--") { return whatwg.is_date("2000-${s[2..s.len()]}") }
+    if whatwg.is_date(s) || whatwg.is_time(s) || whatwg.is_zone(s) || whatwg.is_duration(s) { return true }
     // A date and a time, with a zone or not.
     let sep = (try s.find("T")).ok() ?? (try s.find(" ")).ok() ?? std.u64.MAX
     if sep != std.u64.MAX {
         let d = s[0..sep]
         let rest = s[sep + 1..s.len()]
-        if !html.is_date(d) { return false }
-        if html.is_time(rest) { return true }
-        if rest.ends_with("Z") { return html.is_time(rest[0..rest.len() - 1]) }
+        if !whatwg.is_date(d) { return false }
+        if whatwg.is_time(rest) { return true }
+        if rest.ends_with("Z") { return whatwg.is_time(rest[0..rest.len() - 1]) }
         let z = (try rest.find("+")).ok() ?? (try rest.find_from("-", 1)).ok() ?? return false
-        return html.is_time(rest[0..z]) && html.is_zone(rest[z..rest.len()])
+        return whatwg.is_time(rest[0..z]) && whatwg.is_zone(rest[z..rest.len()])
     }
     false
 }
 
 /// An ISO 8601 duration (`PT4H18M3S`, `P2D`), or HTML's other form (`4h 18m 3s`).
-pub fn html.is_duration(s: str) -> bool {
+pub fn whatwg.is_duration(s: str) -> bool {
     if s.starts_with("P") {
         let body = s[1..s.len()]
         if body.is_empty() { return false }
@@ -801,7 +801,7 @@ pub fn html.is_duration(s: str) -> bool {
                 in_time = true
                 continue
             }
-            if digits.is_empty() || !html.is_float(digits) { return false }
+            if digits.is_empty() || !whatwg.is_float(digits) { return false }
             let ok = if in_time { c == 'H' || c == 'M' || c == 'S' } else { c == 'D' }
             if !ok { return false }
             if c != 'S' && digits.contains(".") { return false }
@@ -817,14 +817,14 @@ pub fn html.is_duration(s: str) -> bool {
         let unit = p.byte(p.len() - 1)
         let n = p[0..p.len() - 1]
         if !(unit == 'w' || unit == 'd' || unit == 'h' || unit == 'm' || unit == 's') { return false }
-        if !(html.all_digits(n) || (unit == 's' && html.is_float(n) && !n.starts_with("-"))) { return false }
+        if !(whatwg.all_digits(n) || (unit == 's' && whatwg.is_float(n) && !n.starts_with("-"))) { return false }
     }
     true
 }
 
 /// Whether `s` is a BCP 47 language tag, as far as its shape goes (`en`, `pt-BR`,
 /// `zh-Hant-TW`), or `""` (unknown).
-pub fn html.is_lang(s: str) -> bool {
+pub fn whatwg.is_lang(s: str) -> bool {
     if s.is_empty() { return true }
     let parts = s.split("-")
     for i in 0..parts.len() {
@@ -845,10 +845,10 @@ pub fn html.is_lang(s: str) -> bool {
 
 /// Whether `coords` suits an `area` of `shape`: numbers, 4 for `rect`, 3 for `circle`, an even
 /// count of at least 6 for `poly`, none for `default`.
-pub fn html.is_coords(coords: str, shape: str) -> bool {
+pub fn whatwg.is_coords(coords: str, shape: str) -> bool {
     let nums = coords.split(",")
     if coords.trim().is_empty() { return shape == "default" }
-    for n in nums { if !html.is_float(n.trim()) { return false } }
+    for n in nums { if !whatwg.is_float(n.trim()) { return false } }
     match shape {
         "rect" | "" => nums.len() == 4,
         "circle" => nums.len() == 3,
@@ -859,7 +859,7 @@ pub fn html.is_coords(coords: str, shape: str) -> bool {
 
 /// The ARIA attributes an element with explicit role `role` must carry, when its own element
 /// doesn't already have that role.
-pub fn html.aria_required(role: str) -> Vec<str> {
+pub fn whatwg.aria_required(role: str) -> Vec<str> {
     match role {
         "checkbox" | "radio" | "switch" | "menuitemcheckbox" | "menuitemradio" => ["aria-checked"],
         "slider" => ["aria-valuenow"],
@@ -872,7 +872,7 @@ pub fn html.aria_required(role: str) -> Vec<str> {
 
 /// Whether element `name` may carry a `role` at all (ARIA in HTML): `[]` of roles allowed means
 /// none is.
-pub fn html.takes_role(name: str) -> bool {
+pub fn whatwg.takes_role(name: str) -> bool {
     match name {
         "base" | "col" | "colgroup" | "datalist" | "dd" | "head" | "html" | "label" | "legend" | "link" | "main" | "map" | "meta" | "meter" | "noscript" | "optgroup" | "option" | "picture" | "progress" | "rp" | "rt" | "script" | "slot" | "source" | "style" | "summary" | "template" | "textarea" | "title" | "track" => false,
         _ => true,
@@ -880,7 +880,7 @@ pub fn html.takes_role(name: str) -> bool {
 }
 
 /// Whether `s` is a MIME type: `type/subtype`, with `;` parameters.
-pub fn html.is_mime(s: str) -> bool {
+pub fn whatwg.is_mime(s: str) -> bool {
     let main = (s.split(";"))[0].trim()
     let parts = main.split("/")
     if parts.len() != 2 { return false }
@@ -897,7 +897,7 @@ pub fn html.is_mime(s: str) -> bool {
 
 /// Whether `s` is an `integrity` value: space-separated `sha256-`, `sha384-` or `sha512-`
 /// base64 digests, each optionally with `?` options.
-pub fn html.is_integrity(s: str) -> bool {
+pub fn whatwg.is_integrity(s: str) -> bool {
     let any = false
     for w in s.split(" ") {
         if w.is_empty() { continue }
@@ -917,25 +917,25 @@ pub fn html.is_integrity(s: str) -> bool {
 }
 
 /// Whether `s` is an `accept` value: comma-separated MIME types, `type/*`, or `.extensions`.
-pub fn html.is_accept(s: str) -> bool {
+pub fn whatwg.is_accept(s: str) -> bool {
     for item in s.split(",") {
         let t = item.trim()
         if t.is_empty() { return false }
         if t.starts_with(".") { if t.len() < 2 { return false } else { continue } }
         if t == "audio/*" || t == "video/*" || t == "image/*" { continue }
-        if !html.is_mime(t) { return false }
+        if !whatwg.is_mime(t) { return false }
     }
     true
 }
 
 /// Whether `s` is a `link`'s `sizes`: `any`, or space-separated `WxH` sizes.
-pub fn html.is_icon_sizes(s: str) -> bool {
+pub fn whatwg.is_icon_sizes(s: str) -> bool {
     if s.lower() == "any" { return true }
     let any = false
     for w in s.split(" ") {
         if w.is_empty() { continue }
         let xy = w.lower().split("x")
-        if xy.len() != 2 || !html.is_number(xy[0], .Positive) || !html.is_number(xy[1], .Positive) { return false }
+        if xy.len() != 2 || !whatwg.is_number(xy[0], .Positive) || !whatwg.is_number(xy[1], .Positive) { return false }
         any = true
     }
     any
@@ -953,7 +953,7 @@ priv const AUTOFILL_FIELDS: [str; 53] = [
 /// Whether `s` is an `autocomplete` value: `on`, `off`, or an optional `section-*`, an optional
 /// `shipping` or `billing`, an optional `home`, `work`, `mobile`, `fax` or `pager` (for a
 /// contact field), an autofill field name, and an optional `webauthn`.
-pub fn html.is_autocomplete(s: str) -> bool {
+pub fn whatwg.is_autocomplete(s: str) -> bool {
     let words = s.lower().split(" ").filter { w => !w.is_empty() }
     if words.len() == 1 && (words[0] == "on" || words[0] == "off") { return true }
     let i: u64 = 0
@@ -963,7 +963,7 @@ pub fn html.is_autocomplete(s: str) -> bool {
     if contact { i += 1 }
     if i >= words.len() { return false }
     let field = words[i]
-    if !html.list(AUTOFILL_FIELDS).contains(field) || field == "webauthn" { return false }
+    if !whatwg.list(AUTOFILL_FIELDS).contains(field) || field == "webauthn" { return false }
     if contact && !(field.starts_with("tel") || field == "email" || field == "impp") { return false }
     i += 1
     if i < words.len() && words[i] == "webauthn" { i += 1 }
@@ -972,7 +972,7 @@ pub fn html.is_autocomplete(s: str) -> bool {
 
 /// What an `input` of `kind` writes in `value`, `min` and `max`: a number, a date, a month, a
 /// week, a time, a local date and time; `""` for free text.
-pub fn html.input_value_syntax(kind: str) -> str {
+pub fn whatwg.input_value_syntax(kind: str) -> str {
     match kind {
         "number" | "range" => "number",
         "date" => "date",
@@ -985,17 +985,17 @@ pub fn html.input_value_syntax(kind: str) -> str {
     }
 }
 
-/// Whether `s` is a value of `syntax` (`html.input_value_syntax`).
-pub fn html.is_input_value(s: str, syntax: str) -> bool {
+/// Whether `s` is a value of `syntax` (`whatwg.input_value_syntax`).
+pub fn whatwg.is_input_value(s: str, syntax: str) -> bool {
     match syntax {
-        "number" => html.is_float(s),
-        "date" => html.is_date(s),
-        "month" => { let p = s.split("-"); p.len() == 2 && p[0].len() >= 4 && html.all_digits(p[0]) && p[1].len() == 2 && html.num_in(p[1], 1, 12) },
-        "week" => { let p = s.split("-"); p.len() == 2 && p[0].len() >= 4 && html.all_digits(p[0]) && p[1].len() == 3 && p[1].starts_with("W") && html.num_in(p[1][1..3], 1, 53) },
-        "time" => html.is_time(s),
+        "number" => whatwg.is_float(s),
+        "date" => whatwg.is_date(s),
+        "month" => { let p = s.split("-"); p.len() == 2 && p[0].len() >= 4 && whatwg.all_digits(p[0]) && p[1].len() == 2 && whatwg.num_in(p[1], 1, 12) },
+        "week" => { let p = s.split("-"); p.len() == 2 && p[0].len() >= 4 && whatwg.all_digits(p[0]) && p[1].len() == 3 && p[1].starts_with("W") && whatwg.num_in(p[1][1..3], 1, 53) },
+        "time" => whatwg.is_time(s),
         "datetime-local" => {
             let sep = (try s.find("T")).ok() ?? (try s.find(" ")).ok() ?? return false
-            html.is_date(s[0..sep]) && html.is_time(s[sep + 1..s.len()])
+            whatwg.is_date(s[0..sep]) && whatwg.is_time(s[sep + 1..s.len()])
         },
         "color" => s.len() == 7 && s.starts_with("#") && (for i in 1..7 { let c = s.lower().byte(i); if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) { break false } } else { true }),
         _ => true,
@@ -1006,15 +1006,15 @@ priv const SANDBOX: [str; 14] = ["allow-downloads", "allow-forms", "allow-modals
 
 /// What's wrong with an `iframe`'s `sandbox` tokens, or `""`. `allow-scripts` with
 /// `allow-same-origin` is refused: together they let the frame remove its own sandbox.
-pub fn html.sandbox_problem(s: str) -> str {
+pub fn whatwg.sandbox_problem(s: str) -> str {
     let words = s.lower().split(" ").filter { w => !w.is_empty() }
-    for w in words { if !html.list(SANDBOX).contains(w) { return "`${w}` isn't a sandbox flag" } }
+    for w in words { if !whatwg.list(SANDBOX).contains(w) { return "`${w}` isn't a sandbox flag" } }
     if words.contains("allow-scripts") && words.contains("allow-same-origin") { return "`allow-scripts` with `allow-same-origin` lets the frame remove its own sandbox" }
     ""
 }
 
 /// Whether `s` is an `accesskey`: space-separated single characters, each given once.
-pub fn html.is_accesskey(s: str) -> bool {
+pub fn whatwg.is_accesskey(s: str) -> bool {
     let seen: Vec<str> = []
     let any = false
     for w in s.split(" ") {
@@ -1027,7 +1027,7 @@ pub fn html.is_accesskey(s: str) -> bool {
 }
 
 /// The roles an element of role `role` must be inside (its required context), or `[]`.
-pub fn html.aria_context(role: str) -> Vec<str> {
+pub fn whatwg.aria_context(role: str) -> Vec<str> {
     match role {
         "listitem" => ["list"],
         "option" => ["listbox", "group"],
@@ -1043,7 +1043,7 @@ pub fn html.aria_context(role: str) -> Vec<str> {
 }
 
 /// The roles that an element of role `role` must own (one of, at least), or `[]`.
-pub fn html.aria_owned(role: str) -> Vec<str> {
+pub fn whatwg.aria_owned(role: str) -> Vec<str> {
     match role {
         "list" => ["listitem"],
         "listbox" => ["option", "group"],
@@ -1061,7 +1061,7 @@ pub fn html.aria_owned(role: str) -> Vec<str> {
 
 /// Whether `s` reads as a regular expression `pattern` would: brackets and groups balanced, no
 /// stray quantifier, a `{n}`, `{n,}` or `{n,m}` well formed, and no `\` at the end.
-pub fn html.is_pattern(s: str) -> bool {
+pub fn whatwg.is_pattern(s: str) -> bool {
     let depth: u64 = 0
     let in_class = false
     let prev_atom = false
@@ -1087,7 +1087,7 @@ pub fn html.is_pattern(s: str) -> bool {
             let close = (try s.find_from("}", i)).ok() ?? return false
             let inner = s[i + 1..close].clone()
             let nums = inner.split(",")
-            if !prev_atom || nums.len() > 2 || !html.all_digits(nums[0]) || (nums.len() == 2 && !(nums[1].is_empty() || html.all_digits(nums[1]))) { return false }
+            if !prev_atom || nums.len() > 2 || !whatwg.all_digits(nums[0]) || (nums.len() == 2 && !(nums[1].is_empty() || whatwg.all_digits(nums[1]))) { return false }
             i = close + 1
             prev_atom = false
             continue
@@ -1100,7 +1100,7 @@ pub fn html.is_pattern(s: str) -> bool {
     depth == 0 && !in_class
 }
 
-priv fn html.is_length(s: str) -> bool {
+priv fn whatwg.is_length(s: str) -> bool {
     let t = s.trim()
     if t == "0" { return true }
     if t.starts_with("calc(") || t.starts_with("min(") || t.starts_with("max(") || t.starts_with("clamp(") { return t.ends_with(")") }
@@ -1108,7 +1108,7 @@ priv fn html.is_length(s: str) -> bool {
     for u in units {
         if t.lower().ends_with(u) && t.len() > u.len() {
             let n = t[0..t.len() - u.len()]
-            if html.is_float(n) && !n.starts_with("-") { return true }
+            if whatwg.is_float(n) && !n.starts_with("-") { return true }
         }
     }
     false
@@ -1116,7 +1116,7 @@ priv fn html.is_length(s: str) -> bool {
 
 /// Whether `s` is an `img` or `source` `sizes` value: `auto`, or comma-separated
 /// `(media condition) length` entries, the last a bare length (`(max-width: 600px) 480px, 800px`).
-pub fn html.is_sizes(s: str) -> bool {
+pub fn whatwg.is_sizes(s: str) -> bool {
     let entries = s.split(",")
     for k in 0..entries.len() {
         let e = entries[k].trim()
@@ -1131,8 +1131,8 @@ pub fn html.is_sizes(s: str) -> bool {
                 if e.byte(i) == ')' { depth -= 1; if depth == 0 { break i + 1 } }
                 continue(i + 1)
             }
-            if end >= e.len() || !html.is_media_query(e[0..end]) || !html.is_length(e[end..e.len()]) { return false }
-        } else if !html.is_length(e) {
+            if end >= e.len() || !whatwg.is_media_query(e[0..end]) || !whatwg.is_length(e[end..e.len()]) { return false }
+        } else if !whatwg.is_length(e) {
             return false
         }
     }
@@ -1150,15 +1150,15 @@ priv const MEDIA_FEATURES: [str; 43] = [
 /// Whether `s` reads as a media query list: comma-separated queries of an optional `not` or
 /// `only`, a media type (`all`, `screen`, `print`) and `(feature)`, `(feature: value)` or range
 /// (`(width >= 600px)`) conditions joined by `and`, `or` and `not`, naming known features.
-pub fn html.is_media(s: str) -> bool {
+pub fn whatwg.is_media(s: str) -> bool {
     if s.trim().is_empty() { return true }
     for q in s.split(",") {
-        if !html.is_media_query(q.trim()) { return false }
+        if !whatwg.is_media_query(q.trim()) { return false }
     }
     true
 }
 
-priv fn html.is_media_query(q: str) -> bool {
+priv fn whatwg.is_media_query(q: str) -> bool {
     if q.is_empty() { return false }
     let i: u64 = 0
     let any = false
@@ -1176,7 +1176,7 @@ priv fn html.is_media_query(q: str) -> bool {
                 continue(k + 1)
             }
             if end >= q.len() { return false }
-            if !html.is_media_feature(q[i + 1..end].trim()) { return false }
+            if !whatwg.is_media_feature(q[i + 1..end].trim()) { return false }
             i = end + 1
             any = true
             want_term = false
@@ -1202,17 +1202,17 @@ priv fn html.is_media_query(q: str) -> bool {
     any && !want_term
 }
 
-priv fn html.is_media_feature(f: str) -> bool {
-    if f.starts_with("(") { return html.is_media_query(f) }
+priv fn whatwg.is_media_feature(f: str) -> bool {
+    if f.starts_with("(") { return whatwg.is_media_query(f) }
     let lower = f.lower()
-    if lower.starts_with("not ") { return html.is_media_feature(f[4..f.len()].trim()) }
+    if lower.starts_with("not ") { return whatwg.is_media_feature(f[4..f.len()].trim()) }
     // A range: `width >= 600px`, `400px < width < 700px`.
     for op in ["<=", ">=", "<", ">", "="] {
         if lower.contains(op) {
             for side in lower.split(op) {
                 let t = side.trim()
                 let tt = if t.starts_with("=") { t[1..t.len()].trim() } else { t.clone() }
-                if html.list(MEDIA_FEATURES).contains(tt) { return true }
+                if whatwg.list(MEDIA_FEATURES).contains(tt) { return true }
             }
             return false
         }
@@ -1222,5 +1222,5 @@ priv fn html.is_media_feature(f: str) -> bool {
         .None => lower.trim(),
     }
     let bare = if name.starts_with("min-") { name[4..name.len()].clone() } else if name.starts_with("max-") { name[4..name.len()].clone() } else { name.clone() }
-    html.list(MEDIA_FEATURES).contains(bare)
+    whatwg.list(MEDIA_FEATURES).contains(bare)
 }

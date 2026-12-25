@@ -1,21 +1,21 @@
-namespace html
+namespace whatwg
 
 test "readme: text and tags" {
-    let text = html.text("<p>Hello <b>world</b> &amp; friends</p><p>again</p>")
+    let text = whatwg.text("<p>Hello <b>world</b> &amp; friends</p><p>again</p>")
     assert text == "Hello world & friends\n\nagain"
-    let line = html.line("<p>Hello <b>world</b></p><p>again</p>")
+    let line = whatwg.line("<p>Hello <b>world</b></p><p>again</p>")
     assert line == "Hello world again"
     let page = "<head><link rel=\"alternate\" href=\"/feed.xml\"><link rel=\"icon\" href=\"/i.png\"></head>"
-    let links = html.tags(page, "link")
+    let links = whatwg.tags(page, "link")
     let feeds = links.filter { l => l.attr("rel") == .Some("alternate") }
     assert feeds.len() == 1
     assert feeds[0].attr("href") == .Some("/feed.xml")
-    assert html.decode_attr("?a=1&copy=2") == "?a=1&copy=2"
-    assert html.decode("&#128;") == "\u{20ac}"
+    assert whatwg.decode_attr("?a=1&copy=2") == "?a=1&copy=2"
+    assert whatwg.decode("&#128;") == "\u{20ac}"
 }
 
 test "readme: parse" {
-    let d = html.parse("<ul id=\"menu\"><li>Home<li><a href=\"/about\">About</a></ul>")
+    let d = whatwg.parse("<ul id=\"menu\"><li>Home<li><a href=\"/about\">About</a></ul>")
     let menu = d.first("ul") ?? return assert false
     let items = d.children(menu)
     assert items.len() == 2
@@ -24,27 +24,27 @@ test "readme: parse" {
     assert d.outer_html(menu) == "<ul id=\"menu\"><li>Home</li><li><a href=\"/about\">About</a></li></ul>"
 }
 
-@derive(html.Extract)
+@derive(whatwg.Extract)
 pub struct readme.Blog {
-    @html.Extract(select: "head > title")
+    @whatwg.Extract(select: "head > title")
     title: Option<str>
-    @html.Extract(select: "link[rel=alternate]", attr: "href")
-    feeds: Vec<html.Url>
-    @html.Extract(select: "article")
+    @whatwg.Extract(select: "link[rel=alternate]", attr: "href")
+    feeds: Vec<whatwg.Url>
+    @whatwg.Extract(select: "article")
     posts: Vec<readme.Post>
 }
 
-@derive(html.Extract)
+@derive(whatwg.Extract)
 pub struct readme.Post {
-    @html.Extract(select: "h2")
+    @whatwg.Extract(select: "h2")
     title: str
-    @html.Extract(select: "time", attr: "datetime")
+    @whatwg.Extract(select: "time", attr: "datetime")
     published: Option<str>
 }
 
 test "readme: extract" {
     let page = "<title>Notes</title><link rel=\"alternate\" href=\"/feed.xml\"><article><h2>One</h2><time datetime=\"2026-12-23\">today</time></article><article><h2>Two</h2></article>"
-    let blog = html.extract<readme.Blog>(page) ?? return assert false
+    let blog = whatwg.extract<readme.Blog>(page) ?? return assert false
     assert blog.title == .Some("Notes")
     assert blog.feeds.len() == 1
     assert blog.posts.len() == 2
@@ -52,21 +52,21 @@ test "readme: extract" {
     assert blog.posts[1].title == "Two"
 }
 
-@derive(Copy, html.Policy)
+@derive(Copy, whatwg.Policy)
 pub enum readme.Summary { P, A, Em, Strong, Code, Pre, Ul, Ol, Li, Br, Img, Blockquote }
 
 test "readme: clean" {
-    let safe = html.clean<readme.Summary>("<p onclick=\"x()\">Hi <a href=\"javascript:y()\">there</a><script>z()</script></p>")
+    let safe = whatwg.clean<readme.Summary>("<p onclick=\"x()\">Hi <a href=\"javascript:y()\">there</a><script>z()</script></p>")
     assert safe.as_str() == "<p>Hi there</p>"
 }
 
 test "readme: check" {
-    let problem = html.check("<div>\n<p>\n<div>x</div></p></div>")
-    assert problem == .Some(html.Problem { line: 3, reason: "<div> can't stand here: this holds phrasing content" })
+    let problem = whatwg.check("<div>\n<p>\n<div>x</div></p></div>")
+    assert problem == .Some(whatwg.Problem { line: 3, reason: "<div> can't stand here: this holds phrasing content" })
 }
 
-@derive(html.Template)
-@html.Template(src: """
+@derive(whatwg.Template)
+@whatwg.Template(src: """
     <article><h2>{{title}}</h2>{{#if draft}}<p class="draft">Draft</p>{{/if}}
     <ul>{{#each tags as t}}<li>{{t}}</li>{{/each}}</ul></article>
     """)
@@ -78,27 +78,27 @@ pub struct readme.Card {
 
 test "readme: lenses" {
     let card = readme.Card { title: "Lenses", draft: true, tags: ["html", "blood"] }
-    let page = html.render(card).into_str()
-    let back = html.extract<readme.Card>(page) ?? return assert false
+    let page = whatwg.render(card).into_str()
+    let back = whatwg.extract<readme.Card>(page) ?? return assert false
     assert back.title == "Lenses"
     assert back.draft
     assert back.tags == ["html", "blood"]
 }
 
-@derive(html.Item)
-@html.Item(src: """
+@derive(whatwg.Item)
+@whatwg.Item(src: """
     <li><a href="{{url}}">{{name}}</a>{{#if beta}} <span class="beta">beta</span>{{/if}}
     <ol>{{#each steps as s}}<li>{{s}}</li>{{/each}}</ol></li>
     """)
 pub struct readme.Client {
     name: str
-    url: html.Url
+    url: whatwg.Url
     beta: bool
     steps: Vec<str>
 }
 
 test "readme: templates" {
-    let home = html.Url.parse("https://opencode.ai/") ?? return assert false
-    let items = html.render_items(readme.Client { name: "opencode", url: home, beta: true, steps: ["Add the server", "Ask for a watch"] })
+    let home = whatwg.Url.parse("https://opencode.ai/") ?? return assert false
+    let items = whatwg.render_items(readme.Client { name: "opencode", url: home, beta: true, steps: ["Add the server", "Ask for a watch"] })
     assert items.as_str() == "<li><a href=\"https://opencode.ai/\">opencode</a> <span class=\"beta\">beta</span>\n<ol><li>Add the server</li><li>Ask for a watch</li></ol></li>"
 }

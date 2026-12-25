@@ -1,6 +1,6 @@
-namespace html
+namespace whatwg
 
-priv fn names(d: html.Doc, ids: Vec<u64>) -> str {
+priv fn names(d: whatwg.Doc, ids: Vec<u64>) -> str {
     let out: Vec<str> = []
     for i in ids {
         let id = d.attr(i, "id") ?? ""
@@ -10,7 +10,7 @@ priv fn names(d: html.Doc, ids: Vec<u64>) -> str {
 }
 
 test "select: types, ids, classes and attributes" {
-    let d = html.parse("<div id=\"a\" class=\"x y\"><p id=\"p1\">1</p><p id=\"p2\" class=\"y\">2</p><a id=\"l\" href=\"https://x.dev/a\" rel=\"me nofollow\" hreflang=\"en-US\">l</a></div>")
+    let d = whatwg.parse("<div id=\"a\" class=\"x y\"><p id=\"p1\">1</p><p id=\"p2\" class=\"y\">2</p><a id=\"l\" href=\"https://x.dev/a\" rel=\"me nofollow\" hreflang=\"en-US\">l</a></div>")
     assert names(d, d.select("p")) == "p#p1 p#p2"
     assert names(d, d.select("#p2")) == "p#p2"
     assert names(d, d.select(".y")) == "div#a p#p2"
@@ -26,7 +26,7 @@ test "select: types, ids, classes and attributes" {
 }
 
 test "select: combinators, pseudo-classes and lists" {
-    let d = html.parse("<ul id=\"u\"><li id=\"1\">a</li><li id=\"2\"><b>b</b></li><li id=\"3\"></li></ul><p id=\"after\">x</p><p id=\"later\">y</p>")
+    let d = whatwg.parse("<ul id=\"u\"><li id=\"1\">a</li><li id=\"2\"><b>b</b></li><li id=\"3\"></li></ul><p id=\"after\">x</p><p id=\"later\">y</p>")
     assert names(d, d.select("ul > li")) == "li#1 li#2 li#3"
     assert names(d, d.select("ul b")) == "b"
     assert names(d, d.select("body > b")) == ""
@@ -45,7 +45,7 @@ test "select: combinators, pseudo-classes and lists" {
 
 test "select: what isn't a selector" {
     for bad in ["", "p >", "> ", "a[", "a[]", "#", "p:hover", "li:nth-child(x)", "li:nth-child(0)", "p,", "a ++ b"] {
-        assert html.Selector.parse(bad).is_err()
+        assert whatwg.Selector.parse(bad).is_err()
     }
-    assert html.parse("<p>x</p>").select("p:hover").is_empty()
+    assert whatwg.parse("<p>x</p>").select("p:hover").is_empty()
 }

@@ -1,11 +1,11 @@
-/// Reading markup: what a `<` starts (`html.markup_at`), character references (`html.decode`,
-/// `html.decode_attr`, `html.entity`), whitespace (`html.collapse`), and start tags with their
-/// attributes (`html.tags`). `html.parse` builds a tree from these.
-namespace html
+/// Reading markup: what a `<` starts (`whatwg.markup_at`), character references (`whatwg.decode`,
+/// `whatwg.decode_attr`, `whatwg.entity`), whitespace (`whatwg.collapse`), and start tags with their
+/// attributes (`whatwg.tags`). `whatwg.parse` builds a tree from these.
+namespace whatwg
 
 
 /// What a `<` starts.
-pub enum html.Markup {
+pub enum whatwg.Markup {
     /// `<!-- ... -->`, `<![CDATA[ ... ]]>` and other bogus comments: skipped, up to `end`.
     Comment { end: u64 }
     /// `<!DOCTYPE ...>` or `<?...>`.
@@ -17,7 +17,7 @@ pub enum html.Markup {
 }
 
 /// What the `<` at `doc[at]` starts.
-pub fn html.markup_at(doc: str, at: u64) -> html.Markup {
+pub fn whatwg.markup_at(doc: str, at: u64) -> whatwg.Markup {
     let n = doc.len()
     if at + 1 >= n { return .Text }
     let c = doc.byte(at + 1)
@@ -39,7 +39,7 @@ pub fn html.markup_at(doc: str, at: u64) -> html.Markup {
     }
     let closing = c == '/'
     let start = if closing { at + 2 } else { at + 1 }
-    if start >= n || !html.is_alpha(doc.byte(start)) {
+    if start >= n || !whatwg.is_alpha(doc.byte(start)) {
         // `</>` is dropped; `</ ...>` is a bogus comment; a `<` before anything else is text.
         if closing {
             let gt = (try doc[at..n].find(">")).ok()
@@ -53,11 +53,11 @@ pub fn html.markup_at(doc: str, at: u64) -> html.Markup {
         if b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == 0x0c || b == '/' || b == '>' { break }
         j += 1
     }
-    .Tag { name: doc[start..j].lower(), closing, end: html.tag_end(doc, j) }
+    .Tag { name: doc[start..j].lower(), closing, end: whatwg.tag_end(doc, j) }
 }
 
 /// Where the tag whose name ended at `from` ends: past its `>`, with quoted values skipped.
-pub fn html.tag_end(doc: str, from: u64) -> u64 {
+pub fn whatwg.tag_end(doc: str, from: u64) -> u64 {
     let n = doc.len()
     let quote: u8 = 0
     let i = from
@@ -80,18 +80,18 @@ pub fn html.tag_end(doc: str, from: u64) -> u64 {
     n
 }
 
-priv fn html.is_alpha(b: u8) -> bool { (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') }
+priv fn whatwg.is_alpha(b: u8) -> bool { (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') }
 
-priv fn html.is_alnum(b: u8) -> bool { html.is_alpha(b) || (b >= '0' && b <= '9') }
+priv fn whatwg.is_alnum(b: u8) -> bool { whatwg.is_alpha(b) || (b >= '0' && b <= '9') }
 
 /// Elements whose contents are never text, such as scripts and styles. A `<template>`'s
 /// contents are text, as jsoup reads them.
-priv fn html.raw_text(name: str) -> bool {
+priv fn whatwg.raw_text(name: str) -> bool {
     name == "script" || name == "style" || name == "noframes" || name == "xmp" || name == "iframe" || name == "noembed"
 }
 
 /// Where the `</name>` that closes an element opened before `from` starts, or the end.
-priv fn html.close_tag_start(doc: str, from: u64, name: str) -> u64 {
+priv fn whatwg.close_tag_start(doc: str, from: u64, name: str) -> u64 {
     let n = doc.len()
     let lower = doc[from..n].lower()
     let pat = "</${name}"
@@ -100,13 +100,13 @@ priv fn html.close_tag_start(doc: str, from: u64, name: str) -> u64 {
         let found = (try lower[off..lower.len()].find(pat)).ok() ?? return n
         let at = from + off + found
         let next = at + pat.len()
-        if next >= n || !html.is_alnum(doc.byte(next)) { return at }
+        if next >= n || !whatwg.is_alnum(doc.byte(next)) { return at }
         off = off + found + pat.len()
     }
 }
 
 /// Past the `</name>` that closes a raw-text element opened before `from`, or the end.
-priv fn html.close_tag_end(doc: str, from: u64, name: str) -> u64 {
+priv fn whatwg.close_tag_end(doc: str, from: u64, name: str) -> u64 {
     let n = doc.len()
     let lower = doc[from..n].lower()
     let pat = "</${name}"
@@ -116,13 +116,13 @@ priv fn html.close_tag_end(doc: str, from: u64, name: str) -> u64 {
         let at = from + off + found
         let next = at + pat.len()
         // `</scriptx` doesn't close `<script>`.
-        if next >= n || !html.is_alnum(doc.byte(next)) { return html.tag_end(doc, next) }
+        if next >= n || !whatwg.is_alnum(doc.byte(next)) { return whatwg.tag_end(doc, next) }
         off = off + found + pat.len()
     }
 }
 
 /// Whether a tag separates the words around it: block elements and `<br>`.
-pub fn html.separates(name: str) -> bool {
+pub fn whatwg.separates(name: str) -> bool {
     let blocks: Vec<str> = [
         "address", "article", "aside", "blockquote", "body", "br", "caption", "center", "col", "colgroup",
         "dd", "details", "dialog", "dir", "div", "dl", "dt", "fieldset", "figcaption", "figure", "footer",
@@ -135,7 +135,7 @@ pub fn html.separates(name: str) -> bool {
 }
 
 /// Runs of whitespace (and no-break spaces) as one space, trimmed.
-pub fn html.collapse(text: str) -> str {
+pub fn whatwg.collapse(text: str) -> str {
     let out = std.bytes.Bytes.new()
     let space = false
     let i: u64 = 0
@@ -159,48 +159,48 @@ pub fn html.collapse(text: str) -> str {
 }
 
 /// `collapse`, with whitespace at either end kept as one space.
-priv fn html.collapse_edges(text: str) -> str {
-    let inner = html.collapse(text)
+priv fn whatwg.collapse_edges(text: str) -> str {
+    let inner = whatwg.collapse(text)
     if inner.is_empty() { return if text.is_empty() { "" } else { " " } }
-    let lead = html.space_at(text, 0)
-    let trail = html.space_before(text, text.len())
+    let lead = whatwg.space_at(text, 0)
+    let trail = whatwg.space_before(text, text.len())
     "${if lead { " " } else { "" }}${inner}${if trail { " " } else { "" }}"
 }
 
-priv fn html.space_at(t: str, i: u64) -> bool {
+priv fn whatwg.space_at(t: str, i: u64) -> bool {
     if i >= t.len() { return false }
     let b = t.byte(i)
     b == ' ' || b == '\n' || b == '\r' || b == '\t' || b == 0x0c || (b == 0xc2 && i + 1 < t.len() && t.byte(i + 1) == 0xa0)
 }
 
-priv fn html.space_before(t: str, end: u64) -> bool {
+priv fn whatwg.space_before(t: str, end: u64) -> bool {
     if end == 0 { return false }
     let b = t.byte(end - 1)
     b == ' ' || b == '\n' || b == '\r' || b == '\t' || b == 0x0c || (b == 0xa0 && end >= 2 && t.byte(end - 2) == 0xc2)
 }
 
-priv fn html.trim_spaces(text: str) -> str {
+priv fn whatwg.trim_spaces(text: str) -> str {
     let s: u64 = 0
     let e = text.len()
-    while s < e && html.space_at(text, s) { s += if text.byte(s) == 0xc2 { 2 } else { 1 } }
-    while e > s && html.space_before(text, e) { e -= if text.byte(e - 1) == 0xa0 { 2 } else { 1 } }
+    while s < e && whatwg.space_at(text, s) { s += if text.byte(s) == 0xc2 { 2 } else { 1 } }
+    while e > s && whatwg.space_before(text, e) { e -= if text.byte(e - 1) == 0xa0 { 2 } else { 1 } }
     text[s..e].clone()
 }
 
 /// `text` with its character references decoded, as in a document's text.
-pub fn html.decode(text: str) -> str { html.decode_in(text, false) }
+pub fn whatwg.decode(text: str) -> str { whatwg.decode_in(text, false) }
 
 /// `value` with its character references decoded, as in an attribute value: a reference
 /// written without its `;` and followed by a letter, digit or `=` stays as it is
 /// (`?a=1&copy=2`).
-pub fn html.decode_attr(value: str) -> str { html.decode_in(value, true) }
+pub fn whatwg.decode_attr(value: str) -> str { whatwg.decode_in(value, true) }
 
-priv fn html.decode_in(text: str, attr: bool) -> str {
+priv fn whatwg.decode_in(text: str, attr: bool) -> str {
     let out = std.bytes.Bytes.new()
     let i: u64 = 0
     while i < text.len() {
         if text.byte(i) == '&' {
-            let (t, used) = html.reference_at(text, i, attr)
+            let (t, used) = whatwg.reference_at(text, i, attr)
             out.push_str(t)
             i += used
         } else {
@@ -213,7 +213,7 @@ priv fn html.decode_in(text: str, attr: bool) -> str {
 
 /// The character reference at `text[at]` (an `&`): what it stands for and how many bytes it
 /// took. Something that isn't one stands for `&` and takes one byte.
-pub fn html.reference_at(text: str, at: u64, attr: bool) -> (str, u64) {
+pub fn whatwg.reference_at(text: str, at: u64, attr: bool) -> (str, u64) {
     let n = text.len()
     if at + 1 >= n { return ("&", 1) }
     if text.byte(at + 1) == '#' {
@@ -229,40 +229,40 @@ pub fn html.reference_at(text: str, at: u64, attr: bool) -> (str, u64) {
         }
         if j == start { return ("&", 1) }
         let used = if j < n && text.byte(j) == ';' { j + 1 - at } else { j - at }
-        return (html.code_point(v), used)
+        return (whatwg.code_point(v), used)
     }
     // A name: letters and digits, then `;`.
     let j = at + 1
-    while j < n && html.is_alnum(text.byte(j)) && j - at <= 32 { j += 1 }
+    while j < n && whatwg.is_alnum(text.byte(j)) && j - at <= 32 { j += 1 }
     if j == at + 1 { return ("&", 1) }
     if j < n && text.byte(j) == ';' {
         let name = text[at + 1..j].clone()
-        if html.entity(name) is .Some(v) { return (v, j + 1 - at) }
+        if whatwg.entity(name) is .Some(v) { return (v, j + 1 - at) }
     }
     // A legacy name without its `;`: the longest one that starts here.
     let best: u64 = 0
-    for k in 0..html.LEGACY_ENTITY_NAMES.len() {
-        let name = html.LEGACY_ENTITY_NAMES[k]
+    for k in 0..whatwg.LEGACY_ENTITY_NAMES.len() {
+        let name = whatwg.LEGACY_ENTITY_NAMES[k]
         if name.len() > best && text[at + 1..n].starts_with(name) { best = name.len() }
     }
     if best == 0 { return ("&", 1) }
     let end = at + 1 + best
-    if attr && end < n && (html.is_alnum(text.byte(end)) || text.byte(end) == '=') { return ("&", 1) }
+    if attr && end < n && (whatwg.is_alnum(text.byte(end)) || text.byte(end) == '=') { return ("&", 1) }
     let name = text[at + 1..end].clone()
-    match html.entity(name) {
+    match whatwg.entity(name) {
         .Some(v) => (v, best + 1),
         .None => ("&", 1),
     }
 }
 
 /// What the named reference `name` (without `&` and `;`) stands for.
-pub fn html.entity(name: str) -> Option<str> {
+pub fn whatwg.entity(name: str) -> Option<str> {
     let lo: u64 = 0
-    let hi = html.ENTITY_NAMES.len()
+    let hi = whatwg.ENTITY_NAMES.len()
     while lo < hi {
         let mid = (lo + hi) / 2
-        let c = html.ENTITY_NAMES[mid].cmp(name)
-        if c is .Equal { return .Some(html.ENTITY_VALUES[mid].clone()) }
+        let c = whatwg.ENTITY_NAMES[mid].cmp(name)
+        if c is .Equal { return .Some(whatwg.ENTITY_VALUES[mid].clone()) }
         if c is .Less { lo = mid + 1 } else { hi = mid }
     }
     .None
@@ -270,14 +270,14 @@ pub fn html.entity(name: str) -> Option<str> {
 
 /// The text of numeric reference `v`, as HTML reads it: zero, a surrogate or past U+10FFFF is
 /// U+FFFD, and the C1 controls 0x80 to 0x9F are read as Windows-1252.
-pub fn html.code_point(v: u64) -> str {
+pub fn whatwg.code_point(v: u64) -> str {
     let c1: Vec<u64> = [0x20ac, 0x81, 0x201a, 0x192, 0x201e, 0x2026, 0x2020, 0x2021, 0x2c6, 0x2030, 0x160, 0x2039, 0x152, 0x8d, 0x17d, 0x8f, 0x90, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022, 0x2013, 0x2014, 0x2dc, 0x2122, 0x161, 0x203a, 0x153, 0x9d, 0x17e, 0x178]
     let cp = if v == 0 || v > 0x10ffff || (v >= 0xd800 && v <= 0xdfff) { 0xfffd } else if v >= 0x80 && v <= 0x9f { c1[v - 0x80] } else { v }
-    html.utf8(cp)
+    whatwg.utf8(cp)
 }
 
 /// Code point `cp` as UTF-8.
-pub fn html.utf8(cp: u64) -> str {
+pub fn whatwg.utf8(cp: u64) -> str {
     let out = std.bytes.Bytes.new()
     if cp < 0x80 {
         out.push_byte(cp.to_u8())
@@ -299,13 +299,13 @@ pub fn html.utf8(cp: u64) -> str {
 
 /// A start tag: its name (lower case) and its attributes in order, names lower case and values
 /// decoded. A repeated attribute keeps its first value, as HTML does.
-pub struct html.Tag {
+pub struct whatwg.Tag {
     pub name: str
     pub attrs: Vec<(str, str)>
 }
 
 /// The value of attribute `name` (lower case), if the tag has it.
-pub fn html.Tag.attr(t: html.Tag, name: str) -> Option<str> {
+pub fn whatwg.Tag.attr(t: whatwg.Tag, name: str) -> Option<str> {
     for (k, v) in t.attrs {
         if k == name { return .Some(v.clone()) }
     }
@@ -313,19 +313,19 @@ pub fn html.Tag.attr(t: html.Tag, name: str) -> Option<str> {
 }
 
 /// Every start tag named `name` (any case) in `doc`, outside comments and raw-text elements.
-pub fn html.tags(doc: str, name: str) -> Vec<html.Tag> {
+pub fn whatwg.tags(doc: str, name: str) -> Vec<whatwg.Tag> {
     let want = name.lower()
-    let out: Vec<html.Tag> = []
+    let out: Vec<whatwg.Tag> = []
     let n = doc.len()
     let i: u64 = 0
     while i < n {
         let rel = (try doc[i..n].find("<")).ok() ?? break
         let at = i + rel
-        match html.markup_at(doc, at) {
+        match whatwg.markup_at(doc, at) {
             .Comment { end } | .Declaration { end } => i = end,
             .Tag { name: tag, closing, end } => {
-                if !closing && tag == want { out.push(html.Tag { name: tag.clone(), attrs: html.attrs_of(doc, at + 1 + tag.len(), end) }) }
-                i = if !closing && html.raw_text(tag) { html.close_tag_end(doc, end, tag) } else { end }
+                if !closing && tag == want { out.push(whatwg.Tag { name: tag.clone(), attrs: whatwg.attrs_of(doc, at + 1 + tag.len(), end) }) }
+                i = if !closing && whatwg.raw_text(tag) { whatwg.close_tag_end(doc, end, tag) } else { end }
             },
             .Text => i = at + 1,
         }
@@ -334,9 +334,9 @@ pub fn html.tags(doc: str, name: str) -> Vec<html.Tag> {
 }
 
 /// The attributes between `from` (after the tag name) and `end` (past `>`), names lower case.
-priv fn html.attrs_of(doc: str, from: u64, end: u64) -> Vec<(str, str)> {
+priv fn whatwg.attrs_of(doc: str, from: u64, end: u64) -> Vec<(str, str)> {
     let out: Vec<(str, str)> = []
-    for (k, v) in html.attrs_of_case(doc, from, end) {
+    for (k, v) in whatwg.attrs_of_case(doc, from, end) {
         let key = k.lower()
         let seen = for (k2, _) in out { if k2 == key { break true } } else { false }
         if !seen { out.push((key, v.clone())) }
@@ -345,7 +345,7 @@ priv fn html.attrs_of(doc: str, from: u64, end: u64) -> Vec<(str, str)> {
 }
 
 /// The attributes between `from` and `end`, names as written.
-priv fn html.attrs_of_case(doc: str, from: u64, end: u64) -> Vec<(str, str)> {
+priv fn whatwg.attrs_of_case(doc: str, from: u64, end: u64) -> Vec<(str, str)> {
     let out: Vec<(str, str)> = []
     let stop = if end > from && doc.byte(end - 1) == '>' { end - 1 } else { end }
     let i = from
@@ -369,11 +369,11 @@ priv fn html.attrs_of_case(doc: str, from: u64, end: u64) -> Vec<(str, str)> {
                 let ve = vs
                 while ve < stop && doc.byte(ve) != q { ve += 1 }
                 i = if ve < stop { ve + 1 } else { ve }
-                html.decode_attr(doc[vs..ve].clone())
+                whatwg.decode_attr(doc[vs..ve].clone())
             } else {
                 let vs = i
                 while i < stop && !(doc.byte(i) == ' ' || doc.byte(i) == '\t' || doc.byte(i) == '\n' || doc.byte(i) == '\r') { i += 1 }
-                html.decode_attr(doc[vs..i].clone())
+                whatwg.decode_attr(doc[vs..i].clone())
             }
         } else { "" }
         if key.is_empty() { continue }
@@ -385,18 +385,18 @@ priv fn html.attrs_of_case(doc: str, from: u64, end: u64) -> Vec<(str, str)> {
 }
 
 /// Every start tag in `doc`, in order, outside comments and raw-text elements.
-pub fn html.start_tags(doc: str) -> Vec<html.Tag> {
-    let out: Vec<html.Tag> = []
+pub fn whatwg.start_tags(doc: str) -> Vec<whatwg.Tag> {
+    let out: Vec<whatwg.Tag> = []
     let n = doc.len()
     let i: u64 = 0
     while i < n {
         let rel = (try doc[i..n].find("<")).ok() ?? break
         let at = i + rel
-        match html.markup_at(doc, at) {
+        match whatwg.markup_at(doc, at) {
             .Comment { end } | .Declaration { end } => i = end,
             .Tag { name: tag, closing, end } => {
-                if !closing { out.push(html.Tag { name: tag.clone(), attrs: html.attrs_of(doc, at + 1 + tag.len(), end) }) }
-                i = if !closing && html.raw_text(tag) { html.close_tag_end(doc, end, tag) } else { end }
+                if !closing { out.push(whatwg.Tag { name: tag.clone(), attrs: whatwg.attrs_of(doc, at + 1 + tag.len(), end) }) }
+                i = if !closing && whatwg.raw_text(tag) { whatwg.close_tag_end(doc, end, tag) } else { end }
             },
             .Text => i = at + 1,
         }
@@ -408,8 +408,8 @@ pub fn html.start_tags(doc: str) -> Vec<html.Tag> {
 /// id no element has (`for`, `list`, `headers`, `form`, the ARIA references, `popovertarget`,
 /// `commandfor`, and `#fragment` links but `#` and `#top`). Empty when nothing is. For a test of
 /// a page whose ids are `{{...}}`s, which a template can't check when compiled.
-pub fn html.id_problems(doc: str) -> Vec<str> {
-    let tags = html.start_tags(doc)
+pub fn whatwg.id_problems(doc: str) -> Vec<str> {
+    let tags = whatwg.start_tags(doc)
     let ids: Vec<str> = []
     let out: Vec<str> = []
     for t in tags {

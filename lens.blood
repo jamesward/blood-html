@@ -13,18 +13,18 @@
 ///   elements, don't count.
 /// - `{{#each}}` matches its body as many times as it can, `{{#if}}` its first branch if it can,
 ///   else the second, and `{{#match}}` the first case that matches.
-namespace html
+namespace whatwg
 
 /// What a match captured: each hole's text by its path (`title`, `posts[0].title`), how many
 /// times each `{{#each}}` matched (`posts#`), which `{{#if}}` branch did (`beta?` is `1` or
 /// `0`, an option's value is `found!`), which `{{#match}}` case did (`stage:`), and the
 /// element a hole was the whole content of (`body@`).
-pub struct html.Captures {
+pub struct whatwg.Captures {
     pub values: Vec<(str, str)> = []
 }
 
 /// Capture `key`, if there is one.
-pub fn html.Captures.get(c: html.Captures, key: str) -> Option<str> {
+pub fn whatwg.Captures.get(c: whatwg.Captures, key: str) -> Option<str> {
     for (k, v) in c.values { if k == key { return .Some(v.clone()) } }
     .None
 }
@@ -52,10 +52,10 @@ priv enum PItem {
 
 /// A template, as a lens reads with it: its source, its kind (0 flow, 1 phrasing, 2 list items,
 /// 3 a page), and the templates its holes hold, by the hole's path.
-pub struct html.LensSpec {
+pub struct whatwg.LensSpec {
     pub src: str
     pub kind: u64
-    pub nested: Vec<(str, html.LensSpec)> = []
+    pub nested: Vec<(str, whatwg.LensSpec)> = []
 }
 
 priv const MARK_OPEN: str = "\u{e000}"
@@ -156,7 +156,7 @@ priv struct Open {
 }
 
 /// Node `id`'s children as pattern items, its blocks folded.
-priv fn pattern_of(d: html.Doc, id: u64, marks: Vec<Tok>, nested: Vec<(str, html.LensSpec)>) -> Vec<PItem> {
+priv fn pattern_of(d: whatwg.Doc, id: u64, marks: Vec<Tok>, nested: Vec<(str, whatwg.LensSpec)>) -> Vec<PItem> {
     let stack: Vec<Open> = [Open { tok: Tok.Else, items: [] }]
     for c in d.nodes[id].children {
         let n = d.nodes[c]
@@ -178,7 +178,7 @@ priv fn pattern_of(d: html.Doc, id: u64, marks: Vec<Tok>, nested: Vec<(str, html
                             let tok = marks[k].clone()
                             if tok is .Text { parts } {
                                 if parts[0] is Part.Hole { path } {
-                                    let spec = for (np, ns) in nested { if np == path { break Option<html.LensSpec>.Some(ns.clone()) } } else { Option<html.LensSpec>.None }
+                                    let spec = for (np, ns) in nested { if np == path { break Option<whatwg.LensSpec>.Some(ns.clone()) } } else { Option<whatwg.LensSpec>.None }
                                     match spec {
                                         .Some(ns) => {
                                             flush_text(mut stack, mut pending)
@@ -261,7 +261,7 @@ priv fn close_case(mut o: Open) {
 // ── Matching ────────────────────────────────────────────────────────────────────────────────
 
 /// A template's pattern.
-priv fn spec_pattern(spec: html.LensSpec) -> Vec<PItem> {
+priv fn spec_pattern(spec: whatwg.LensSpec) -> Vec<PItem> {
     let made = try marked(spec.src.trim())
     let .Ok((text, marks)) = made else { return [] }
     let t = parse_marked(text)
@@ -269,7 +269,7 @@ priv fn spec_pattern(spec: html.LensSpec) -> Vec<PItem> {
 }
 
 /// What a page's node holds that counts: elements, and text that isn't only whitespace.
-priv fn items_of(d: html.Doc, id: u64) -> Vec<u64> {
+priv fn items_of(d: whatwg.Doc, id: u64) -> Vec<u64> {
     d.nodes[id].children.filter { c => d.nodes[c].kind == .Element || (d.nodes[c].kind == .Text && !d.nodes[c].text.trim().is_empty()) }
 }
 
@@ -334,14 +334,14 @@ priv fn text_ends(parts: Vec<PPart>, pi: u64, s: str, at: u64, scope: Vec<(str, 
 
 /// Whether the page's cursor (`ii`, `off`) stands between items: at an item's start, or where
 /// only whitespace is left of a text.
-priv fn between(d: html.Doc, items: Vec<u64>, ii: u64, off: u64) -> (bool, u64) {
+priv fn between(d: whatwg.Doc, items: Vec<u64>, ii: u64, off: u64) -> (bool, u64) {
     if off == 0 { return (true, ii) }
     let t = d.nodes[items[ii]].text
     if t[off..t.len()].trim().is_empty() { (true, ii + 1) } else { (false, ii) }
 }
 
 /// Matches pattern items `pats` against the page's `items` from cursor (`ii`, `off`): all of both.
-priv fn seq_match(d: html.Doc, pats: Vec<PItem>, items: Vec<u64>, ii: u64, off: u64, scope: Vec<(str, str)>, caps: Vec<(str, str)>) -> Option<Vec<(str, str)>> {
+priv fn seq_match(d: whatwg.Doc, pats: Vec<PItem>, items: Vec<u64>, ii: u64, off: u64, scope: Vec<(str, str)>, caps: Vec<(str, str)>) -> Option<Vec<(str, str)>> {
     if pats.is_empty() {
         let (ok, next) = between(d, items, ii, off)
         return if ok && next >= items.len() { .Some(caps.clone()) } else { .None }
@@ -459,7 +459,7 @@ priv fn seq_match(d: html.Doc, pats: Vec<PItem>, items: Vec<u64>, ii: u64, off: 
 
 /// `{{#each}}` with `done` iterations matched, the last one starting at (`at`, `at_off`):
 /// another if it can and the last one moved the cursor, else the rest.
-priv fn each_match(d: html.Doc, list: str, name: str, body: Vec<PItem>, done: u64, rest: Vec<PItem>, items: Vec<u64>, ii: u64, off: u64, scope: Vec<(str, str)>, caps: Vec<(str, str)>, at: u64, at_off: u64) -> Option<Vec<(str, str)>> {
+priv fn each_match(d: whatwg.Doc, list: str, name: str, body: Vec<PItem>, done: u64, rest: Vec<PItem>, items: Vec<u64>, ii: u64, off: u64, scope: Vec<(str, str)>, caps: Vec<(str, str)>, at: u64, at_off: u64) -> Option<Vec<(str, str)>> {
     let key = keyed(list, scope)
     let moved = !(at == ii && at_off == off)
     if moved && ii < items.len() && !body.is_empty() {
@@ -477,112 +477,112 @@ priv fn each_match(d: html.Doc, list: str, name: str, body: Vec<PItem>, done: u6
 
 /// What node `node` of `doc` holds, matched against template `spec`: the captures, or `None`
 /// when it doesn't match. A fragment read from a whole document is read from its body.
-pub fn html.lens_match(d: html.Doc, node: u64, spec: html.LensSpec) -> Option<html.Captures> {
+pub fn whatwg.lens_match(d: whatwg.Doc, node: u64, spec: whatwg.LensSpec) -> Option<whatwg.Captures> {
     let pats = spec_pattern(spec)
     let at = if spec.kind != 3 && d.nodes[node].kind == .Root { d.body() } else { node }
     let got = seq_match(d, pats, items_of(d, at), 0, 0, [], []) ?? return .None
-    .Some(html.Captures { values: got })
+    .Some(whatwg.Captures { values: got })
 }
 
 // The generated code's readers of captures.
 
 /// Capture `key`.
-pub fn html.cap(c: html.Captures, key: str) -> Option<str> { c.get(key) }
+pub fn whatwg.cap(c: whatwg.Captures, key: str) -> Option<str> { c.get(key) }
 
 /// Capture `key`, or `""`.
-pub fn html.cap_or_empty(c: html.Captures, key: str) -> str { c.get(key) ?? "" }
+pub fn whatwg.cap_or_empty(c: whatwg.Captures, key: str) -> str { c.get(key) ?? "" }
 
 /// Whether `{{#if}}` `key` matched its first branch, or an attribute hole `key` was there.
-pub fn html.cap_flag(c: html.Captures, key: str) -> bool { c.get("${key}?") == .Some("1") }
+pub fn whatwg.cap_flag(c: whatwg.Captures, key: str) -> bool { c.get("${key}?") == .Some("1") }
 
 /// How many times `{{#each}}` `key` matched.
-pub fn html.cap_count(c: html.Captures, key: str) -> u64 { (try std.num.parse_u64(c.get("${key}#") ?? "0")).ok() ?? 0 }
+pub fn whatwg.cap_count(c: whatwg.Captures, key: str) -> u64 { (try std.num.parse_u64(c.get("${key}#") ?? "0")).ok() ?? 0 }
 
 /// Item `i` of list `key`'s hole `field` (`""` for the item itself).
-pub fn html.cap_item(c: html.Captures, key: str, i: u64, field: str) -> str {
+pub fn whatwg.cap_item(c: whatwg.Captures, key: str, i: u64, field: str) -> str {
     let k = if field.is_empty() { "${key}[${i}]" } else { "${key}[${i}].${field}" }
     c.get(k) ?? ""
 }
 
 /// The items of list `key` that are its holes themselves.
-pub fn html.cap_items(c: html.Captures, key: str) -> Vec<str> {
+pub fn whatwg.cap_items(c: whatwg.Captures, key: str) -> Vec<str> {
     let out: Vec<str> = []
-    for i in 0..html.cap_count(c, key) { out.push(html.cap_item(c, key, i, "")) }
+    for i in 0..whatwg.cap_count(c, key) { out.push(whatwg.cap_item(c, key, i, "")) }
     out
 }
 
 /// Which case `{{#match}}` `key` matched, or `""`.
-pub fn html.cap_case(c: html.Captures, key: str) -> str { c.get("${key}:") ?? "" }
+pub fn whatwg.cap_case(c: whatwg.Captures, key: str) -> str { c.get("${key}:") ?? "" }
 
 /// The value of `{{#if key as v}}`, when its first branch matched: `v`'s capture.
-pub fn html.cap_some(c: html.Captures, key: str) -> Option<str> {
-    if !html.cap_flag(c, key) { return .None }
+pub fn whatwg.cap_some(c: whatwg.Captures, key: str) -> Option<str> {
+    if !whatwg.cap_flag(c, key) { return .None }
     .Some(c.get("${key}!") ?? "")
 }
 
 /// The element a hole `key` was the whole content of.
-pub fn html.cap_node(c: html.Captures, key: str) -> Option<u64> {
+pub fn whatwg.cap_node(c: whatwg.Captures, key: str) -> Option<u64> {
     let s = c.get("${key}@") ?? return .None
     (try std.num.parse_u64(s)).ok()
 }
 
 /// `s` as a URL, or the empty one.
-pub fn html.url_or_empty(s: str) -> html.Url { html.Url.parse(s.trim()) ?? html.Url { text: "" } }
+pub fn whatwg.url_or_empty(s: str) -> whatwg.Url { whatwg.Url.parse(s.trim()) ?? whatwg.Url { text: "" } }
 
 /// `s` as a number, or `0`.
-pub fn html.u64_or_zero(s: str) -> u64 { (try std.num.parse_u64(s.trim())).ok() ?? 0 }
+pub fn whatwg.u64_or_zero(s: str) -> u64 { (try std.num.parse_u64(s.trim())).ok() ?? 0 }
 
-pub fn html.i64_or_zero(s: str) -> i64 { (try std.num.parse_i64(s.trim())).ok() ?? 0 }
+pub fn whatwg.i64_or_zero(s: str) -> i64 { (try std.num.parse_i64(s.trim())).ok() ?? 0 }
 
 
-/// A template read back: every `html.Template`, `html.Inline`, `html.Item` and `html.Document`
-/// is one, and an `html.Extract` too, its `extract_at` matching the page against its template.
-pub trait html.Lens {
+/// A template read back: every `whatwg.Template`, `whatwg.Inline`, `whatwg.Item` and `whatwg.Document`
+/// is one, and an `whatwg.Extract` too, its `extract_at` matching the page against its template.
+pub trait whatwg.Lens {
     /// The template, and the templates its holes hold.
-    fn lens_spec() -> html.LensSpec
+    fn lens_spec() -> whatwg.LensSpec
     /// `Self` from what a match captured, its fields' keys under `prefix`; `None` when a field's
     /// type can't be read from a page (an enum with payloads, a `Map`).
-    fn from_captures(c: html.Captures, prefix: str) -> Option<Self>
+    fn from_captures(c: whatwg.Captures, prefix: str) -> Option<Self>
 }
 
 /// `T` read from node `node` of `d` through its template.
-pub fn html.lens_read<T: html.Lens>(d: html.Doc, node: u64) -> Option<T> {
-    let spec = html.Lens.lens_spec<T>()
-    match html.lens_match(d, node, spec) {
-        .Some(c) => html.Lens.from_captures<T>(c, ""),
+pub fn whatwg.lens_read<T: whatwg.Lens>(d: whatwg.Doc, node: u64) -> Option<T> {
+    let spec = whatwg.Lens.lens_spec<T>()
+    match whatwg.lens_match(d, node, spec) {
+        .Some(c) => whatwg.Lens.from_captures<T>(c, ""),
         .None => .None,
     }
 }
 
-pub fn html.spec_new(src: str, kind: u64) -> html.LensSpec { html.LensSpec { src: src.clone(), kind } }
+pub fn whatwg.spec_new(src: str, kind: u64) -> whatwg.LensSpec { whatwg.LensSpec { src: src.clone(), kind } }
 
-pub fn html.spec_with(move s: html.LensSpec, path: str, move child: html.LensSpec) -> html.LensSpec {
+pub fn whatwg.spec_with(move s: whatwg.LensSpec, path: str, move child: whatwg.LensSpec) -> whatwg.LensSpec {
     s.nested.push((path.clone(), move child))
     s
 }
 
 /// Field `name`'s key under `prefix`.
-pub fn html.k_field(prefix: str, name: str) -> str { if prefix.is_empty() { name.clone() } else { "${prefix}.${name}" } }
+pub fn whatwg.k_field(prefix: str, name: str) -> str { if prefix.is_empty() { name.clone() } else { "${prefix}.${name}" } }
 
 /// The key of `{{#if key as v}}`'s value.
-pub fn html.k_some(key: str) -> str { "${key}!" }
+pub fn whatwg.k_some(key: str) -> str { "${key}!" }
 
 /// The key of list `key`'s item `i`.
-pub fn html.k_item(key: str, i: u64) -> str { "${key}[${i}]" }
+pub fn whatwg.k_item(key: str, i: u64) -> str { "${key}[${i}]" }
 
 /// Capture `key` as a `bool`: an attribute's value that isn't `false`, else whether its
 /// attribute (or `{{#if}}`) was there.
-pub fn html.cap_bool(c: html.Captures, key: str) -> bool {
+pub fn whatwg.cap_bool(c: whatwg.Captures, key: str) -> bool {
     match c.get(key) {
         .Some(v) => v.trim().lower() != "false",
-        .None => html.cap_flag(c, key),
+        .None => whatwg.cap_flag(c, key),
     }
 }
 
 /// Which of `names` (an enum's variants, in order) capture `key` is: the case `{{#match}}`
 /// matched (for `{{else}}`, the first variant no case names), or the variant an attribute's value
 /// names (`datetime-local` is `DatetimeLocal`); `0` when it's none.
-pub fn html.cap_enum(c: html.Captures, key: str, names: Vec<str>) -> u64 {
+pub fn whatwg.cap_enum(c: whatwg.Captures, key: str, names: Vec<str>) -> u64 {
     if c.get("${key}:") is .Some(case) {
         if case == "_" {
             let named = (c.get("${key}:-") ?? "").split(",")
@@ -610,11 +610,11 @@ priv fn lens_kebab(name: str) -> str {
 }
 
 /// Text from a page, as markup: escaped, so it shows as it read.
-pub fn html.safe_text(s: str) -> html.SafeHtml { html.SafeHtml { text: html.escape(s) } }
+pub fn whatwg.safe_text(s: str) -> whatwg.SafeHtml { whatwg.SafeHtml { text: whatwg.escape(s) } }
 
-pub fn html.vec_new<T>() -> Vec<T> { [] }
+pub fn whatwg.vec_new<T>() -> Vec<T> { [] }
 
-pub fn html.vec_with<T>(move v: Vec<T>, move x: T) -> Vec<T> {
+pub fn whatwg.vec_with<T>(move v: Vec<T>, move x: T) -> Vec<T> {
     v.push(move x)
     v
 }

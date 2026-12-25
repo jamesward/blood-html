@@ -1,18 +1,18 @@
-namespace html
+namespace whatwg
 
 test "lens: a template reads back what it rendered" {
-    let c = html.TestClient {
+    let c = whatwg.TestClient {
         name: "<opencode>",
         beta: true,
         steps: ["add", "a & b"],
-        doc: html.TestLink { name: "docs", url: url("https://x.dev/?a=1&b=\"2\"") },
+        doc: whatwg.TestLink { name: "docs", url: url("https://x.dev/?a=1&b=\"2\"") },
         count: 3,
         base: url("https://rss.dev/"),
     }
-    let page = html.render_items(c).into_str()
-    let d = html.parse("<ul>${page}</ul>")
+    let page = whatwg.render_items(c).into_str()
+    let d = whatwg.parse("<ul>${page}</ul>")
     let ul = d.select_first("ul") ?? return assert false
-    let back = html.Extract.extract_at<html.TestClient>(d, ul) ?? return assert false
+    let back = whatwg.Extract.extract_at<whatwg.TestClient>(d, ul) ?? return assert false
     assert back.name == "<opencode>"
     assert back.beta
     assert back.steps == ["add", "a & b"]
@@ -23,10 +23,10 @@ test "lens: a template reads back what it rendered" {
 }
 
 test "lens: lists of templates, nested each, a boolean attribute" {
-    let one = html.TestClient { name: "a", beta: false, steps: ["s1"], doc: html.TestLink { name: "d", url: url("/d") }, count: 0, base: url("/") }
-    let two = html.TestClient { name: "b", beta: true, steps: [], doc: html.TestLink { name: "e", url: url("/e") }, count: 7, base: url("/b/") }
-    let list = html.TestList { clients: [one, two], quiet: true, groups: [html.TestGroup { title: "x", items: ["1", "2"] }, html.TestGroup { title: "y", items: [] }] }
-    let back = html.extract<html.TestList>(html.render(list).into_str()) ?? return assert false
+    let one = whatwg.TestClient { name: "a", beta: false, steps: ["s1"], doc: whatwg.TestLink { name: "d", url: url("/d") }, count: 0, base: url("/") }
+    let two = whatwg.TestClient { name: "b", beta: true, steps: [], doc: whatwg.TestLink { name: "e", url: url("/e") }, count: 7, base: url("/b/") }
+    let list = whatwg.TestList { clients: [one, two], quiet: true, groups: [whatwg.TestGroup { title: "x", items: ["1", "2"] }, whatwg.TestGroup { title: "y", items: [] }] }
+    let back = whatwg.extract<whatwg.TestList>(whatwg.render(list).into_str()) ?? return assert false
     assert back.clients.len() == 2
     assert back.clients[0].name == "a"
     assert !back.clients[0].beta
@@ -45,20 +45,20 @@ test "lens: lists of templates, nested each, a boolean attribute" {
 
 test "lens: Option and enum blocks, enum attributes" {
     for p in [
-        html.TestProject { name: "a", version: .Some(2), note: .Some(html.TestNote { text: "<new>" }), stage: .Beta },
-        html.TestProject { name: "b", version: .None, note: .None, stage: .Stable },
-        html.TestProject { name: "c", version: .None, note: .None, stage: .Gone },
+        whatwg.TestProject { name: "a", version: .Some(2), note: .Some(whatwg.TestNote { text: "<new>" }), stage: .Beta },
+        whatwg.TestProject { name: "b", version: .None, note: .None, stage: .Stable },
+        whatwg.TestProject { name: "c", version: .None, note: .None, stage: .Gone },
     ] {
-        let d = html.parse("<p>${html.render(p).as_str()}</p>")
-        let back = html.Extract.extract_at<html.TestProject>(d, d.select_first("p") ?? 0) ?? return assert false
+        let d = whatwg.parse("<p>${whatwg.render(p).as_str()}</p>")
+        let back = whatwg.Extract.extract_at<whatwg.TestProject>(d, d.select_first("p") ?? 0) ?? return assert false
         assert back.name == p.name
         assert back.version == p.version
-        assert (back.note ?? html.TestNote { text: "-" }).text == (p.note ?? html.TestNote { text: "-" }).text
+        assert (back.note ?? whatwg.TestNote { text: "-" }).text == (p.note ?? whatwg.TestNote { text: "-" }).text
         assert back.stage == p.stage
     }
-    let e = html.TestEnums { kind: .DatetimeLocal, dir: .Rtl, bad: true, button: .Reset, method: .Dialog, loading: .Eager }
-    let de = html.parse("<p>${html.render(e).as_str()}</p>")
-    let back = html.Extract.extract_at<html.TestEnums>(de, de.select_first("p") ?? 0) ?? return assert false
+    let e = whatwg.TestEnums { kind: .DatetimeLocal, dir: .Rtl, bad: true, button: .Reset, method: .Dialog, loading: .Eager }
+    let de = whatwg.parse("<p>${whatwg.render(e).as_str()}</p>")
+    let back = whatwg.Extract.extract_at<whatwg.TestEnums>(de, de.select_first("p") ?? 0) ?? return assert false
     assert back.kind == .DatetimeLocal
     assert back.dir == .Rtl
     assert back.bad
@@ -68,8 +68,8 @@ test "lens: Option and enum blocks, enum attributes" {
 }
 
 test "lens: tables, a whole page, and pages that don't match" {
-    let f = html.TestForm { rows: [html.TestRow { name: "xkcd", count: 3 }, html.TestRow { name: "<HN>", count: 10 }], action: url("/watch"), feed: "https://x.dev/?a=1", choices: ["1m", "1h"], note: "</textarea>", busy: true }
-    let back = html.extract<html.TestForm>(html.render(f).into_str()) ?? return assert false
+    let f = whatwg.TestForm { rows: [whatwg.TestRow { name: "xkcd", count: 3 }, whatwg.TestRow { name: "<HN>", count: 10 }], action: url("/watch"), feed: "https://x.dev/?a=1", choices: ["1m", "1h"], note: "</textarea>", busy: true }
+    let back = whatwg.extract<whatwg.TestForm>(whatwg.render(f).into_str()) ?? return assert false
     assert back.rows.len() == 2
     assert back.rows[1].name == "<HN>"
     assert back.rows[1].count == 10
@@ -78,23 +78,23 @@ test "lens: tables, a whole page, and pages that don't match" {
     assert back.choices == ["1m", "1h"]
     assert back.note == "</textarea>"
     assert back.busy
-    let page = html.TestPage { title: "A & B", content: html.SafeHtml.trusted("<p>hi</p>") }
-    let read = html.extract<html.TestPage>(html.render_page(page).into_str()) ?? return assert false
+    let page = whatwg.TestPage { title: "A & B", content: whatwg.SafeHtml.trusted("<p>hi</p>") }
+    let read = whatwg.extract<whatwg.TestPage>(whatwg.render_page(page).into_str()) ?? return assert false
     assert read.title == "A & B"
     // Markup read from a page comes back as its text, escaped.
     assert read.content.as_str() == "hi"
     // What the template doesn't describe isn't read.
-    assert html.extract<html.TestPage>("<!doctype html><html><head><title>t</title></head><body><div>no main</div></body></html>").is_none()
-    assert html.extract<html.TestList>("<ul><li>not a client</li></ul><p></p>").is_none()
+    assert whatwg.extract<whatwg.TestPage>("<!doctype html><html><head><title>t</title></head><body><div>no main</div></body></html>").is_none()
+    assert whatwg.extract<whatwg.TestList>("<ul><li>not a client</li></ul><p></p>").is_none()
 }
 
 test "lens: the same struct, rendered then read, for many values" {
     for i in 0..20u64 {
         let steps: Vec<str> = []
         for k in 0..i % 4 { steps.push("step ${k} of ${i} <&>") }
-        let c = html.TestClient { name: "n${i}", beta: i % 2 == 0, steps, doc: html.TestLink { name: "d${i}", url: url("/d/${i}") }, count: i * 7, base: url("https://h${i}.dev/") }
-        let d = html.parse("<ul>${html.render_items(c).as_str()}</ul>")
-        let back = html.Extract.extract_at<html.TestClient>(d, d.select_first("ul") ?? 0) ?? return assert false
+        let c = whatwg.TestClient { name: "n${i}", beta: i % 2 == 0, steps, doc: whatwg.TestLink { name: "d${i}", url: url("/d/${i}") }, count: i * 7, base: url("https://h${i}.dev/") }
+        let d = whatwg.parse("<ul>${whatwg.render_items(c).as_str()}</ul>")
+        let back = whatwg.Extract.extract_at<whatwg.TestClient>(d, d.select_first("ul") ?? 0) ?? return assert false
         assert back.name == c.name
         assert back.beta == c.beta
         assert back.steps == c.steps
