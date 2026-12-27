@@ -7,7 +7,7 @@
 ///         @whatwg.Extract(select: "head > title")
 ///         title: Option<str>
 ///         @whatwg.Extract(select: "link[rel=alternate]", attr: "href")
-///         feeds: Vec<whatwg.Url>
+///         feeds: Vec<html.Url>
 ///         @whatwg.Extract(select: "article")
 ///         posts: Vec<Post>
 ///     }
@@ -18,7 +18,7 @@
 /// there (else the struct isn't read: `None`). What a match gives:
 ///
 /// - With `attr`: that attribute, which the selected element must have. A URL attribute (`href`,
-///   `src`) is an `whatwg.Url` (only the URLs it may hold are kept); a number attribute (`width`,
+///   `src`) is an `html.Url` (only the URLs it may hold are kept); a number attribute (`width`,
 ///   `colspan`) a `u64` or `i64`; a boolean attribute (`disabled`) a `bool`, whether the first
 ///   match has it; an attribute with a fixed set of values (`type`, `dir`) an enum whose
 ///   variants name them, or a `str`; any other a `str`.
@@ -28,7 +28,7 @@
 /// Refused when compiled: a selector that doesn't parse, names an element or attribute the spec
 /// doesn't know, tests a fixed-value attribute for a value it can't hold, or can never match
 /// (`ul > p`; `table > tr`, whose rows are in a `tbody` once parsed; `a a`); an `attr` the
-/// element doesn't have; and a field type that doesn't fit (`str` for an `href`, `SafeHtml` for
+/// element doesn't have; and a field type that doesn't fit (`str` for an `href`, `html.Html` for
 /// markup from a page, which isn't safe: `whatwg.clean` makes it so).
 namespace whatwg
 
@@ -72,9 +72,9 @@ pub fn whatwg.ex_attrs(d: whatwg.Doc, nodes: Vec<u64>, name: str) -> Vec<str> {
     out
 }
 
-pub fn whatwg.ex_urls(v: Vec<str>) -> Vec<whatwg.Url> {
-    let out: Vec<whatwg.Url> = []
-    for s in v { if whatwg.Url.parse(s.trim()) is .Some(u) { out.push(u) } }
+pub fn whatwg.ex_urls(v: Vec<str>) -> Vec<html.Url> {
+    let out: Vec<html.Url> = []
+    for s in v { if (try html.Url.parse(s.trim())) is .Ok(u) { out.push(u) } }
     out
 }
 
@@ -213,8 +213,8 @@ priv fn want_of(s: std.meta.Schema, field: str, ty: std.meta.Ty) -> Want fails {
         },
         .Named { def, .. } => {
             let info = std.meta.def_info(s, def)
-            if info.path == "whatwg.Url" { return .Url }
-            if info.path == "whatwg.SafeHtml" { fail ex_refuse(field, "markup from a page isn't safe: read its text, or make it safe with `whatwg.clean`") }
+            if info.path == "html.Url" { return .Url }
+            if info.path == "html.Html" { fail ex_refuse(field, "markup from a page isn't safe: read its text, or make it safe with `whatwg.clean`") }
             if info.shape is .Enum { variants, .. } {
                 let names: Vec<str> = []
                 for v in variants {
@@ -349,7 +349,7 @@ pub fn whatwg.derive_extract(s: std.meta.Schema) -> std.meta.DerivePlan fails { 
         }
         // Each kind's checks, and the list of values it reads.
         if !attr.is_empty() {
-            if is_url && !(want is .Url) { fail ex_refuse(f.name, "`${attr}` is a URL: read it as an `whatwg.Url`") }
+            if is_url && !(want is .Url) { fail ex_refuse(f.name, "`${attr}` is a URL: read it as an `html.Url`") }
             if is_bool && !(want is .Bool) { fail ex_refuse(f.name, "`${attr}` is boolean: read it as a `bool`") }
             if number != .No && !(want is .U64 | .I64) { fail ex_refuse(f.name, "`${attr}` is a number: read it as a `u64` or `i64`") }
             if (want is .Url) && !is_url { fail ex_refuse(f.name, "`${attr}` isn't a URL attribute") }

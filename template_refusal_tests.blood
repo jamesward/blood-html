@@ -1,6 +1,6 @@
 /// What `@derive(whatwg.Template)` refuses, run against a schema built here: a struct with fields
-/// `name: str`, `url: whatwg.Url`, `beta: bool`, `steps: Vec<str>`, `n: u64`, `link: Link` (a
-/// struct with `label: str`), `body: whatwg.SafeHtml`, `maybe: Option<str>`, `stage: Stage` (`Beta`,
+/// `name: str`, `url: html.Url`, `beta: bool`, `steps: Vec<str>`, `n: u64`, `link: Link` (a
+/// struct with `label: str`), `body: html.Html`, `maybe: Option<str>`, `stage: Stage` (`Beta`,
 /// `Stable`), `shape: Shape` (an enum whose `Dot` carries a field), `pick: Pick` (`Checkbox`,
 /// `Radio`) and `odd: Odd` (`Checkbox`, `Sideways`).
 namespace whatwg
@@ -19,10 +19,10 @@ priv fn mock_schema(src: str, trait_path: str) -> std.meta.Schema {
     let defs: Vec<std.meta.DefInfo> = [
         info("Page", "test.Page", .Struct { linear: false, fields: [fld("name", 0), fld("url", 3), fld("beta", 1), fld("steps", 4), fld("n", 2), fld("link", 5), fld("body", 6), fld("maybe", 7), fld("stage", 8), fld("shape", 9), fld("pick", 10), fld("odd", 11)] }),
         info("Template", trait_path, .Trait { fns: [] }),
-        info("Url", "whatwg.Url", .Struct { linear: false, fields: [] }),
+        info("Url", "html.Url", .Struct { linear: false, fields: [] }),
         info("Vec", "std.Vec", .Struct { linear: false, fields: [] }),
         info("Link", "test.Link", .Struct { linear: false, fields: [fld("label", 0)] }),
-        info("SafeHtml", "whatwg.SafeHtml", .Struct { linear: false, fields: [] }),
+        info("SafeHtml", "html.Html", .Struct { linear: false, fields: [] }),
         info("Option", "std.Option", .Enum { linear: false, variants: [] }),
         info("Stage", "test.Stage", .Enum { linear: false, variants: [std.meta.Variant { name: "Beta", fields: [], attrs: [] }, std.meta.Variant { name: "Stable", fields: [], attrs: [] }] }),
         info("Shape", "test.Shape", .Enum { linear: false, variants: [std.meta.Variant { name: "Dot", fields: [fld("r", 2)], attrs: [] }] }),
@@ -99,11 +99,11 @@ test "template refusals: attributes" {
     assert refusal("<p style=\"color:red\">x</p>").contains("<p> has no attribute `style`")
     assert refusal("<p href=\"/\">x</p>").contains("<p> has no attribute `href`")
     assert refusal("<a>x</a>").contains("<a> needs `href`")
-    assert refusal("<a href=\"javascript:alert(1)\">x</a>").contains("a URL must be relative, http, https or mailto")
+    assert refusal("<a href=\"javascript:alert(1)\">x</a>").contains("a URL must be relative, http, https, mailto or tel")
     assert refusal("<a href=\"java&#115;cript:x\">x</a>").contains("a URL must be relative")
-    assert refusal("<a href=\"{{name}}\">x</a>").contains("`name` is str; a URL attribute takes an whatwg.Url")
-    assert refusal("<a href=\"/x/{{url}}\">x</a>").contains("starts with it, an whatwg.Url")
-    assert refusal("<a href=\"{{url}}javascript:x\">x</a>").contains("what follows the whatwg.Url must be relative")
+    assert refusal("<a href=\"{{name}}\">x</a>").contains("`name` is str; a URL attribute takes an html.Url")
+    assert refusal("<a href=\"/x/{{url}}\">x</a>").contains("starts with it, an html.Url")
+    assert refusal("<a href=\"{{url}}javascript:x\">x</a>").contains("what follows the html.Url must be relative")
     assert refusal("<p class=x>y</p>").contains("quote the value")
     assert refusal("<p class=\"a\" class=\"b\">y</p>").contains("`class` twice")
     assert refusal("<p hidden=\"{{name}}\">y</p>").contains("`name` must be a bool")
@@ -284,7 +284,7 @@ test "template refusals: SVG and MathML" {
     assert refusal("<p><svg><circle style=\"fill:red\"/></svg></p>").contains("has no attribute `style`")
     assert refusal("<p><svg><a href=\"javascript:x\"></a></svg></p>").contains("a URL must be relative")
     assert refusal("<p><svg><use xlink:href=\"data:x\"/></svg></p>").contains("a URL must be relative")
-    assert refusal("<p><svg><a href=\"{{name}}\"></a></svg></p>").contains("a URL attribute takes an whatwg.Url")
+    assert refusal("<p><svg><a href=\"{{name}}\"></a></svg></p>").contains("a URL attribute takes an html.Url")
     assert refusal("<p><svg><a href=\"{{url}}\"></a></svg></p>") == ""
     assert refusal("<p><svg><div></div></svg></p>").contains("<div> isn't an SVG element")
     assert refusal("<p><svg><text>{{body}}</text></svg></p>").contains("is markup")

@@ -1,28 +1,8 @@
 namespace whatwg
 
-test "write: a URL is relative, http, https or mailto" {
-    assert whatwg.Url.parse("/a?b=1#c").is_some()
-    assert whatwg.Url.parse("health").is_some()
-    assert whatwg.Url.parse("HTTPS://x.dev").is_some()
-    assert whatwg.Url.parse("mailto:a@b.dev").is_some()
-    assert whatwg.Url.parse("javascript:alert(1)").is_none()
-    assert whatwg.Url.parse("JavaScript:alert(1)").is_none()
-    assert whatwg.Url.parse("data:text/html,x").is_none()
-    assert whatwg.Url.parse("java\tscript:x").is_none()
-    assert whatwg.Url.parse(" https://x").is_none()
-    let u = whatwg.Url.parse("https://x.dev/") ?? return assert false
-    assert u.join("health").as_str() == "https://x.dev/health"
-    // Only relative text joins.
-    assert u.join("javascript:x").as_str() == "https://x.dev/"
-    assert u.join("a b").as_str() == "https://x.dev/"
-}
-
-test "write: escaping" {
-    assert whatwg.escape("a<b>&\"'c") == "a&lt;b&gt;&amp;&quot;&#39;c"
-    assert whatwg.escape("plain") == "plain"
-    assert whatwg.escape("") == ""
-}
-
-test "write: trusted markup goes through as it stands" {
-    assert whatwg.SafeHtml.trusted("<b>x</b>").as_str() == "<b>x</b>"
+test "write: only relative text joins a URL" {
+    let u = html.Url.parse("https://x.dev/")?
+    assert whatwg.join_url(u, "health").as_str() == "https://x.dev/health"
+    assert whatwg.join_url(u, "javascript:x").as_str() == "https://x.dev/"
+    assert whatwg.join_url(u, "a b").as_str() == "https://x.dev/"
 }

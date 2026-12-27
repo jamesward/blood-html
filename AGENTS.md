@@ -11,7 +11,7 @@ Follow the `zen-of-projects` Skill (its "Blood Projects" section); this file rec
 - `whatwg.blood`: reading markup: `markup_at`, references (`decode`, `decode_attr` and `code_point`, over Blood's own `pkg/html`), `whatwg.tags`.
 - `parse.blood`: `whatwg.parse`, the tree (`whatwg.Doc`), built by HTML's tree construction rules as far as `spec.blood` goes.
 - `text.blood`: `whatwg.text` and `whatwg.line`: HTML's `innerText`, blocks and inline elements from `spec.blood`.
-- `write.blood`: escaping, `whatwg.SafeHtml`, `whatwg.Url`, and the writers templates' generated code calls.
+- `write.blood`: joining URLs, and the writers templates' generated code calls, over `pkg/html`.
 - `spec.blood`: the elements templates may hold, where each stands, what it holds and which attributes it takes.
 - `template.blood`: `@derive(whatwg.Template)`, `whatwg.Inline`, `whatwg.Item`, `whatwg.Document`: the scanner, the checks, the code written, and each template's lens (`impl whatwg.Lens`, `impl whatwg.Extract`).
 - `lens.blood`: reading a page back through a template: the pattern, the matcher, the captures and the helpers the generated code calls.

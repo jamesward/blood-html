@@ -527,7 +527,7 @@ pub fn whatwg.cap_node(c: whatwg.Captures, key: str) -> Option<u64> {
 }
 
 /// `s` as a URL, or the empty one.
-pub fn whatwg.url_or_empty(s: str) -> whatwg.Url { whatwg.Url.parse(s.trim()) ?? whatwg.Url { text: "" } }
+pub fn whatwg.url_or_empty(s: str) -> html.Url { html.Url.parse(s.trim()) ?? html.Url.raw_trusted("") }
 
 /// `s` as a number, or `0`.
 pub fn whatwg.u64_or_zero(s: str) -> u64 { (try std.num.parse_u64(s.trim())).ok() ?? 0 }
@@ -610,7 +610,7 @@ priv fn lens_kebab(name: str) -> str {
 }
 
 /// Text from a page, as markup: escaped, so it shows as it read.
-pub fn whatwg.safe_text(s: str) -> whatwg.SafeHtml { whatwg.SafeHtml { text: whatwg.escape(s) } }
+pub fn whatwg.safe_text(s: str) -> html.Html { html.Html.raw_trusted(html.escape_text(s)) }
 
 pub fn whatwg.vec_new<T>() -> Vec<T> { [] }
 

@@ -78,7 +78,7 @@ test "lens: tables, a whole page, and pages that don't match" {
     assert back.choices == ["1m", "1h"]
     assert back.note == "</textarea>"
     assert back.busy
-    let page = whatwg.TestPage { title: "A & B", content: whatwg.SafeHtml.trusted("<p>hi</p>") }
+    let page = whatwg.TestPage { title: "A & B", content: html.Html.raw_trusted("<p>hi</p>") }
     let read = whatwg.extract<whatwg.TestPage>(whatwg.render_page(page).into_str()) ?? return assert false
     assert read.title == "A & B"
     // Markup read from a page comes back as its text, escaped.

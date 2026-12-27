@@ -106,7 +106,7 @@ pub struct whatwg.Element {
     pub holds: whatwg.Holds
     /// Attributes it may carry, besides the global ones.
     pub attrs: Vec<str> = []
-    /// Of those, the ones that hold a URL: an `whatwg.Url`, or text that is one.
+    /// Of those, the ones that hold a URL: an `html.Url`, or text that is one.
     pub urls: Vec<str> = []
     /// Of those, the boolean ones: written bare (`reversed`).
     pub booleans: Vec<str> = []
@@ -523,7 +523,7 @@ pub fn whatwg.is_safe_srcset(srcset: str) -> bool {
         let words: Vec<str> = []
         for w in candidate.trim().split(" ") { if !w.is_empty() { words.push(w.clone()) } }
         if words.is_empty() { return false }
-        if !whatwg.is_safe_url(words[0]) || words[0].lower().starts_with("mailto:") { return false }
+        if !is_written_url(words[0]) || words[0].lower().starts_with("mailto:") || words[0].lower().starts_with("tel:") { return false }
         if words.len() > 2 { return false }
         if words.len() == 2 {
             let d = words[1]

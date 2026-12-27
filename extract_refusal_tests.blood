@@ -14,9 +14,9 @@ priv fn xschema(ty: u64, select: str, attr: str) -> std.meta.Schema {
     let defs: Vec<std.meta.DefInfo> = [
         xinfo("Page", "test.Page", .Struct { linear: false, fields: [field] }),
         xinfo("Extract", "whatwg.Extract", .Trait { fns: [] }),
-        xinfo("Url", "whatwg.Url", .Struct { linear: false, fields: [] }),
+        xinfo("Url", "html.Url", .Struct { linear: false, fields: [] }),
         xinfo("Vec", "std.Vec", .Struct { linear: false, fields: [] }),
-        xinfo("SafeHtml", "whatwg.SafeHtml", .Struct { linear: false, fields: [] }),
+        xinfo("SafeHtml", "html.Html", .Struct { linear: false, fields: [] }),
         xinfo("Option", "std.Option", .Enum { linear: false, variants: [] }),
         xinfo("Plain", "test.Plain", .Struct { linear: false, fields: [] }),
         xinfo("Dir", "test.Dir", .Enum { linear: false, variants: [std.meta.Variant { name: "Ltr", fields: [], attrs: [] }, std.meta.Variant { name: "Rtl", fields: [], attrs: [] }, std.meta.Variant { name: "Sideways", fields: [], attrs: [] }] }),
@@ -85,7 +85,7 @@ test "extract refusals: selectors" {
 }
 
 test "extract refusals: types" {
-    assert xrefusal(0, "a", "href").contains("`href` is a URL: read it as an `whatwg.Url`")
+    assert xrefusal(0, "a", "href").contains("`href` is a URL: read it as an `html.Url`")
     assert xrefusal(3, "a", "title").contains("`title` isn't a URL attribute")
     assert xrefusal(0, "img", "width").contains("`width` is a number")
     assert xrefusal(2, "input", "checked").contains("`checked` is boolean")

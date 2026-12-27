@@ -5,7 +5,7 @@ pub struct whatwg.TestBlogPost {
     @whatwg.Extract(select: "h2")
     title: str
     @whatwg.Extract(select: "a[rel=bookmark]", attr: "href")
-    link: Option<whatwg.Url>
+    link: Option<html.Url>
     @whatwg.Extract(select: "time", attr: "datetime")
     at: Option<str>
     @whatwg.Extract(select: ".tag")
@@ -24,7 +24,7 @@ pub struct whatwg.TestBlog {
     @whatwg.Extract(select: "head > title")
     title: Option<str>
     @whatwg.Extract(select: "link[rel=alternate]", attr: "href")
-    feeds: Vec<whatwg.Url>
+    feeds: Vec<html.Url>
     @whatwg.Extract(select: "meta[name=description]", attr: "content")
     description: Option<str>
     @whatwg.Extract(select: "html", attr: "dir")

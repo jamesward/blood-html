@@ -523,7 +523,7 @@ priv fn write_node(d: whatwg.Doc, id: u64, mut out: std.bytes.Bytes) {
         .Root => for c in n.children { write_node(d, c, mut out) },
         .Text => {
             let p = d.nodes[n.parent].name
-            if raw_element(p) && !d.nodes[n.parent].foreign { out.push_str(n.text) } else { whatwg.escape_into(mut out, n.text) }
+            if raw_element(p) && !d.nodes[n.parent].foreign { out.push_str(n.text) } else { html.escape_text_into(n.text, mut out) }
         },
         .Comment => {
             out.push_str("<!--")
@@ -534,7 +534,7 @@ priv fn write_node(d: whatwg.Doc, id: u64, mut out: std.bytes.Bytes) {
             out.push_str("<${n.name}")
             for (k, v) in n.attrs {
                 out.push_str(" ${k}=\"")
-                whatwg.escape_into(mut out, v)
+                html.escape_attr_into(v, mut out)
                 out.push_str("\"")
             }
             if n.foreign && n.children.is_empty() {

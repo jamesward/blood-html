@@ -4,7 +4,7 @@ namespace whatwg
 @whatwg.Inline(src: "<a href=\"{{url}}\">{{name}}</a>")
 pub struct whatwg.TestLink {
     name: str
-    url: whatwg.Url
+    url: html.Url
 }
 
 @derive(whatwg.Item)
@@ -19,7 +19,7 @@ pub struct whatwg.TestClient {
     steps: Vec<str>
     doc: whatwg.TestLink
     count: u64
-    base: whatwg.Url
+    base: html.Url
 }
 
 @derive(whatwg.Template)
@@ -56,10 +56,10 @@ body { margin: 0 }
 """)
 pub struct whatwg.TestPage {
     title: str
-    content: whatwg.SafeHtml
+    content: html.Html
 }
 
-priv fn url(s: str) -> whatwg.Url { whatwg.Url.parse(s) ?? whatwg.Url { text: "" } }
+priv fn url(s: str) -> html.Url { html.Url.parse(s) ?? html.Url.invalid() }
 
 test "template: holes, blocks, nested templates and escaping" {
     let c = whatwg.TestClient {
@@ -89,7 +89,7 @@ test "template: lists of templates, nested each, a boolean attribute" {
 }
 
 test "template: a document" {
-    let page = whatwg.TestPage { title: "A & B", content: whatwg.SafeHtml.trusted("<p>hi</p>") }
+    let page = whatwg.TestPage { title: "A & B", content: html.Html.raw_trusted("<p>hi</p>") }
     assert whatwg.render_page(page).as_str() == "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>A &amp; B</title>\n<style>\nbody { margin: 0 }\n</style>\n</head>\n<body>\n\n<main><p>hi</p></main>\n</body>\n</html>"
 }
 
@@ -151,7 +151,7 @@ pub struct whatwg.TestRow {
     """)
 pub struct whatwg.TestForm {
     rows: Vec<whatwg.TestRow>
-    action: whatwg.Url
+    action: html.Url
     feed: str
     choices: Vec<str>
     note: str
@@ -190,7 +190,7 @@ test "template: tables, forms, media, details and scripts" {
     """)
 pub struct whatwg.TestForeign {
     label: str
-    link: whatwg.Url
+    link: html.Url
     n: u64
     terms: Vec<str>
 }

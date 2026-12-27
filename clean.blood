@@ -1,5 +1,5 @@
 /// Making markup safe to show: `whatwg.clean` keeps what a policy allows and the spec says fits,
-/// and answers an `whatwg.SafeHtml`, which a template may hold.
+/// and answers an `html.Html`, which a template may hold.
 ///
 ///     @derive(Copy, whatwg.Policy)
 ///     pub enum Summary { P, A, Em, Strong, Code, Pre, Ul, Ol, Li, Br, Img, Blockquote }
@@ -74,16 +74,16 @@ pub fn whatwg.derive_policy(s: std.meta.Schema) -> std.meta.DerivePlan fails { s
 }
 
 /// `src` cleaned by policy `P`.
-pub fn whatwg.clean<P: whatwg.Policy>(src: str) -> whatwg.SafeHtml {
+pub fn whatwg.clean<P: whatwg.Policy>(src: str) -> html.Html {
     let d = whatwg.parse(src)
     d.clean<P>(d.body())
 }
 
 /// Node `id`'s content cleaned by policy `P`, as flow content.
-pub fn whatwg.Doc.clean<P: whatwg.Policy>(d: whatwg.Doc, id: u64) -> whatwg.SafeHtml {
+pub fn whatwg.Doc.clean<P: whatwg.Policy>(d: whatwg.Doc, id: u64) -> html.Html {
     let out = std.bytes.Bytes.new()
     for c in d.nodes[id].children { clean_node<P>(d, c, .Flow, mut out) }
-    whatwg.SafeHtml { text: out.to_str() ?? "" }
+    html.Html.raw_trusted(out.to_str() ?? "")
 }
 
 /// The `body` element.
@@ -100,7 +100,7 @@ priv fn kept_attrs(e: whatwg.Element, attrs: Vec<(str, str)>) -> Vec<(str, str)>
     for (k, v) in attrs {
         if never_kept(k) { continue }
         if !(k == "title" || k == "lang" || k == "dir" || e.attrs.contains(k)) { continue }
-        if e.urls.contains(k) && !whatwg.is_safe_url(v) { continue }
+        if e.urls.contains(k) && !is_written_url(v) { continue }
         if (k == "srcset" || k == "imagesrcset") && !whatwg.is_safe_srcset(v) { continue }
         let number = whatwg.number_of(e.name, k)
         if number != .No && !whatwg.is_number(v, number) { continue }
@@ -123,7 +123,7 @@ priv fn clean_node<P: whatwg.Policy>(d: whatwg.Doc, id: u64, holds: whatwg.Holds
         .Root => for c in n.children { clean_node<P>(d, c, holds, mut out) },
         .Comment => {},
         .Text => {
-            if whatwg.holds_text(holds) || n.text.trim().is_empty() { whatwg.escape_into(mut out, n.text) }
+            if whatwg.holds_text(holds) || n.text.trim().is_empty() { html.escape_text_into(n.text, mut out) }
         },
         .Element => {
             let name = n.name
@@ -155,7 +155,7 @@ priv fn clean_node<P: whatwg.Policy>(d: whatwg.Doc, id: u64, holds: whatwg.Holds
                     continue
                 }
                 out.push_str(" ${k}=\"")
-                whatwg.escape_into(mut out, v)
+                html.escape_attr_into(v, mut out)
                 out.push_str("\"")
             }
             if name == "img" && !has_alt { out.push_str(" alt=\"\"") }

@@ -10,7 +10,7 @@ test "check: markup that passes" {
 
 test "check: problems, with their lines" {
     assert whatwg.check("<div>\n<p>\n<div>x</div></p></div>") == .Some(whatwg.Problem { line: 3, reason: "<div> can't stand here: this holds phrasing content" })
-    assert whatwg.check("<p><a href=\"javascript:alert(1)\">x</a></p>") == .Some(whatwg.Problem { line: 1, reason: "<a href=\"javascript:alert(1)\">: a URL must be relative, http, https or mailto" })
+    assert whatwg.check("<p><a href=\"javascript:alert(1)\">x</a></p>") == .Some(whatwg.Problem { line: 1, reason: "<a href=\"javascript:alert(1)\">: a URL must be relative, http, https, mailto or tel" })
     assert (whatwg.check("<!doctype html>\n<html><head></head><body></body></html>") ?? whatwg.Problem { line: 0, reason: "" }).reason == "<head> needs a <title>"
     assert (whatwg.check("<p class=x>y</p>") ?? whatwg.Problem { line: 0, reason: "" }).reason.contains("quote the value")
     assert (whatwg.check_as("<p>x</p>", .Phrasing) ?? whatwg.Problem { line: 0, reason: "" }).reason.contains("<p> can't stand here")

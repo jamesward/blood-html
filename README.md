@@ -82,7 +82,7 @@ pub struct readme.Blog {
     @whatwg.Extract(select: "head > title")
     title: Option<str>
     @whatwg.Extract(select: "link[rel=alternate]", attr: "href")
-    feeds: Vec<whatwg.Url>
+    feeds: Vec<html.Url>
     @whatwg.Extract(select: "article")
     posts: Vec<readme.Post>
 }
@@ -101,7 +101,7 @@ let blog = whatwg.extract<readme.Blog>(page)
 A field's selector runs where the struct is read: the document for `whatwg.extract`, each match
 for a nested struct. Its type says how many matches it takes: a `Vec` every one, an `Option` the
 first if any, anything else the first, which must be there (else the struct reads as `None`).
-With `attr`, a match gives that attribute: an `whatwg.Url` for a URL attribute (only URLs it may
+With `attr`, a match gives that attribute: an `html.Url` for a URL attribute (only URLs it may
 hold are kept), a `u64` or `i64` for a number attribute, a `bool` for a boolean one (whether the
 first match has it), an enum whose variants name the values (or a `str`) for one with a fixed
 set, a `str` for any other. Without, its text: a `str`, a number or an enum; a `bool` for whether
@@ -115,7 +115,7 @@ These don't compile:
 - a selector that never matches: `ul > p`, `a a`, `img span`, `form form`, and `table > tr` (once
   parsed, a table's rows are in a `tbody`);
 - an `attr` the element doesn't have, or a type that doesn't fit it: a `str` for an `href`, a
-  `str` for a `width`, a `u64` for a `checked`; and `whatwg.SafeHtml` for markup from a page, which
+  `str` for a `width`, a `u64` for a `checked`; and `html.Html` for markup from a page, which
   isn't safe until `whatwg.clean` makes it so.
 
 ### `whatwg.clean`: a sanitizer the spec defines
@@ -125,7 +125,7 @@ These don't compile:
 pub enum readme.Summary { P, A, Em, Strong, Code, Pre, Ul, Ol, Li, Br, Img, Blockquote }
 
 let safe = whatwg.clean<readme.Summary>("<p onclick=\"x()\">Hi <a href=\"javascript:y()\">there</a><script>z()</script></p>")
-// "<p>Hi there</p>", an whatwg.SafeHtml a template may hold
+// "<p>Hi there</p>", an html.Html a template may hold
 ```
 
 A policy is an enum of the elements to keep (`H2` is `h2`). The deriver refuses a name that isn't
@@ -173,7 +173,7 @@ an attribute without a value reads as `""`. `whatwg.start_tags(doc)` answers eve
 
 HTML is written with templates: HTML on a struct, which the compiler checks against the
 elements this package knows and the struct's fields. Every value is escaped for where it
-stands, and only an `whatwg.SafeHtml` reaches the page as markup.
+stands, and only an `html.Html` reaches the page as markup.
 
 ```blood
 @derive(whatwg.Item)
@@ -183,7 +183,7 @@ stands, and only an `whatwg.SafeHtml` reaches the page as markup.
     """)
 pub struct readme.Client {
     name: str
-    url: whatwg.Url
+    url: html.Url
     beta: bool
     steps: Vec<str>
 }
@@ -197,20 +197,20 @@ compile error naming its line:
 
 ```text
 [expand] rejected derive_attr: template line 32: <div> can't stand here: this holds phrasing content
-[expand] rejected derive_attr: template line 79: <a href="{{prompt}}">: `prompt` is str; a URL attribute takes an whatwg.Url
+[expand] rejected derive_attr: template line 79: <a href="{{prompt}}">: `prompt` is str; a URL attribute takes an html.Url
 [expand] rejected derive_attr: template line 59: `{{promt}}`: the struct has no field `promt`
 ```
 
 - **What a template is:** `whatwg.Template` is flow content (what a `div` holds), rendered with
   `whatwg.render(v)`. `whatwg.Inline` is phrasing content, and is a `Template` too. `whatwg.Item` is
   list items, rendered with `whatwg.render_items(v)`. `whatwg.Document` is a whole page,
-  `<!doctype html>` first, rendered with `whatwg.render_page(v)`. Each answers an `whatwg.SafeHtml`:
+  `<!doctype html>` first, rendered with `whatwg.render_page(v)`. Each answers an `html.Html`:
   `v.as_str()` or `v.into_str()` gives the text.
 - **Holes:** `{{name}}` is a field, a `{{#each}}` item, or a field of one (`{{item.title}}`). As
-  content, a `str`, an `whatwg.Url` or an integer is escaped text, an `whatwg.SafeHtml` is markup, and
+  content, a `str`, an `html.Url` or an integer is escaped text, an `html.Html` is markup, and
   a struct is another template: an `Inline` inside phrasing content, an `Item` inside a list, a
   `Template` elsewhere. In an attribute, a hole is text or a number. A URL attribute (`href`,
-  `src`, `cite`) takes an `whatwg.Url`, which relative text may follow (`{{base}}health`). A
+  `src`, `cite`) takes an `html.Url`, which relative text may follow (`{{base}}health`). A
   boolean attribute (`hidden`, `reversed`) takes a `bool` and is written bare when it holds.
 - **Blocks** stand between elements, and close inside the element (or case) they opened in:
   - `{{#each list as name}}...{{/each}}` over a `Vec`.
@@ -224,14 +224,15 @@ compile error naming its line:
   content model allows (`<li>` only in a list, no `<div>` in a `<p>`), void elements (`br`,
   `img`, `meta`) have no end tag, attributes are quoted and are the element's own or global ones,
   required ones are there (`<a href>`, `<img src alt>`), and there's never an `on*` handler or a
-  `style` attribute. A URL written as text must be relative, `http`, `https` or `mailto`, after
-  its references are decoded. A `<` in text is written `&lt;`.
+  `style` attribute. A URL written as text must be relative, `http`, `https`, `mailto` or `tel`,
+  after its references are decoded. A `<` in text is written `&lt;`.
 - `<style>` holds its text as it stands, with no holes. Comments are left out. Everything else
   is written as the template has it, whitespace included.
-- **Values:** `whatwg.Url.parse(s)` answers `None` unless `s` is relative or `http`, `https` or
-  `mailto`, so a `javascript:` URL can't be made; `u.join("health")` appends relative text.
-  `whatwg.SafeHtml.trusted(s)` is the one way to put markup the program wrote itself (a stylesheet,
-  say) in a template's hole; `whatwg.escape(s)` escapes text for HTML.
+- **Values:** `html.Html` and `html.Url` are Blood's own `html` package's. `html.Url.parse(s)`
+  fails unless `s` is relative or `http`, `https`, `mailto` or `tel`, so a `javascript:` URL
+  can't be made; `whatwg.join_url(u, "health")` appends relative text.
+  `html.Html.raw_trusted(s)` is the one way to put markup the program wrote itself (a stylesheet,
+  say) in a template's hole; `html.escape_text(s)` escapes text for HTML.
 
 Templates know these elements, each with the attributes the HTML standard gives it:
 
@@ -388,10 +389,10 @@ in its place (the shortest that lets the rest match), or all of an element it's 
 of; `{{#each}}` repeats while it can, `{{#if}}` tries its first branch, then the second, and
 `{{#match}}` its cases in order. A nested template is matched where its hole is.
 
-Fields come back by type: a `str`, an `whatwg.Url`, a number; a `bool` from `{{#if}}` or a
+Fields come back by type: a `str`, an `html.Url`, a number; a `bool` from `{{#if}}` or a
 boolean attribute; an `Option` from `{{#if x as v}}`; a `Vec` from `{{#each}}`; an enum from the
 `{{#match}}` case (or `{{else}}`) or the attribute value; structs, nested templates or not; an
-`whatwg.SafeHtml` as the text it held, escaped. A template whose fields can't all be read from a
+`html.Html` as the text it held, escaped. A template whose fields can't all be read from a
 page (a `Map`, an enum with payloads) reads as `None`.
 
 A fragment template reads from what node `node` holds: `whatwg.Extract.extract_at<T>(d, node)`

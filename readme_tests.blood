@@ -29,7 +29,7 @@ pub struct readme.Blog {
     @whatwg.Extract(select: "head > title")
     title: Option<str>
     @whatwg.Extract(select: "link[rel=alternate]", attr: "href")
-    feeds: Vec<whatwg.Url>
+    feeds: Vec<html.Url>
     @whatwg.Extract(select: "article")
     posts: Vec<readme.Post>
 }
@@ -92,13 +92,13 @@ test "readme: lenses" {
     """)
 pub struct readme.Client {
     name: str
-    url: whatwg.Url
+    url: html.Url
     beta: bool
     steps: Vec<str>
 }
 
 test "readme: templates" {
-    let home = whatwg.Url.parse("https://opencode.ai/") ?? return assert false
+    let home = html.Url.parse("https://opencode.ai/") ?? return assert false
     let items = whatwg.render_items(readme.Client { name: "opencode", url: home, beta: true, steps: ["Add the server", "Ask for a watch"] })
     assert items.as_str() == "<li><a href=\"https://opencode.ai/\">opencode</a> <span class=\"beta\">beta</span>\n<ol><li>Add the server</li><li>Ask for a watch</li></ol></li>"
 }

@@ -5,7 +5,7 @@
 ///         <li><a href="{{url}}">{{name}}</a>{{#if beta}} <span class="beta">beta</span>{{/if}}
 ///         <ol>{{#each steps as s}}<li>{{s}}</li>{{/each}}</ol></li>
 ///         """)
-///     pub struct Client { name: str, url: whatwg.Url, beta: bool, steps: Vec<str> }
+///     pub struct Client { name: str, url: html.Url, beta: bool, steps: Vec<str> }
 ///
 /// The deriver reads the template, checks it against the elements this package knows (`spec.blood`)
 /// and the struct's fields, and writes a `render` that appends the page with every value escaped
@@ -15,9 +15,9 @@
 ///   `p` holds), and it's a `Template` too. `whatwg.Item`: list items (what a `ul` holds).
 ///   `whatwg.Document`: a whole page, `<!doctype html>` first.
 /// - `{{path}}`: a field, a `{{#each}}` name, or a field of one (`{{item.title}}`). As content a
-///   `str`, an `whatwg.Url` or an integer is text, a `SafeHtml` is markup, and another template is its output (an
+///   `str`, an `html.Url` or an integer is text, a `html.Html` is markup, and another template is its output (an
 ///   `Inline` one inside phrasing content, an `Item` one inside a list). In an attribute it's text; a URL attribute (`href`,
-///   `src`, `cite`) takes an `whatwg.Url`, which may be followed by relative text (`{{base}}health`);
+///   `src`, `cite`) takes an `html.Url`, which may be followed by relative text (`{{base}}health`);
 ///   a boolean attribute (`hidden`, `reversed`) takes a `bool` and is written bare when it holds.
 /// - `{{#each list as name}}...{{/each}}` over a `Vec`. `{{#if flag}}...{{else}}...{{/if}}` on a
 ///   `bool`, or on an `Option` (whether it holds a value): `{{#if found as v}}` names the value
@@ -65,24 +65,24 @@ pub trait whatwg.Document {
 }
 
 /// `v`'s template, as markup.
-pub fn whatwg.render<T: whatwg.Template>(v: T) -> whatwg.SafeHtml {
+pub fn whatwg.render<T: whatwg.Template>(v: T) -> html.Html {
     let out = std.bytes.Bytes.new()
     v.render(mut out)
-    whatwg.SafeHtml { text: out.to_str() ?? "" }
+    html.Html.raw_trusted(out.to_str() ?? "")
 }
 
 /// `v`'s list items, as markup.
-pub fn whatwg.render_items<T: whatwg.Item>(v: T) -> whatwg.SafeHtml {
+pub fn whatwg.render_items<T: whatwg.Item>(v: T) -> html.Html {
     let out = std.bytes.Bytes.new()
     v.render_items(mut out)
-    whatwg.SafeHtml { text: out.to_str() ?? "" }
+    html.Html.raw_trusted(out.to_str() ?? "")
 }
 
 /// `v`'s page, as markup.
-pub fn whatwg.render_page<T: whatwg.Document>(v: T) -> whatwg.SafeHtml {
+pub fn whatwg.render_page<T: whatwg.Document>(v: T) -> html.Html {
     let out = std.bytes.Bytes.new()
     v.render_page(mut out)
-    whatwg.SafeHtml { text: out.to_str() ?? "" }
+    html.Html.raw_trusted(out.to_str() ?? "")
 }
 
 /// Appends a nested template (the generated code's).
@@ -395,8 +395,8 @@ priv fn kind_of(s: std.meta.Schema, ty: std.meta.Ty) -> Kind {
         },
         .Named { def, args } => {
             let info = std.meta.def_info(s, def)
-            if info.path == "whatwg.Url" { return .Url }
-            if info.path == "whatwg.SafeHtml" { return .Safe }
+            if info.path == "html.Url" { return .Url }
+            if info.path == "html.Html" { return .Safe }
             if info.name == "Vec" && args.len() == 1 { return .Vec { elem: args[0] } }
             if info.name == "Option" && args.len() == 1 { return .Opt { elem: args[0] } }
             if info.shape is .Struct { .. } { return .Struct { def } }
@@ -421,8 +421,8 @@ priv fn kind_name(k: Kind) -> str {
         .Unsigned => "an unsigned integer",
         .Signed => "a signed integer",
         .Bool => "bool",
-        .Url => "whatwg.Url",
-        .Safe => "whatwg.SafeHtml",
+        .Url => "html.Url",
+        .Safe => "html.Html",
         .Vec { .. } => "a Vec",
         .Opt { .. } => "an Option",
         .Enum { .. } => "an enum",
@@ -731,7 +731,7 @@ priv fn check_foreign_attrs(name: str, attrs: Vec<TAttr>, e: whatwg.Element, lin
         if link && math { fail refuse(line, "<${name} ${a.name}>: MathML links aren't written") }
         let .Some(parts) = a.value else { continue }
         let has_hole = for p in parts { if p is .Hole { .. } { break true } } else { false }
-        if link && !has_hole && !whatwg.is_safe_url(whatwg.decode_attr(literal_of(parts))) { fail refuse(line, "<${name} ${a.name}=\"${literal_of(parts)}\">: a URL must be relative, http, https or mailto") }
+        if link && !has_hole && !is_written_url(whatwg.decode_attr(literal_of(parts))) { fail refuse(line, "<${name} ${a.name}=\"${literal_of(parts)}\">: a URL must be relative, http, https, mailto or tel") }
         let allowed = for (n, vs) in e.values { if n == lower { break vs.clone() } } else { Vec<str>.new() }
         if !allowed.is_empty() && !has_hole && !allowed.contains(whatwg.decode_attr(literal_of(parts)).lower()) {
             fail refuse(line, "<${name} ${a.name}=\"${literal_of(parts)}\">: `${a.name}` is one of ${std.text.join(allowed, ", ")}")
@@ -878,7 +878,7 @@ priv fn start_tag(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer, u:
         for i in 0..parts.len() {
             match parts[i] {
                 .Lit { text } => {
-                    if is_url && i == 0 { fail refuse(line, "<${name} ${a.name}>: a URL with a `{{...}}` starts with it, an whatwg.Url") }
+                    if is_url && i == 0 { fail refuse(line, "<${name} ${a.name}>: a URL with a `{{...}}` starts with it, an html.Url") }
                     w.lit.push(text)
                 },
                 .Hole { path } => {
@@ -886,9 +886,9 @@ priv fn start_tag(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer, u:
                     let k = kind_of(s, ty)
                     if is_url {
                         if i != 0 { fail refuse(line, "<${name} ${a.name}>: only the start of a URL can be a `{{...}}`") }
-                        if !(k is .Url) { fail refuse(line, "<${name} ${a.name}=\"{{${path}}}\">: `${path}` is ${kind_name(k)}; a URL attribute takes an whatwg.Url") }
+                        if !(k is .Url) { fail refuse(line, "<${name} ${a.name}=\"{{${path}}}\">: `${path}` is ${kind_name(k)}; a URL attribute takes an html.Url") }
                         if parts.len() > 1 {
-                            if parts[1] is .Lit { text } && !whatwg.is_relative_url(text) { fail refuse(line, "<${name} ${a.name}>: what follows the whatwg.Url must be relative") }
+                            if parts[1] is .Lit { text } && !whatwg.is_relative_url(text) { fail refuse(line, "<${name} ${a.name}>: what follows the html.Url must be relative") }
                         }
                         let f = u.url
                         push_stmt(mut b, mut w, u, out, quote { $f(mut $out, $x) })
@@ -933,7 +933,7 @@ priv fn check_attrs(name: str, attrs: Vec<TAttr>, e: whatwg.Element, line: u64) 
                 let until_found = a.name == "hidden" && text.lower() == "until-found"
                 if is_bool && !has_hole && !until_found && !text.is_empty() { fail refuse(line, "<${name} ${a.name}=\"${text}\">: `${a.name}` is boolean: write it bare, or `${a.name}=\"{{flag}}\"`") }
                 if is_url && !has_hole {
-                    if !whatwg.is_safe_url(whatwg.decode_attr(text)) { fail refuse(line, "<${name} ${a.name}=\"${text}\">: a URL must be relative, http, https or mailto") }
+                    if !is_written_url(whatwg.decode_attr(text)) { fail refuse(line, "<${name} ${a.name}=\"${text}\">: a URL must be relative, http, https, mailto or tel") }
                 }
                 if a.name == "srcset" || a.name == "imagesrcset" {
                     if has_hole { fail refuse(line, "<${name} ${a.name}>: a srcset is written out, with no `{{...}}`") }
