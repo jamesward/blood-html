@@ -150,8 +150,8 @@ What it writes passes `whatwg.check`.
 `whatwg.decode(text)` decodes character references as in a document's text, and
 `whatwg.decode_attr(value)` as in an attribute value:
 
-- All 2,125 named references in the WHATWG list (`&amp;`, `&mdash;`, `&NotEqualTilde;`), from
-  `entities.blood`, which `tools/entities.py` generates from the list.
+- All 2,125 named references in the WHATWG list (`&amp;`, `&mdash;`, `&NotEqualTilde;`), which
+  Blood's own `pkg/html` has.
 - The 106 legacy names a document may write without their `;` (`&copy 2026`, `&ampx`). In an
   attribute, such a name followed by a letter, a digit or `=` stays as it is, so
   `?a=1&copy=2` keeps its query.
@@ -160,8 +160,7 @@ What it writes passes `whatwg.check`.
 
 Anything else that starts with `&` stays as it is (`AT&T`, `&NotAnEntity;`).
 
-`whatwg.entity(name)` looks up one name (without `&` and `;`), and `whatwg.code_point(n)` gives
-the text of a numeric reference.
+`whatwg.code_point(n)` gives the text of a numeric reference.
 
 ## Tags
 

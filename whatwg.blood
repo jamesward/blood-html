@@ -1,5 +1,5 @@
 /// Reading markup: what a `<` starts (`whatwg.markup_at`), character references (`whatwg.decode`,
-/// `whatwg.decode_attr`, `whatwg.entity`), whitespace (`whatwg.collapse`), and start tags with their
+/// `whatwg.decode_attr`), whitespace (`whatwg.collapse`), and start tags with their
 /// attributes (`whatwg.tags`). `whatwg.parse` builds a tree from these.
 namespace whatwg
 
@@ -188,114 +188,20 @@ priv fn whatwg.trim_spaces(text: str) -> str {
 }
 
 /// `text` with its character references decoded, as in a document's text.
-pub fn whatwg.decode(text: str) -> str { whatwg.decode_in(text, false) }
+pub fn whatwg.decode(text: str) -> str from {} {
+    let out = std.bytes.Bytes.new()
+    html.decode_entities_into(text, .Data, mut out)
+    out.into_str_lossy()
+}
 
 /// `value` with its character references decoded, as in an attribute value: a reference
 /// written without its `;` and followed by a letter, digit or `=` stays as it is
 /// (`?a=1&copy=2`).
-pub fn whatwg.decode_attr(value: str) -> str { whatwg.decode_in(value, true) }
-
-priv fn whatwg.decode_in(text: str, attr: bool) -> str {
-    let out = std.bytes.Bytes.new()
-    let i: u64 = 0
-    while i < text.len() {
-        if text.byte(i) == '&' {
-            let (t, used) = whatwg.reference_at(text, i, attr)
-            out.push_str(t)
-            i += used
-        } else {
-            out.push_byte(text.byte(i))
-            i += 1
-        }
-    }
-    std.text.from_utf8_lossy(out.view_of())
-}
-
-/// The character reference at `text[at]` (an `&`): what it stands for and how many bytes it
-/// took. Something that isn't one stands for `&` and takes one byte.
-pub fn whatwg.reference_at(text: str, at: u64, attr: bool) -> (str, u64) {
-    let n = text.len()
-    if at + 1 >= n { return ("&", 1) }
-    if text.byte(at + 1) == '#' {
-        let hex = at + 2 < n && (text.byte(at + 2) == 'x' || text.byte(at + 2) == 'X')
-        let start = if hex { at + 3 } else { at + 2 }
-        let j = start
-        let v: u64 = 0
-        while j < n {
-            let b = text.byte(j)
-            let d = if b >= '0' && b <= '9' { (b - '0').to_u64() } else if hex && b >= 'a' && b <= 'f' { (b - 'a' + 10).to_u64() } else if hex && b >= 'A' && b <= 'F' { (b - 'A' + 10).to_u64() } else { break }
-            if v < 0x110000 { v = v * (if hex { 16 } else { 10 }) + d }
-            j += 1
-        }
-        if j == start { return ("&", 1) }
-        let used = if j < n && text.byte(j) == ';' { j + 1 - at } else { j - at }
-        return (whatwg.code_point(v), used)
-    }
-    // A name: letters and digits, then `;`.
-    let j = at + 1
-    while j < n && whatwg.is_alnum(text.byte(j)) && j - at <= 32 { j += 1 }
-    if j == at + 1 { return ("&", 1) }
-    if j < n && text.byte(j) == ';' {
-        let name = text[at + 1..j].clone()
-        if whatwg.entity(name) is .Some(v) { return (v, j + 1 - at) }
-    }
-    // A legacy name without its `;`: the longest one that starts here.
-    let best: u64 = 0
-    for k in 0..whatwg.LEGACY_ENTITY_NAMES.len() {
-        let name = whatwg.LEGACY_ENTITY_NAMES[k]
-        if name.len() > best && text[at + 1..n].starts_with(name) { best = name.len() }
-    }
-    if best == 0 { return ("&", 1) }
-    let end = at + 1 + best
-    if attr && end < n && (whatwg.is_alnum(text.byte(end)) || text.byte(end) == '=') { return ("&", 1) }
-    let name = text[at + 1..end].clone()
-    match whatwg.entity(name) {
-        .Some(v) => (v, best + 1),
-        .None => ("&", 1),
-    }
-}
-
-/// What the named reference `name` (without `&` and `;`) stands for.
-pub fn whatwg.entity(name: str) -> Option<str> {
-    let lo: u64 = 0
-    let hi = whatwg.ENTITY_NAMES.len()
-    while lo < hi {
-        let mid = (lo + hi) / 2
-        let c = whatwg.ENTITY_NAMES[mid].cmp(name)
-        if c is .Equal { return .Some(whatwg.ENTITY_VALUES[mid].clone()) }
-        if c is .Less { lo = mid + 1 } else { hi = mid }
-    }
-    .None
-}
+pub fn whatwg.decode_attr(value: str) -> str from {} { html.decode_entities_in(value, .Attribute) }
 
 /// The text of numeric reference `v`, as HTML reads it: zero, a surrogate or past U+10FFFF is
 /// U+FFFD, and the C1 controls 0x80 to 0x9F are read as Windows-1252.
-pub fn whatwg.code_point(v: u64) -> str {
-    let c1: Vec<u64> = [0x20ac, 0x81, 0x201a, 0x192, 0x201e, 0x2026, 0x2020, 0x2021, 0x2c6, 0x2030, 0x160, 0x2039, 0x152, 0x8d, 0x17d, 0x8f, 0x90, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022, 0x2013, 0x2014, 0x2dc, 0x2122, 0x161, 0x203a, 0x153, 0x9d, 0x17e, 0x178]
-    let cp = if v == 0 || v > 0x10ffff || (v >= 0xd800 && v <= 0xdfff) { 0xfffd } else if v >= 0x80 && v <= 0x9f { c1[v - 0x80] } else { v }
-    whatwg.utf8(cp)
-}
-
-/// Code point `cp` as UTF-8.
-pub fn whatwg.utf8(cp: u64) -> str {
-    let out = std.bytes.Bytes.new()
-    if cp < 0x80 {
-        out.push_byte(cp.to_u8())
-    } else if cp < 0x800 {
-        out.push_byte((0xc0 | (cp >> 6)).to_u8())
-        out.push_byte((0x80 | (cp & 0x3f)).to_u8())
-    } else if cp < 0x10000 {
-        out.push_byte((0xe0 | (cp >> 12)).to_u8())
-        out.push_byte((0x80 | ((cp >> 6) & 0x3f)).to_u8())
-        out.push_byte((0x80 | (cp & 0x3f)).to_u8())
-    } else {
-        out.push_byte((0xf0 | (cp >> 18)).to_u8())
-        out.push_byte((0x80 | ((cp >> 12) & 0x3f)).to_u8())
-        out.push_byte((0x80 | ((cp >> 6) & 0x3f)).to_u8())
-        out.push_byte((0x80 | (cp & 0x3f)).to_u8())
-    }
-    std.text.from_utf8_lossy(out.view_of())
-}
+pub fn whatwg.code_point(v: u64) -> str { html.decode_entities("&#${v};") }
 
 /// A start tag: its name (lower case) and its attributes in order, names lower case and values
 /// decoded. A repeated attribute keeps its first value, as HTML does.

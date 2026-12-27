@@ -55,10 +55,9 @@ test "decode: named, numeric and legacy references" {
     assert whatwg.decode("&NotAnEntity; &;") == "&NotAnEntity; &;"
     // Two code points, from the WHATWG list.
     assert whatwg.decode("&NotEqualTilde;") == "\u{2242}\u{338}"
-    assert whatwg.entity("amp") == .Some("&")
-    assert whatwg.entity("Amp").is_none()
-    assert whatwg.entity("zwnj") == .Some("\u{200c}")
-    assert whatwg.ENTITY_NAMES.len() == 2125
+    // Names are case-sensitive.
+    assert whatwg.decode("&Amp; &zwnj;") == "&Amp; \u{200c}"
+    assert whatwg.code_point(0x80) == "\u{20ac}" && whatwg.code_point(0x41) == "A"
 }
 
 test "decode_attr: a legacy reference before a letter, digit or `=` stays" {
