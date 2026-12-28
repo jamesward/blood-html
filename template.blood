@@ -656,6 +656,16 @@ priv fn in_each(frames: Vec<Frame>) -> bool {
     false
 }
 
+/// Adds element `name` (or `#text`) to the names an element has held, once, as `plain` gives them.
+priv fn note_seen(mut seen: Vec<str>, name: str) {
+    if name == "script" || name == "template" || seen.contains(name) { return }
+    seen.push(name.clone())
+}
+
+/// How deep elements nest: the parser opens no more than this (as browsers do), and a template
+/// or a checked document may not nest deeper.
+priv fn max_depth() -> u64 { 512 }
+
 /// The elements (and `#text`) written in an element so far, without the `*` that marks one
 /// written in a `{{#each}}`.
 priv fn plain(kids: Vec<str>) -> Vec<str> {
@@ -679,12 +689,9 @@ priv fn table_rank(name: str) -> u64 {
 }
 
 /// Checks that `child`, written in `parent` after `before`, comes where `parent` lets it.
-priv fn check_order(parent: str, before: Vec<str>, child: str, repeats: bool, line: u64) fails { std.meta.Refused } {
-    // Most parents set no order: skip copying what they hold so far, which would make a long
-    // run of children quadratic.
-    let ordered = parent == "details" || parent == "fieldset" || parent == "html" || parent == "head" || parent == "table" || parent == "picture" || parent == "video" || parent == "audio" || parent == "figure" || parent == "hgroup"
-    if !ordered { return }
-    let seen = plain(before)
+/// `seen` is what `parent` has held so far, each name once (see `note_seen`): the rules ask only
+/// which elements came before, so a long run of children is checked in linear time.
+priv fn check_order(parent: str, seen: Vec<str>, child: str, repeats: bool, line: u64) fails { std.meta.Refused } {
     match parent {
         "details" => if child == "summary" && (!seen.is_empty() || repeats) { fail refuse(line, "<summary> comes first in <details>, once") },
         "fieldset" => if child == "legend" && (!seen.is_empty() || repeats) { fail refuse(line, "<legend> comes first in <fieldset>, once") },
@@ -778,7 +785,7 @@ priv fn check_foreign_attrs(name: str, attrs: Vec<TAttr>, e: whatwg.Element, lin
 
 /// Records a written `id`, refusing one given twice, or one written in a `{{#each}}` (where it
 /// would repeat).
-priv fn check_ids(frames: Vec<Frame>, mut ids: Vec<(str, str)>, mut hole_ids: bool, attrs: Vec<TAttr>, name: str, line: u64) fails { std.meta.Refused } {
+priv fn check_ids(frames: Vec<Frame>, mut ids: std.BTreeMap<str, str>, mut hole_ids: bool, attrs: Vec<TAttr>, name: str, line: u64) fails { std.meta.Refused } {
     for a in attrs {
         if a.name != "id" { continue }
         let .Some(parts) = a.value else { continue }
@@ -790,8 +797,8 @@ priv fn check_ids(frames: Vec<Frame>, mut ids: Vec<(str, str)>, mut hole_ids: bo
         let id = whatwg.decode_attr(literal_of(parts))
         if in_each(frames) { fail refuse(line, "<${name} id=\"${id}\"> is inside a `{{#each}}`, where it would repeat: make the id a `{{...}}`") }
         if id.is_empty() || id.contains(" ") { fail refuse(line, "<${name} id=\"${id}\">: an id is one word") }
-        for (seen, _) in ids { if seen == id { fail refuse(line, "id `${id}` is given twice") } }
-        ids.push((id, name.clone()))
+        if ids.contains(id) { fail refuse(line, "id `${id}` is given twice") }
+        ids.insert(id, name.clone())
     }
 }
 
@@ -1019,8 +1026,10 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
     let started = false
     // What each open element has held so far, innermost last.
     let kids: Vec<Vec<str>> = []
+    // The same, each name once, without `*`, `script` and `template`: what order checks read.
+    let seen: Vec<Vec<str>> = []
     // The ids written out, with their elements, and whether any id is a `{{...}}`.
-    let ids: Vec<(str, str)> = []
+    let ids: std.BTreeMap<str, str> = std.BTreeMap.new()
     let hole_ids = false
     // References to ids, checked at the end of a whole page: (attribute, value, element, line).
     let refs: Vec<(str, str, str, u64)> = []
@@ -1047,6 +1056,7 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
                                 if !kids.is_empty() {
                                     let last = kids.len() - 1
                                     kids[last].push("#text")
+                                    note_seen(mut seen[last], "#text")
                                 }
                                 if !whatwg.holds_text(holds) && !(root == .Html && frames.is_empty()) { fail refuse(line, "text `${text.trim()}` stands where only elements may (it holds ${holds_name(holds)})") }
                                 if root == .Html && frames.is_empty() { fail refuse(line, "text outside <html>") }
@@ -1059,6 +1069,7 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
                             if !kids.is_empty() {
                                 let last = kids.len() - 1
                                 kids[last].push("#text")
+                                note_seen(mut seen[last], "#text")
                             }
                         },
                     }
@@ -1105,7 +1116,7 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
                         if explicit { check_context(name, roles, role_stack, line)? }
                         if !kid_roles.is_empty() {
                             let last = kid_roles.len() - 1
-                            for r in roles { kid_roles[last].push(r.clone()) }
+                            for r in roles { note_role(mut kid_roles[last], r) }
                         }
                         this_explicit = if explicit { roles.clone() } else { Vec<str>.new() }
                         this_roles = roles
@@ -1132,14 +1143,17 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
                 if !kids.is_empty() {
                     let last = kids.len() - 1
                     let repeats = looped(frames)
-                    check_order(parent_name(frames), kids[last], name, repeats, line)?
+                    check_order(parent_name(frames), seen[last], name, repeats, line)?
                     kids[last].push(if repeats { "${name}*" } else { name.clone() })
+                    note_seen(mut seen[last], name)
                 }
                 start_tag(mut b, s, mut w, u, out, scope, v, if foreign { orig } else { name }, attrs, tag_src, holes, e, foreign, line)?
                 if e.holds != .Nothing && !(foreign && self_closing) {
                     if name == "select" && !in_foreign { selects.push((frames.len(), has_bare(attrs, "multiple"), 0)) }
+                    if kids.len() >= max_depth() { fail refuse(line, "<${name}> is nested more than ${max_depth()} elements deep, deeper than browsers build") }
                     frames.push(.Element { name: name.clone(), holds: e.holds, line })
                     kids.push([])
+                    seen.push([])
                     role_stack.push(this_roles)
                     explicit_stack.push(this_explicit)
                     kid_roles.push([])
@@ -1156,6 +1170,7 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
                 if !kids.is_empty() {
                     let last = kids.len() - 1
                     kids[last].push(name.clone())
+                    note_seen(mut seen[last], name)
                 }
                 w.lit.push(raw_src)
             },
@@ -1167,6 +1182,7 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
                     .Element { name: open, .. } => {
                         if open != name { fail refuse(line, "</${name}> closes <${open}>: close </${open}> first") }
                         let held = kids.pop() ?? []
+                        let _ = seen.pop() ?? []
                         check_close(name, closing_holds, held, line)?
                         let all = role_stack.pop() ?? []
                         let mine = explicit_stack.pop() ?? []
@@ -1175,7 +1191,7 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
                         // A generic element's children count as its parent's.
                         if (all.is_empty() || is_transparent_role(all)) && !kid_roles.is_empty() {
                             let last = kid_roles.len() - 1
-                            for r in theirs { kid_roles[last].push(r.clone()) }
+                            for r in theirs { note_role(mut kid_roles[last], r) }
                         }
                         if name == "select" { let _ = selects.pop() ?? (0, false, 0) }
                     },
@@ -1428,6 +1444,12 @@ priv fn is_transparent_role(roles: Vec<str>) -> bool {
 }
 
 /// Checks an element given a role that owns others (`list`, `tablist`, `row`, ...) held one.
+/// Adds role `r` to the roles an element's children have, once: the owned-element check asks
+/// only whether a role is there.
+priv fn note_role(mut roles: Vec<str>, r: str) {
+    if !roles.contains(r) { roles.push(r.clone()) }
+}
+
 priv fn check_owned(name: str, roles: Vec<str>, held: Vec<str>, line: u64) fails { std.meta.Refused } {
     for r in roles {
         let need = whatwg.aria_owned(r)
@@ -1558,7 +1580,7 @@ priv fn note_refs(mut refs: Vec<(str, str, str, u64)>, name: str, attrs: Vec<TAt
 }
 
 /// Checks that each id a whole page names exists, on an element of the kind the attribute names.
-priv fn check_refs(ids: Vec<(str, str)>, refs: Vec<(str, str, str, u64)>) fails { std.meta.Refused } {
+priv fn check_refs(ids: std.BTreeMap<str, str>, refs: Vec<(str, str, str, u64)>) fails { std.meta.Refused } {
     for (attr, value, elem, line) in refs {
         let names: Vec<str> = []
         if attr == "href" {
@@ -1572,8 +1594,7 @@ priv fn check_refs(ids: Vec<(str, str)>, refs: Vec<(str, str, str, u64)>) fails 
             names.push(value.clone())
         }
         for n in names {
-            let target = for (id, e) in ids { if id == n { break Option<str>.Some(e.clone()) } } else { Option<str>.None }
-            let .Some(t) = target else { fail refuse(line, "<${elem} ${attr}=\"${value}\">: no element has id `${n}`") }
+            let .Some(t) = ids.get_cloned(n) else { fail refuse(line, "<${elem} ${attr}=\"${value}\">: no element has id `${n}`") }
             let want = match attr {
                 "for" => if whatwg.is_labelable(t) { "" } else { "a labelable element (button, input, meter, output, progress, select or textarea)" },
                 "list" => if t == "datalist" { "" } else { "a <datalist>" },
@@ -1627,7 +1648,11 @@ priv fn frame_name(f: Frame) -> str {
 
 /// The deriver of `whatwg.Template`, `whatwg.Inline` and `whatwg.Document`.
 @budget(max_steps: 200000000)
-pub fn whatwg.derive_template(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+pub fn whatwg.derive_template(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } { derive_plan(s)? }
+
+/// What `whatwg.derive_template` does, without the deriver's step budget: `whatwg.check` reads
+/// documents of any size, and its work is linear in their size.
+priv fn derive_plan(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
     let info = std.meta.def_info(s, s.target)
     if !(info.shape is .Struct { linear: false, .. }) { fail std.meta.Refused { field: "", reason: "a template is a non-linear struct" } }
     let src = std.meta.attr_str(std.meta.def_attrs(s, s.target), "src", "")?
