@@ -21,10 +21,17 @@ namespace whatwg
 /// element a hole was the whole content of (`body@`).
 pub struct whatwg.Captures {
     pub values: Vec<(str, str)> = []
+    /// Where each key's first value is in `values`, so reading a long list's captures takes
+    /// linear time. The keys are the template's paths and list indexes, not the page's text.
+    priv index: std.Map<str, u64> = std.Map.new()
 }
 
 /// Capture `key`, if there is one.
 pub fn whatwg.Captures.get(c: whatwg.Captures, key: str) -> Option<str> {
+    if c.index.len() > 0 || c.values.is_empty() {
+        let at = c.index.lookup(key) ?? return .None
+        return .Some(c.values[at].1.clone())
+    }
     for (k, v) in c.values { if k == key { return .Some(v.clone()) } }
     .None
 }
@@ -42,12 +49,8 @@ priv enum PItem {
     Each { list: str, name: str, body: Vec<PItem> }
     If { cond: str, name: str, then: Vec<PItem>, other: Vec<PItem> }
     Match { path: str, cases: Vec<(str, Vec<PItem>)> }
-    // Continuations, made while matching.
     /// A nested template's pattern, for hole `path`.
     Nest { path: str, items: Vec<PItem> }
-    Push { name: str, prefix: str }
-    Pop
-    EachNext { list: str, name: str, body: Vec<PItem>, done: u64, at: u64, off: u64 }
 }
 
 /// A template, as a lens reads with it: its source, its kind (0 flow, 1 phrasing, 2 list items,
@@ -309,29 +312,6 @@ priv fn lit_at(lit: str, s: str, at: u64) -> Option<u64> {
     .Some(j)
 }
 
-/// Every way `parts` from `pi` matches `s` from `at`: where it ends, and the captures, the
-/// shortest holes first.
-priv fn text_ends(parts: Vec<PPart>, pi: u64, s: str, at: u64, scope: Vec<(str, str)>, caps: Vec<(str, str)>) -> Vec<(u64, Vec<(str, str)>)> {
-    if pi == parts.len() { return [(at, caps.clone())] }
-    match parts[pi] {
-        .Lit { text } => {
-            let .Some(end) = lit_at(text, s, at) else { return [] }
-            text_ends(parts, pi + 1, s, end, scope, caps)
-        },
-        .Hole { path } => {
-            let key = keyed(path, scope)
-            let out: Vec<(u64, Vec<(str, str)>)> = []
-            for end in at..s.len() + 1 {
-                if end < s.len() && !s.is_char_boundary(end) { continue }
-                let next = caps.clone()
-                next.push((key.clone(), s[at..end].clone()))
-                for r in text_ends(parts, pi + 1, s, end, scope, next) { out.push(r.clone()) }
-            }
-            out
-        },
-    }
-}
-
 /// Whether the page's cursor (`ii`, `off`) stands between items: at an item's start, or where
 /// only whitespace is left of a text.
 priv fn between(d: whatwg.Doc, items: Vec<u64>, ii: u64, off: u64) -> (bool, u64) {
@@ -340,148 +320,359 @@ priv fn between(d: whatwg.Doc, items: Vec<u64>, ii: u64, off: u64) -> (bool, u64
     if t[off..t.len()].trim().is_empty() { (true, ii + 1) } else { (false, ii) }
 }
 
-/// Matches pattern items `pats` against the page's `items` from cursor (`ii`, `off`): all of both.
-priv fn seq_match(d: whatwg.Doc, pats: Vec<PItem>, items: Vec<u64>, ii: u64, off: u64, scope: Vec<(str, str)>, caps: Vec<(str, str)>) -> Option<Vec<(str, str)>> {
-    if pats.is_empty() {
-        let (ok, next) = between(d, items, ii, off)
-        return if ok && next >= items.len() { .Some(caps.clone()) } else { .None }
-    }
-    let rest = pats.slice(1, pats.len())
-    match pats[0] {
-        .Push { name, prefix } => {
-            let s2 = scope.clone()
-            s2.push((name.clone(), prefix.clone()))
-            seq_match(d, rest, items, ii, off, s2, caps)
-        },
-        .Pop => {
-            let s2 = scope.slice(0, if scope.is_empty() { 0 } else { scope.len() - 1 })
-            seq_match(d, rest, items, ii, off, s2, caps)
-        },
-        .Nest { path, items: inner } => {
-            let key = keyed(path, scope)
-            let seq: Vec<PItem> = [PItem.Push { name: "*", prefix: key }]
-            for p in inner { seq.push(p.clone()) }
-            seq.push(PItem.Pop)
-            for p in rest { seq.push(p.clone()) }
-            seq_match(d, seq, items, ii, off, scope, caps)
-        },
-        .Text { parts } => {
-            if ii >= items.len() || d.nodes[items[ii]].kind != .Text { return .None }
-            let text = d.nodes[items[ii]].text
-            // Whitespace before what the template writes doesn't count (the template's whitespace
-            // between blocks isn't in the pattern), unless its text starts with whitespace itself.
-            let lead_ws = parts.len() > 0 && parts[0] is .Lit { text: t0 } && t0.len() > 0 && is_ws(t0.byte(0))
-            let start = if lead_ws { off } else {
-                loop (k: u64 = off) {
-                    if k < text.len() && is_ws(text.byte(k)) { continue(k + 1) }
-                    break k
+// The matcher. A pattern is compiled to a program per element (`Ins`), run against the page's
+// items by a backtracking search that tries alternatives in the template's order: `{{#each}}`
+// one more time first, `{{#if}}` its first branch first, `{{#match}}` its cases in order, and
+// a hole the shortest text first. The first match found is the result. Whether the rest of a
+// program matches from a point depends only on the instruction, the cursor, and for each open
+// `{{#each}}` whether its iteration has moved the cursor (captures and scope only name
+// things), so each such state is tried once: the search takes time linear in the page for a
+// given template, and it keeps its alternatives in a list rather than on the call stack.
+
+priv enum Ins {
+    /// An element; `kids` is its content's program, `sole` the hole that is all of it.
+    El { name: str, attrs: Vec<(str, Vec<PPart>)>, kids: u64, raw: bool, sole: str }
+    /// A text item starts; whitespace before it is skipped unless the template's starts so.
+    TBegin { lead_ws: bool }
+    TLit { text: str }
+    THole { path: str }
+    /// A text item ends: the next item, when only whitespace is left of it.
+    TEnd
+    /// `{{#if}}`: the first branch follows, the second at `other`.
+    If { cond: str, name: str, other: u64 }
+    Match { path: str, cases: Vec<(str, u64)>, named: str }
+    Nest { path: str }
+    ScopePop
+    EachStart { list: str }
+    /// `{{#each}}` once more, or on at `exit`.
+    EachHead { name: str, exit: u64, body_empty: bool }
+    EachNext { head: u64 }
+    Jump { to: u64 }
+    Accept
+}
+
+/// `items` compiled as a program of its own, its index in `progs`.
+priv fn compile_seq(items: Vec<PItem>, mut progs: Vec<Vec<Ins>>) -> u64 {
+    let id = progs.len()
+    progs.push([])
+    let code: Vec<Ins> = []
+    emit(items, mut code, mut progs)
+    code.push(Ins.Accept)
+    progs[id] = code
+    id
+}
+
+priv fn emit(items: Vec<PItem>, mut code: Vec<Ins>, mut progs: Vec<Vec<Ins>>) {
+    for item in items {
+        match item {
+            .El { name, attrs, kids, raw } => {
+                let sole = if !raw && kids.len() == 1 && kids[0] is .Text { parts } && parts.len() == 1 && parts[0] is .Hole { path } { path.clone() } else { "" }
+                let k = if raw || !sole.is_empty() { 0 } else { compile_seq(kids, mut progs) }
+                code.push(Ins.El { name: name.clone(), attrs: attrs.clone(), kids: k, raw, sole })
+            },
+            .Text { parts } => {
+                let lead_ws = parts.len() > 0 && parts[0] is .Lit { text: t0 } && t0.len() > 0 && is_ws(t0.byte(0))
+                code.push(Ins.TBegin { lead_ws })
+                for p in parts {
+                    match p {
+                        .Lit { text } => code.push(Ins.TLit { text: text.clone() }),
+                        .Hole { path } => code.push(Ins.THole { path: path.clone() }),
+                    }
                 }
-            }
-            for (end, got) in text_ends(parts, 0, text, start, scope, caps) {
-                let rest_ws = text[end..text.len()].trim().is_empty()
-                let (ni, no) = if rest_ws { (ii + 1, 0u64) } else { (ii, end) }
-                if seq_match(d, rest, items, ni, no, scope, got) is .Some(done) { return .Some(done) }
-            }
-            .None
-        },
-        .El { name, attrs, kids, raw } => {
-            let (ok, at) = between(d, items, ii, off)
-            if !ok || at >= items.len() { return .None }
-            let id = items[at]
-            let n = d.nodes[id]
-            if n.kind != .Element || n.name.lower() != name.lower() { return .None }
-            let got = caps.clone()
-            for (k, parts) in attrs {
-                let have = d.attr(id, k)
-                if parts.len() == 1 && parts[0] is .Hole { .. } {
-                    let .Hole { path } = parts[0] else { continue }
-                    let key = keyed(path, scope)
-                    got.push(("${key}?", if have.is_some() { "1" } else { "0" }))
-                    if have is .Some(v) { got.push((key, v)) }
-                    continue
+                code.push(Ins.TEnd)
+            },
+            .Each { list, name, body } => {
+                code.push(Ins.EachStart { list: list.clone() })
+                let head = code.len()
+                code.push(Ins.Accept)
+                emit(body, mut code, mut progs)
+                code.push(Ins.ScopePop)
+                code.push(Ins.EachNext { head })
+                code[head] = Ins.EachHead { name: name.clone(), exit: code.len(), body_empty: body.is_empty() }
+            },
+            .If { cond, name, then, other } => {
+                let at = code.len()
+                code.push(Ins.Accept)
+                emit(then, mut code, mut progs)
+                if !name.is_empty() { code.push(Ins.ScopePop) }
+                let jump = code.len()
+                code.push(Ins.Accept)
+                let other_pc = code.len()
+                emit(other, mut code, mut progs)
+                code[at] = Ins.If { cond: cond.clone(), name: name.clone(), other: other_pc }
+                code[jump] = Ins.Jump { to: code.len() }
+            },
+            .Match { path, cases } => {
+                let at = code.len()
+                code.push(Ins.Accept)
+                let named: Vec<str> = []
+                let starts: Vec<(str, u64)> = []
+                let jumps: Vec<u64> = []
+                for (case, body) in cases {
+                    if case != "_" { named.push(case.clone()) }
+                    starts.push((case.clone(), code.len()))
+                    emit(body, mut code, mut progs)
+                    jumps.push(code.len())
+                    code.push(Ins.Accept)
                 }
-                let .Some(v) = have else { return .None }
-                let ends = text_ends(parts, 0, v, 0, scope, got)
-                let full = for (e, g) in ends { if e == v.len() { break Option<Vec<(str, str)>>.Some(g.clone()) } } else { Option<Vec<(str, str)>>.None }
-                got = full ?? return .None
-            }
-            if !raw {
-                let sole = kids.len() == 1 && kids[0] is .Text { parts } && parts.len() == 1 && parts[0] is .Hole { .. }
-                if sole {
-                    let .Text { parts } = kids[0] else { return .None }
-                    let .Hole { path } = parts[0] else { return .None }
-                    let key = keyed(path, scope)
-                    got.push(("${key}@", "${id}"))
-                    got.push((key, d.text_content(id)))
-                } else {
-                    got = seq_match(d, kids, items_of(d, id), 0, 0, scope, got) ?? return .None
-                }
-            }
-            seq_match(d, rest, items, at + 1, 0, scope, got)
-        },
-        .Each { list, name, body } => each_match(d, list, name, body, 0, rest, items, ii, off, scope, caps, std.u64.MAX, 0),
-        .EachNext { list, name, body, done, at, off: at_off } => each_match(d, list, name, body, done, rest, items, ii, off, scope, caps, at, at_off),
-        .If { cond, name, then, other } => {
-            let key = keyed(cond, scope)
-            let first: Vec<PItem> = []
-            if !name.is_empty() { first.push(PItem.Push { name: name.clone(), prefix: "${key}!" }) }
-            for p in then { first.push(p.clone()) }
-            if !name.is_empty() { first.push(PItem.Pop) }
-            for p in rest { first.push(p.clone()) }
-            let yes = caps.clone()
-            yes.push(("${key}?", "1"))
-            if seq_match(d, first, items, ii, off, scope, yes) is .Some(done) { return .Some(done) }
-            let second: Vec<PItem> = []
-            for p in other { second.push(p.clone()) }
-            for p in rest { second.push(p.clone()) }
-            let no = caps.clone()
-            no.push(("${key}?", "0"))
-            seq_match(d, second, items, ii, off, scope, no)
-        },
-        .Match { path, cases } => {
-            let key = keyed(path, scope)
-            let named: Vec<str> = []
-            for (case, _) in cases { if case != "_" { named.push(case.clone()) } }
-            for (case, body) in cases {
-                let seq: Vec<PItem> = []
-                for p in body { seq.push(p.clone()) }
-                for p in rest { seq.push(p.clone()) }
-                let next = caps.clone()
-                next.push(("${key}:", case.clone()))
-                // `{{else}}` stands for the variants no case names.
-                if case == "_" { next.push(("${key}:-", std.text.join(named, ","))) }
-                if seq_match(d, seq, items, ii, off, scope, next) is .Some(done) { return .Some(done) }
-            }
-            .None
-        },
+                for j in jumps { code[j] = Ins.Jump { to: code.len() } }
+                code[at] = Ins.Match { path: path.clone(), cases: starts, named: std.text.join(named, ",") }
+            },
+            .Nest { path, items: inner } => {
+                code.push(Ins.Nest { path: path.clone() })
+                emit(inner, mut code, mut progs)
+                code.push(Ins.ScopePop)
+            },
+        }
     }
 }
 
-/// `{{#each}}` with `done` iterations matched, the last one starting at (`at`, `at_off`):
-/// another if it can and the last one moved the cursor, else the rest.
-priv fn each_match(d: whatwg.Doc, list: str, name: str, body: Vec<PItem>, done: u64, rest: Vec<PItem>, items: Vec<u64>, ii: u64, off: u64, scope: Vec<(str, str)>, caps: Vec<(str, str)>, at: u64, at_off: u64) -> Option<Vec<(str, str)>> {
-    let key = keyed(list, scope)
-    let moved = !(at == ii && at_off == off)
-    if moved && ii < items.len() && !body.is_empty() {
-        let seq: Vec<PItem> = [PItem.Push { name: name.clone(), prefix: "${key}[${done}]" }]
-        for p in body { seq.push(p.clone()) }
-        seq.push(PItem.Pop)
-        seq.push(PItem.EachNext { list: list.clone(), name: name.clone(), body: body.clone(), done: done + 1, at: ii, off })
-        for p in rest { seq.push(p.clone()) }
-        if seq_match(d, seq, items, ii, off, scope, caps) is .Some(got) { return .Some(got) }
+/// An open `{{#each}}`: its key, the iterations matched, and where the current one started.
+priv struct Loop {
+    key: str
+    done: u64 = 0
+    started: bool = false
+    at: u64 = 0
+    at_off: u64 = 0
+}
+
+/// A point to go back to: where, the captures to keep (`caps`) and add (`extra`), the scope,
+/// the open `{{#each}}`s, and an open hole's start plus 1.
+priv struct Alt {
+    pc: u64
+    ii: u64
+    off: u64
+    caps: u64
+    extra: Vec<(str, str)> = []
+    scope: Vec<(str, str)>
+    loops: Vec<Loop>
+    hole: u64 = 0
+}
+
+/// Whether the cursor is past where `l`'s iteration started (or it hasn't started).
+priv fn loop_moved(l: Loop, ii: u64, off: u64) -> bool { !l.started || ii > l.at || (ii == l.at && off > l.at_off) }
+
+/// Runs program `prog` against `items`: on a match, its captures are added to `caps`.
+priv fn run(d: whatwg.Doc, progs: Vec<Vec<Ins>>, prog: u64, items: Vec<u64>, scope0: Vec<(str, str)>, mut caps: Vec<(str, str)>) -> bool {
+    let code = progs[prog]
+    let base = caps.len()
+    let alts: Vec<Alt> = []
+    let tried: std.Set<(u64, u64, u64, u64)> = std.Set.new()
+    let pc: u64 = 0
+    let ii: u64 = 0
+    let off: u64 = 0
+    let scope = scope0.clone()
+    let loops: Vec<Loop> = []
+    let hole: u64 = 0
+    loop {
+        // A state tried before failed then (or is this one, not having moved): go back.
+        let moved: u64 = 0
+        for k in 0..std.num.min(loops.len(), 64) { if loop_moved(loops[k], ii, off) { moved = moved | (1u64 << k) } }
+        let fresh = loops.len() > 64 || tried.insert((pc, ii, off, moved))
+        let ok = fresh && step(d, progs, code, items, mut pc, mut ii, mut off, mut scope, mut loops, mut hole, mut alts, mut caps)
+        if ok {
+            if code[pc] is .Accept {
+                let (end_ok, next) = between(d, items, ii, off)
+                if end_ok && next >= items.len() { return true }
+            } else {
+                continue
+            }
+        }
+        let a = alts.pop() ?? {
+            caps.truncate(base)
+            return false
+        }
+        caps.truncate(a.caps)
+        for e in a.extra { caps.push(e.clone()) }
+        pc = a.pc
+        ii = a.ii
+        off = a.off
+        scope = a.scope
+        loops = a.loops
+        hole = a.hole
     }
-    let fin = caps.clone()
-    fin.push(("${key}#", "${done}"))
-    seq_match(d, rest, items, ii, off, scope, fin)
+}
+
+/// Runs the instruction at `pc`, moving to the next; `false` when it doesn't match here. An
+/// `Accept` is left for `run`.
+priv fn step(d: whatwg.Doc, progs: Vec<Vec<Ins>>, code: Vec<Ins>, items: Vec<u64>, mut pc: u64, mut ii: u64, mut off: u64, mut scope: Vec<(str, str)>, mut loops: Vec<Loop>, mut hole: u64, mut alts: Vec<Alt>, mut caps: Vec<(str, str)>) -> bool {
+    match code[pc] {
+        .Accept => return true,
+        .El { name, attrs, kids, raw, sole } => {
+            let (ok, at) = between(d, items, ii, off)
+            if !ok || at >= items.len() { return false }
+            let id = items[at]
+            let n = d.nodes[id]
+            if n.kind != .Element || n.name.lower() != name.lower() { return false }
+            for (k, parts) in attrs {
+                let have = d.attr(id, k)
+                if parts.len() == 1 && parts[0] is .Hole { path } {
+                    let key = keyed(path, scope)
+                    caps.push(("${key}?", if have.is_some() { "1" } else { "0" }))
+                    if have is .Some(v) { caps.push((key, v)) }
+                    continue
+                }
+                let .Some(v) = have else { return false }
+                if !value_match(parts, v, scope, mut caps) { return false }
+            }
+            if !raw {
+                if !sole.is_empty() {
+                    let key = keyed(sole, scope)
+                    caps.push(("${key}@", "${id}"))
+                    caps.push((key, d.text_content(id)))
+                } else if !run(d, progs, kids, items_of(d, id), scope, mut caps) {
+                    return false
+                }
+            }
+            ii = at + 1
+            off = 0
+        },
+        .TBegin { lead_ws } => {
+            if ii >= items.len() || d.nodes[items[ii]].kind != .Text { return false }
+            if !lead_ws {
+                let text = d.nodes[items[ii]].text
+                while off < text.len() && is_ws(text.byte(off)) { off += 1 }
+            }
+        },
+        .TLit { text } => {
+            off = lit_at(text, d.nodes[items[ii]].text, off) ?? return false
+        },
+        .THole { path } => {
+            let text = d.nodes[items[ii]].text
+            let start = if hole > 0 { hole - 1 } else { off }
+            if off < text.len() {
+                let next = loop (j: u64 = off + 1) {
+                    if j >= text.len() || text.is_char_boundary(j) { break j }
+                    continue(j + 1)
+                }
+                alts.push(Alt { pc, ii, off: next, caps: caps.len(), scope: scope.clone(), loops: loops.clone(), hole: start + 1 })
+            }
+            caps.push((keyed(path, scope), text[start..off].clone()))
+            hole = 0
+        },
+        .TEnd => {
+            let text = d.nodes[items[ii]].text
+            if text[off..text.len()].trim().is_empty() {
+                ii += 1
+                off = 0
+            }
+        },
+        .If { cond, name, other } => {
+            let key = keyed(cond, scope)
+            alts.push(Alt { pc: other, ii, off, caps: caps.len(), extra: [("${key}?", "0")], scope: scope.clone(), loops: loops.clone() })
+            caps.push(("${key}?", "1"))
+            if !name.is_empty() { scope.push((name.clone(), "${key}!")) }
+        },
+        .Match { path, cases, named } => {
+            if cases.is_empty() { return false }
+            let key = keyed(path, scope)
+            loop (k: u64 = cases.len()) {
+                if k == 0 { break }
+                let (case, at) = cases[k - 1]
+                let extra: Vec<(str, str)> = [("${key}:", case.clone())]
+                // `{{else}}` stands for the variants no case names.
+                if case == "_" { extra.push(("${key}:-", named.clone())) }
+                if k > 1 {
+                    alts.push(Alt { pc: at, ii, off, caps: caps.len(), extra, scope: scope.clone(), loops: loops.clone() })
+                } else {
+                    for e in extra { caps.push(e.clone()) }
+                    pc = at
+                    return true
+                }
+                continue(k - 1)
+            }
+        },
+        .Nest { path } => scope.push(("*", keyed(path, scope))),
+        .ScopePop => { if !scope.is_empty() { scope.truncate(scope.len() - 1) } },
+        .EachStart { list } => loops.push(Loop { key: keyed(list, scope) }),
+        .EachHead { name, exit, body_empty } => {
+            let last = loops.len() - 1
+            let l = loops[last].clone()
+            if loop_moved(l, ii, off) && ii < items.len() && !body_empty {
+                let outer = loops.slice(0, last)
+                alts.push(Alt { pc: exit, ii, off, caps: caps.len(), extra: [("${l.key}#", "${l.done}")], scope: scope.clone(), loops: outer })
+                loops[last].started = true
+                loops[last].at = ii
+                loops[last].at_off = off
+                scope.push((name.clone(), "${l.key}[${l.done}]"))
+            } else {
+                caps.push(("${l.key}#", "${l.done}"))
+                loops.truncate(last)
+                pc = exit
+                return true
+            }
+        },
+        .EachNext { head } => {
+            let last = loops.len() - 1
+            loops[last].done += 1
+            pc = head
+            return true
+        },
+        .Jump { to } => {
+            pc = to
+            return true
+        },
+    }
+    pc += 1
+    true
+}
+
+/// Whether attribute value `v` matches `parts` whole, its holes the shortest first; their
+/// captures are added to `caps`. Each (part, position) is tried once.
+priv fn value_match(parts: Vec<PPart>, v: str, scope: Vec<(str, str)>, mut caps: Vec<(str, str)>) -> bool {
+    let base = caps.len()
+    // (part, position, open hole's start plus 1, captures kept)
+    let alts: Vec<(u64, u64, u64, u64)> = []
+    let tried: std.Set<(u64, u64)> = std.Set.new()
+    let pi: u64 = 0
+    let at: u64 = 0
+    let hole: u64 = 0
+    loop {
+        let ok = tried.insert((pi, at)) && loop {
+            if pi == parts.len() { break at == v.len() }
+            match parts[pi] {
+                .Lit { text } => {
+                    at = lit_at(text, v, at) ?? break false
+                },
+                .Hole { path } => {
+                    let start = if hole > 0 { hole - 1 } else { at }
+                    if at < v.len() {
+                        let next = loop (j: u64 = at + 1) {
+                            if j >= v.len() || v.is_char_boundary(j) { break j }
+                            continue(j + 1)
+                        }
+                        alts.push((pi, next, start + 1, caps.len()))
+                    }
+                    caps.push((keyed(path, scope), v[start..at].clone()))
+                    hole = 0
+                },
+            }
+            pi += 1
+            if !tried.insert((pi, at)) { break false }
+        }
+        if ok { return true }
+        let (p, a, h, c) = alts.pop() ?? {
+            caps.truncate(base)
+            return false
+        }
+        caps.truncate(c)
+        pi = p
+        at = a
+        hole = h
+    }
 }
 
 /// What node `node` of `doc` holds, matched against template `spec`: the captures, or `None`
 /// when it doesn't match. A fragment read from a whole document is read from its body.
 pub fn whatwg.lens_match(d: whatwg.Doc, node: u64, spec: whatwg.LensSpec) -> Option<whatwg.Captures> {
-    let pats = spec_pattern(spec)
+    let progs: Vec<Vec<Ins>> = []
+    let top = compile_seq(spec_pattern(spec), mut progs)
     let at = if spec.kind != 3 && d.nodes[node].kind == .Root { d.body() } else { node }
-    let got = seq_match(d, pats, items_of(d, at), 0, 0, [], []) ?? return .None
-    .Some(whatwg.Captures { values: got })
+    let got: Vec<(str, str)> = []
+    if !run(d, progs, top, items_of(d, at), [], mut got) { return .None }
+    let index: std.Map<str, u64> = std.Map.new()
+    for i in 0..got.len() { if !index.contains(got[i].0) { index.insert(got[i].0.clone(), i) } }
+    .Some(whatwg.Captures { values: got, index })
 }
 
 // The generated code's readers of captures.

@@ -111,3 +111,45 @@ test "lens: a template with inline styles reads back" {
     assert back.code == "<123>"
     assert back.link.as_str() == "https://x.dev/login/a?b=1&c=2"
 }
+
+
+/// What a match captured, shown, or `none`.
+priv fn lens_seen(page: str, tpl: str, kind: u64) -> str {
+    let d = whatwg.parse(page)
+    let node = if kind == 2 { d.select_first("ul") ?? 0 } else { 0 }
+    match whatwg.lens_match(d, node, whatwg.spec_new(tpl, kind)) {
+        .Some(c) => "${c.values}",
+        .None => "none",
+    }
+}
+
+test "lens: which match is found: an each once more, an if's first branch, cases in order, holes shortest" {
+    assert lens_seen("<p>a, b and c</p>", "<p>{{x}}, {{y}} and {{z}}</p>", 0) == "[(x, a), (y, b), (z, c)]"
+    assert lens_seen("<p>a and b and c</p>", "<p>{{x}} and {{y}}</p>", 0) == "[(x, a), (y, b and c)]"
+    assert lens_seen("<div><p>1</p><p>2</p><b>3</b></div>", "<div>{{#each xs as x}}<p>{{x}}</p>{{/each}}<b>{{y}}</b></div>", 0) == "[(xs[0]@, 5), (xs[0], 1), (xs[1]@, 7), (xs[1], 2), (xs#, 2), (y@, 9), (y, 3)]"
+    assert lens_seen("<div><p>1</p><p>2</p></div>", "<div>{{#each xs as x}}<p>{{x}}</p>{{/each}}<p>{{last}}</p></div>", 0) == "[(xs[0]@, 5), (xs[0], 1), (xs#, 1), (last@, 7), (last, 2)]"
+    assert lens_seen("<div><p>1</p></div>", "<div>{{#if on}}<p>{{a}}</p>{{else}}<p>{{b}}</p>{{/if}}</div>", 0) == "[(on?, 1), (a@, 5), (a, 1)]"
+    assert lens_seen("<div><i>1</i></div>", "<div>{{#if on}}<p>{{a}}</p>{{else}}<i>{{b}}</i>{{/if}}</div>", 0) == "[(on?, 0), (b@, 5), (b, 1)]"
+    assert lens_seen("<div><i>1</i></div>", "<div>{{#if v as w}}<i>{{w}}</i>{{/if}}</div>", 0) == "[(v?, 1), (v!@, 5), (v!, 1)]"
+    assert lens_seen("<div></div>", "<div>{{#if v as w}}<i>{{w}}</i>{{/if}}</div>", 0) == "[(v?, 0)]"
+    assert lens_seen("<div><b>x</b></div>", "<div>{{#match s}}{{#case Beta}}<i>b</i>{{#case Stable}}<b>x</b>{{else}}<u>u</u>{{/match}}</div>", 0) == "[(s:, Stable)]"
+    assert lens_seen("<div><u>u</u></div>", "<div>{{#match s}}{{#case Beta}}<i>b</i>{{#case Stable}}<b>x</b>{{else}}<u>u</u>{{/match}}</div>", 0) == "[(s:, _), (s:-, Beta,Stable)]"
+    assert lens_seen("<ul><li>a <b>1</b></li><li>b <b>2</b></li></ul>", "{{#each xs as x}}<li>{{x.n}} <b>{{x.v}}</b></li>{{/each}}", 2) == "[(xs[0].n, a), (xs[0].v@, 7), (xs[0].v, 1), (xs[1].n, b), (xs[1].v@, 11), (xs[1].v, 2), (xs#, 2)]"
+    assert lens_seen("<ul><li><a href=\"/a/1\">x</a></li><li><a href=\"/b/2\">y</a></li></ul>", "{{#each xs as x}}<li><a href=\"/{{x.k}}/{{x.id}}\">{{x.t}}</a></li>{{/each}}", 2) == "[(xs[0].k, a), (xs[0].id, 1), (xs[0].t@, 6), (xs[0].t, x), (xs[1].k, b), (xs[1].id, 2), (xs[1].t@, 9), (xs[1].t, y), (xs#, 2)]"
+    assert lens_seen("<div><section><p>1</p><p>2</p></section><section><p>3</p></section></div>", "<div>{{#each gs as g}}<section>{{#each g.items as i}}<p>{{i}}</p>{{/each}}</section>{{/each}}</div>", 0) == "[(gs[0].items[0]@, 6), (gs[0].items[0], 1), (gs[0].items[1]@, 8), (gs[0].items[1], 2), (gs[0].items#, 2), (gs[1].items[0]@, 11), (gs[1].items[0], 3), (gs[1].items#, 1), (gs#, 2)]"
+    assert lens_seen("<p>hello <em>you</em> there</p>", "<p>{{a}} <em>{{b}}</em> {{c}}</p>", 0) == "[(a, hello), (b@, 6), (b, you), (c, there)]"
+    assert lens_seen("<p>x</p><p>y</p>", "{{#each xs as x}}<p>{{x}}</p>{{/each}}{{#each ys as y}}<p>{{y}}</p>{{/each}}", 0) == "[(xs[0]@, 4), (xs[0], x), (xs[1]@, 6), (xs[1], y), (xs#, 2), (ys#, 0)]"
+    assert lens_seen("<p>  spaced   out </p>", "<p>{{a}} out</p>", 0) == "[(a, spaced)]"
+    assert lens_seen("<input checked><input>", "<input checked=\"{{a}}\"><input checked=\"{{b}}\">", 0) == "[(a?, 1), (a, ), (b?, 0)]"
+}
+
+test "lens: long lists, ambiguous patterns and long texts take linear time" {
+    let d = whatwg.parse("<ul>${"<li>x</li>".repeat(100000)}</ul>")
+    let c = whatwg.lens_match(d, d.select_first("ul") ?? 0, whatwg.spec_new("{{#each xs as x}}<li>{{x}}</li>{{/each}}", 2)) ?? return assert false
+    assert c.get("xs#") == .Some("100000")
+    assert c.get("xs[99999]") == .Some("x")
+    let amb = whatwg.parse("<div>${"<p>x</p>".repeat(2000)}<b>no</b></div>")
+    assert whatwg.lens_match(amb, amb.select_first("div") ?? 0, whatwg.spec_new("{{#each xs as x}}{{#if x.on}}<p>{{x.a}}</p>{{else}}<p>{{x.b}}</p>{{/if}}{{/each}}", 0)).is_none()
+    assert whatwg.lens_match(whatwg.parse("<p>${"x ".repeat(50000)}</p>"), 0, whatwg.spec_new("<p>{{a}} {{b}}!</p>", 0)).is_none()
+    assert whatwg.lens_match(whatwg.parse("<a href=\"${"x-".repeat(50000)}\">y</a>"), 0, whatwg.spec_new("<a href=\"{{a}}-{{b}}!\">{{c}}</a>", 0)).is_none()
+}

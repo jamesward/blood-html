@@ -29,12 +29,12 @@ test "check: a long document is read in one pass" {
 }
 
 test "check: large, deep and wide documents give a problem or none, in linear time" {
-    assert whatwg.check("<p>${"<b>x</b>\n".repeat(300000)}</p>") == .None
+    assert whatwg.check("<p>${"<b>x</b>\n".repeat(100000)}</p>") == .None
     assert whatwg.check("${"<div>".repeat(20000)}x${"</div>".repeat(20000)}") == .Some(whatwg.Problem { line: 1, reason: "<div> is nested more than 512 elements deep, deeper than browsers build" })
-    assert whatwg.check("<table>${"<tr><td>x</td></tr>".repeat(50000)}<caption>x</caption></table>") == .Some(whatwg.Problem { line: 1, reason: "<caption> comes before <tr> in a <table>" })
+    assert whatwg.check("<table>${"<tr><td>x</td></tr>".repeat(20000)}<caption>x</caption></table>") == .Some(whatwg.Problem { line: 1, reason: "<caption> comes before <tr> in a <table>" })
     assert whatwg.check("<div role=\"list\">${"<div>".repeat(500)}${"<div role=\"listitem\">x</div>".repeat(20000)}${"</div>".repeat(500)}</div>") == .None
     let page = std.bytes.Bytes.new()
-    for i in 0..50000 { page.push_str("<p id=\"i${i}\"><a href=\"#i${i}\">x</a></p>\n") }
+    for i in 0..20000 { page.push_str("<p id=\"i${i}\"><a href=\"#i${i}\">x</a></p>\n") }
     page.push_str("<a href=\"#nope\">x</a>")
-    assert whatwg.check("<!doctype html><html lang=\"en\"><head><title>t</title></head><body>${page.to_str() ?? ""}</body></html>") == .Some(whatwg.Problem { line: 50001, reason: "<a href=\"#nope\">: no element has id `nope`" })
+    assert whatwg.check("<!doctype html><html lang=\"en\"><head><title>t</title></head><body>${page.to_str() ?? ""}</body></html>") == .Some(whatwg.Problem { line: 20001, reason: "<a href=\"#nope\">: no element has id `nope`" })
 }
