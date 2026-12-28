@@ -22,3 +22,8 @@ test "check: a parsed document, as repaired" {
     assert (whatwg.parse("<title>T</title><center>x</center>").check() ?? whatwg.Problem { line: 0, reason: "" }).reason.contains("<center> isn't an element")
     assert (whatwg.parse("<p>no title</p>").check() ?? whatwg.Problem { line: 0, reason: "" }).reason == "<head> needs a <title>"
 }
+
+test "check: a long document is read in one pass" {
+    assert whatwg.check("<p>${"<b>x</b>\n".repeat(20000)}<script>1</SCRIPT></p>") == .None
+    assert whatwg.check("${"<p>x</p>\n".repeat(5000)}<p><b>x</p>") == .Some(whatwg.Problem { line: 5001, reason: "</p> closes <b>: close </b> first" })
+}

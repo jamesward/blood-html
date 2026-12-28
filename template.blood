@@ -144,12 +144,31 @@ priv fn refuse(line: u64, reason: str) -> std.meta.Refused {
     std.meta.Refused { field: "", reason: "template line ${line}: ${reason}" }
 }
 
-priv fn line_at(src: str, at: u64) -> u64 {
-    let n: u64 = 1
-    for i in 0..std.num.min(at, src.len()) {
+/// The newlines in `src[from..to]`: the scanner counts lines as it goes, so a long template
+/// isn't read again from its start for each token.
+priv fn newlines(src: str, from: u64, to: u64) -> u64 {
+    let n: u64 = 0
+    for i in from..std.num.min(to, src.len()) {
         if src.byte(i) == '\n' { n += 1 }
     }
     n
+}
+
+/// The first `needle` (ASCII, lower case) in `src` from `from`, in any ASCII case: compared byte by
+/// byte, so a long template isn't lowered whole for each search.
+priv fn find_ci(src: str, needle: str, from: u64) -> Option<u64> {
+    let m = needle.len()
+    let k = from
+    while k + m <= src.len() {
+        let hit = for i in 0..m {
+            let b = src.byte(k + i)
+            let lower = if b >= 'A' && b <= 'Z' { b + 32 } else { b }
+            if lower != needle.byte(i) { break false }
+        } else { true }
+        if hit { return .Some(k) }
+        k += 1
+    }
+    .None
 }
 
 priv fn is_space(b: u8) -> bool { b == ' ' || b == '\n' || b == '\t' || b == '\r' || b == 0x0c }
@@ -197,6 +216,9 @@ priv fn scan(src: str) -> Vec<Located> fails { std.meta.Refused } {
     let i: u64 = 0
     let text_start: u64 = 0
     let n = src.len()
+    // The line at `counted`, kept as the scan moves forward.
+    let counted: u64 = 0
+    let line_no: u64 = 1
     loop {
         // Text runs to the next `<` or block `{{#`, `{{/`, `{{else}}`.
         let at = i
@@ -211,12 +233,16 @@ priv fn scan(src: str) -> Vec<Located> fails { std.meta.Refused } {
             continue(j + 1)
         }
         if next > text_start {
-            let line = line_at(src, text_start)
+            line_no += newlines(src, counted, text_start)
+            counted = text_start
+            let line = line_no
             let parts = parts_of(src[text_start..next].clone(), line)?
             out.push(Located { tok: .Text { parts }, line })
         }
         if next >= n { break }
-        let line = line_at(src, next)
+        line_no += newlines(src, counted, next)
+        counted = next
+        let line = line_no
         if src.byte(next) == '{' {
             let close = (try src.find_from("}}", next + 2)).ok() ?? fail refuse(line, "`{{` without `}}`")
             let inner = src[next + 2..close].trim()
@@ -276,7 +302,7 @@ priv fn scan(src: str) -> Vec<Located> fails { std.meta.Refused } {
             text_start = i
             continue
         }
-        if src[next..n].lower().starts_with("<!doctype") {
+        if src[next..std.num.min(next + 9, n)].lower() == "<!doctype" {
             let close = (try src.find_from(">", next)).ok() ?? fail refuse(line, "`<!doctype` without `>`")
             if src[next..close + 1].lower() != "<!doctype html>" { fail refuse(line, "write `<!doctype html>`") }
             out.push(Located { tok: .Doctype, line })
@@ -348,7 +374,7 @@ priv fn scan_start(src: str, at: u64, line: u64) -> (Tok, u64) fails { std.meta.
     let tag_src = src[at..j].clone()
     if name == "style" || name == "script" {
         if holes { fail refuse(line, "<${name}> takes no `{{...}}`") }
-        let close = (try src.lower().find_from("</${name}", j)).ok() ?? fail refuse(line, "<${name}> isn't closed")
+        let close = find_ci(src, "</${name}", j) ?? fail refuse(line, "<${name}> isn't closed")
         let end = (try src.find_from(">", close)).ok() ?? fail refuse(line, "</${name} isn't closed with `>`")
         let body = src[j..close]
         if body.contains("{{") { fail refuse(line, "<${name}> takes no `{{...}}`") }
@@ -654,6 +680,10 @@ priv fn table_rank(name: str) -> u64 {
 
 /// Checks that `child`, written in `parent` after `before`, comes where `parent` lets it.
 priv fn check_order(parent: str, before: Vec<str>, child: str, repeats: bool, line: u64) fails { std.meta.Refused } {
+    // Most parents set no order: skip copying what they hold so far, which would make a long
+    // run of children quadratic.
+    let ordered = parent == "details" || parent == "fieldset" || parent == "html" || parent == "head" || parent == "table" || parent == "picture" || parent == "video" || parent == "audio" || parent == "figure" || parent == "hgroup"
+    if !ordered { return }
     let seen = plain(before)
     match parent {
         "details" => if child == "summary" && (!seen.is_empty() || repeats) { fail refuse(line, "<summary> comes first in <details>, once") },
