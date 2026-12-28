@@ -265,7 +265,7 @@ priv fn open_element(mut t: Builder, name: str, attrs: Vec<(str, str)>, foreign:
     let id = if in_table_context(cur_name) && !table_ok && !foreign { foster(mut t, move n) } else { add(mut t, cur, move n) }
     // Nesting is capped, as browsers cap it: deeper elements are added but not opened, so a
     // hostile document can't make the tree deeper than the walks over it can recurse.
-    if push && t.open.len() < 512 { t.open.push(id) }
+    if push && t.open.len() < max_depth() { t.open.push(id) }
     id
 }
 

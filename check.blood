@@ -17,7 +17,7 @@ pub fn whatwg.check(src: str) -> Option<whatwg.Problem> {
     let page = src.trim().lower().starts_with("<!doctype html>")
     // `{{` has no meaning here: written as references, it's text.
     let text = src.replace("{{", "&#123;&#123;")
-    let result = try { whatwg.derive_template(check_schema(text, if page { "whatwg.Document" } else { "whatwg.Template" }))? }
+    let result = try { derive_plan(check_schema(text, if page { "whatwg.Document" } else { "whatwg.Template" }))? }
     match result {
         .Ok(_) => .None,
         .Err(std.meta.Refused { reason, .. }) => .Some(problem_of(reason)),
@@ -33,7 +33,7 @@ pub fn whatwg.check_as(src: str, kind: whatwg.Content) -> Option<whatwg.Problem>
         .Items => "whatwg.Item",
         .Page => "whatwg.Document",
     }
-    let result = try { whatwg.derive_template(check_schema(src.replace("{{", "&#123;&#123;"), trait_path))? }
+    let result = try { derive_plan(check_schema(src.replace("{{", "&#123;&#123;"), trait_path))? }
     match result {
         .Ok(_) => .None,
         .Err(std.meta.Refused { reason, .. }) => .Some(problem_of(reason)),

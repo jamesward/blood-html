@@ -96,6 +96,11 @@ test "template refusals: structure" {
     assert refusal("<p>x</p>", "whatwg.Document").contains("starts with `<!doctype html>`")
 }
 
+test "template refusals: elements nest at most 512 deep" {
+    assert refusal("${"<div>".repeat(512)}x${"</div>".repeat(512)}") == ""
+    assert refusal("${"<div>".repeat(513)}x${"</div>".repeat(513)}").contains("line 1: <div> is nested more than 512 elements deep, deeper than browsers build")
+}
+
 test "template refusals: attributes" {
     assert refusal("<p onclick=\"x()\">x</p>").contains("event handler")
     assert refusal("<p style=\"color:red\">x</p>").contains("<p> has no attribute `style`")
