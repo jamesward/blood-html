@@ -49,3 +49,17 @@ test "select: what isn't a selector" {
     }
     assert whatwg.parse("<p>x</p>").select("p:hover").is_empty()
 }
+
+test "select: long sibling lists and deep chains take linear time" {
+    let d = whatwg.parse("<ul>${"<li>x</li>".repeat(50000)}</ul>")
+    assert d.select("li:first-child").len() == 1
+    assert d.select("li:last-child").len() == 1
+    assert d.select("ul li:nth-child(3)").len() == 1
+    assert d.select("li + li").len() == 49999
+    assert d.select("li ~ li").len() == 49999
+    assert d.select("li ~ li ~ li ~ b").len() == 0
+    let deep = whatwg.parse("${"<div>".repeat(500)}${"<p>x</p>".repeat(2000)}")
+    assert deep.select("section div div div p").len() == 0
+    assert deep.select("div div div p").len() == 2000
+    assert deep.select("div > p:first-child + p").len() == 1
+}

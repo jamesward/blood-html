@@ -34,6 +34,37 @@ pub struct whatwg.Node {
 /// A parsed document: its nodes, node `0` the root.
 pub struct whatwg.Doc {
     priv nodes: Vec<whatwg.Node>
+    /// Each element's place among its parent's element children, from 0.
+    priv index: Vec<u64> = []
+    /// Each element's previous element sibling, plus 1; 0 for none.
+    priv prev: Vec<u64> = []
+    /// Each node's count of element children.
+    priv elements: Vec<u64> = []
+}
+
+/// `d` with its sibling index, so selectors read a node's place among its siblings in constant
+/// time.
+priv fn indexed(move d: whatwg.Doc) -> whatwg.Doc {
+    let n = d.nodes.len()
+    let index = Vec.filled(n, 0u64)
+    let prev = Vec.filled(n, 0u64)
+    let elements = Vec.filled(n, 0u64)
+    for p in 0..n {
+        let count: u64 = 0
+        let last: u64 = 0
+        for c in d.nodes[p].children {
+            if d.nodes[c].kind != .Element { continue }
+            index[c] = count
+            prev[c] = last
+            count += 1
+            last = c + 1
+        }
+        elements[p] = count
+    }
+    d.index = index
+    d.prev = prev
+    d.elements = elements
+    d
 }
 
 /// The root: node `0`.
@@ -501,7 +532,7 @@ priv fn parse_doc(input: str, markers: bool) -> whatwg.Doc {
     }
     if n > text_start { add_text(mut t, whatwg.decode(src[text_start..n])) }
     let _ = ensure_body(mut t)
-    whatwg.Doc { nodes: std.mem.take(mut t.nodes) }
+    indexed(whatwg.Doc { nodes: std.mem.take(mut t.nodes) })
 }
 
 /// Node `id` as markup: text escaped, attribute values quoted, void elements without an end

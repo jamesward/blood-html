@@ -217,9 +217,37 @@ priv fn parse_attr_test(inner: str, whole: str) -> whatwg.AttrTest fails { whatw
 
 // ── Matching ────────────────────────────────────────────────────────────────────────────────
 
-priv fn element_siblings(d: whatwg.Doc, id: u64) -> Vec<u64> {
-    let p = d.nodes[id].parent
-    d.nodes[p].children.filter { c => d.nodes[c].kind == .Element }
+/// What one selector run has found: whether node `id` matches compound `k` of alternative
+/// `alt` (`.Itself`), has an ancestor that does (`.Above`) or a previous sibling that does
+/// (`.Before`). Each answer is found once, so a run takes time linear in the document and the
+/// selector however its combinators branch.
+priv struct Memo {
+    seen: std.Map<u64, bool> = std.Map.new()
+    /// The most compounds in an alternative, and the alternatives: what keys are spread by.
+    width: u64
+    alts: u64
+}
+
+priv fn memo_for(sel: whatwg.Selector) -> Memo {
+    let width: u64 = 1
+    for c in sel.alternatives { width = std.num.max(width, c.compounds.len()) }
+    Memo { width, alts: sel.alternatives.len() }
+}
+
+@derive(Copy, Eq)
+priv enum Ask {
+    Itself
+    Above
+    Before
+}
+
+priv fn memo_key(m: Memo, id: u64, alt: u64, k: u64, ask: Ask) -> u64 {
+    let a: u64 = match ask {
+        .Itself => 0,
+        .Above => 1,
+        .Before => 2,
+    }
+    ((id * m.alts + alt) * m.width + k) * 3 + a
 }
 
 priv fn attr_matches(d: whatwg.Doc, id: u64, t: whatwg.AttrTest) -> bool {
@@ -248,12 +276,12 @@ pub fn whatwg.Doc.matches_compound(d: whatwg.Doc, id: u64, c: whatwg.Compound) -
     }
     for t in c.attrs { if !attr_matches(d, id, t) { return false } }
     for p in c.pseudos {
-        let sibs = element_siblings(d, id)
-        let at = for k in 0..sibs.len() { if sibs[k] == id { break k } } else { 0 }
+        let at = d.index[id]
+        let count = d.elements[n.parent]
         let ok = match p {
             .FirstChild => at == 0,
-            .LastChild => at + 1 == sibs.len(),
-            .OnlyChild => sibs.len() == 1,
+            .LastChild => at + 1 == count,
+            .OnlyChild => count == 1,
             .NthChild { n: k } => at + 1 == k,
             .Empty => n.children.is_empty() || (for ch in n.children { if d.nodes[ch].kind == .Element || (d.nodes[ch].kind == .Text && !d.nodes[ch].text.is_empty()) { break false } } else { true }),
         }
@@ -262,48 +290,71 @@ pub fn whatwg.Doc.matches_compound(d: whatwg.Doc, id: u64, c: whatwg.Compound) -
     true
 }
 
-/// Whether element `id` matches complex selector `c`'s compounds up to `k`, run from `scope`.
-priv fn matches_from(d: whatwg.Doc, id: u64, c: whatwg.Complex, k: u64, scope: u64) -> bool {
+/// Whether element `id` matches complex selector `c` (alternative `alt`)'s compounds up to `k`,
+/// run from `scope`.
+priv fn matches_from(d: whatwg.Doc, id: u64, c: whatwg.Complex, alt: u64, k: u64, scope: u64, mut m: Memo) -> bool {
+    let key = memo_key(m, id, alt, k, .Itself)
+    if m.seen.lookup(key) is .Some(known) { return known }
+    let ok = matches_here(d, id, c, alt, k, scope, mut m)
+    m.seen.insert(key, ok)
+    ok
+}
+
+priv fn matches_here(d: whatwg.Doc, id: u64, c: whatwg.Complex, alt: u64, k: u64, scope: u64, mut m: Memo) -> bool {
     if !d.matches_compound(id, c.compounds[k]) { return false }
     if k == 0 { return !c.rooted || d.nodes[id].parent == scope }
     let comb = c.combinators[k - 1]
     match comb {
         .Child => {
             let p = d.nodes[id].parent
-            d.nodes[p].kind == .Element && matches_from(d, p, c, k - 1, scope)
+            d.nodes[p].kind == .Element && matches_from(d, p, c, alt, k - 1, scope, mut m)
         },
-        .Descendant => {
-            let p = d.nodes[id].parent
-            loop (a: u64 = p) {
-                if d.nodes[a].kind != .Element { break false }
-                if matches_from(d, a, c, k - 1, scope) { break true }
-                if a == 0 { break false }
-                continue(d.nodes[a].parent)
-            }
-        },
-        .Next | .Later => {
-            let sibs = element_siblings(d, id)
-            let at = for j in 0..sibs.len() { if sibs[j] == id { break j } } else { 0 }
-            if at == 0 { return false }
-            if comb == .Next { return matches_from(d, sibs[at - 1], c, k - 1, scope) }
-            for j in 0..at { if matches_from(d, sibs[j], c, k - 1, scope) { return true } }
-            false
-        },
+        .Descendant => any_along(d, d.nodes[id].parent, c, alt, k - 1, scope, .Above, mut m),
+        .Next => d.prev[id] > 0 && matches_from(d, d.prev[id] - 1, c, alt, k - 1, scope, mut m),
+        .Later => d.prev[id] > 0 && any_along(d, d.prev[id] - 1, c, alt, k - 1, scope, .Before, mut m),
     }
+}
+
+/// Whether `from` or a node past it matches compound `k`: its ancestors (`.Above`), or its
+/// previous siblings (`.Before`). Each node walked gets the answer, so the next walk past it
+/// stops there.
+priv fn any_along(d: whatwg.Doc, from: u64, c: whatwg.Complex, alt: u64, k: u64, scope: u64, ask: Ask, mut m: Memo) -> bool {
+    let walked: Vec<u64> = []
+    let found = loop (a: u64 = from) {
+        if ask == .Above && d.nodes[a].kind != .Element { break false }
+        if m.seen.lookup(memo_key(m, a, alt, k, ask)) is .Some(known) { break known }
+        walked.push(a)
+        if matches_from(d, a, c, alt, k, scope, mut m) { break true }
+        if ask == .Above {
+            if a == 0 { break false }
+            continue(d.nodes[a].parent)
+        }
+        if d.prev[a] == 0 { break false }
+        continue(d.prev[a] - 1)
+    }
+    // A node walked before the match (or the end) has it past it too; one walked has no other.
+    for w in walked { m.seen.insert(memo_key(m, w, alt, k, ask), found) }
+    found
 }
 
 /// Whether element `id` matches `sel`.
 pub fn whatwg.Doc.matches(d: whatwg.Doc, id: u64, sel: whatwg.Selector) -> bool {
-    for c in sel.alternatives { if matches_from(d, id, c, c.compounds.len() - 1, d.nodes[id].parent) { return true } }
+    let m = memo_for(sel)
+    for a in 0..sel.alternatives.len() {
+        let c = sel.alternatives[a]
+        if matches_from(d, id, c, a, c.compounds.len() - 1, d.nodes[id].parent, mut m) { return true }
+    }
     false
 }
 
 /// The elements under `scope` that `sel` matches, in document order.
 pub fn whatwg.Doc.select_with(d: whatwg.Doc, scope: u64, sel: whatwg.Selector) -> Vec<u64> {
     let out: Vec<u64> = []
+    let m = memo_for(sel)
     for e in d.descendants(scope) {
-        for c in sel.alternatives {
-            if matches_from(d, e, c, c.compounds.len() - 1, scope) {
+        for a in 0..sel.alternatives.len() {
+            let c = sel.alternatives[a]
+            if matches_from(d, e, c, a, c.compounds.len() - 1, scope, mut m) {
                 out.push(e)
                 break
             }
