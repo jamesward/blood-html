@@ -263,7 +263,9 @@ priv fn open_element(mut t: Builder, name: str, attrs: Vec<(str, str)>, foreign:
     let table_ok = name == "caption" || name == "colgroup" || name == "col" || name == "tbody" || name == "thead" || name == "tfoot" || name == "tr" || name == "td" || name == "th" || name == "script" || name == "style" || name == "template" || name == "form"
     let n = whatwg.Node { kind: .Element, name: name.clone(), attrs: attrs.clone(), foreign }
     let id = if in_table_context(cur_name) && !table_ok && !foreign { foster(mut t, move n) } else { add(mut t, cur, move n) }
-    if push { t.open.push(id) }
+    // Nesting is capped, as browsers cap it: deeper elements are added but not opened, so a
+    // hostile document can't make the tree deeper than the walks over it can recurse.
+    if push && t.open.len() < 512 { t.open.push(id) }
     id
 }
 

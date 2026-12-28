@@ -37,3 +37,7 @@ Follow the `zen-of-projects` Skill (its "Blood Projects" section); this file rec
 ## Maintenance routine
 
 `.factory/MAINTENANCE.md`, run by a scheduled routine.
+
+## Hostile input
+
+Documents are untrusted. The parser caps open elements at 512 (as browsers do), so `whatwg.text`, `outer_html` and the other walks over the tree can recurse without overflowing the stack: keep any new recursive walk within that bound. Tested in `parse_tests.blood`.

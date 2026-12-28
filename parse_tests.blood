@@ -59,3 +59,12 @@ test "parse: queries on the tree" {
 test "parse: a slash ending an unquoted value doesn't close the tag" {
     assert tree("<svg><g id=a/><circle/></g></svg>") == "<html><head></head><body><svg><g id=\"a/\"><circle/></g></svg></body></html>"
 }
+
+test "deep nesting is capped, so walking the tree can't overflow the stack" {
+    let s = "${"<div><b><i>".repeat(100000)}x"
+    let d = whatwg.parse(s)
+    assert d.len() > 1
+    assert whatwg.text(s).contains("x")
+    assert d.outer_html(0).contains("x")
+    assert d.select("div b i").len() > 0
+}
