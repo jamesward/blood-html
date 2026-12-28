@@ -24,7 +24,7 @@ pub fn whatwg.Doc.text(d: whatwg.Doc, id: u64) -> str {
     // An element that isn't rendered (a `title`, a `script`) gives its text content.
     if d.nodes[id].kind == .Element && text_hidden(d, id) { return d.text_content(id) }
     let w = TextOut {}
-    text_render(d, id, false, mut w)
+    text_render(d, id, false, row_of_table(d, id), mut w)
     w.out.to_str() ?? ""
 }
 
@@ -148,12 +148,13 @@ priv fn text_last_cell(d: whatwg.Doc, id: u64) -> bool {
     }
 }
 
-priv fn text_render(d: whatwg.Doc, id: u64, keep: bool, mut w: TextOut) {
+/// `last_row` is the last row of the innermost table around `id`.
+priv fn text_render(d: whatwg.Doc, id: u64, keep: bool, last_row: u64, mut w: TextOut) {
     let n = d.nodes[id]
     match n.kind {
         .Comment => {},
         .Text => text_put(mut w, n.text, keep),
-        .Root => for c in n.children { text_render(d, c, keep, mut w) },
+        .Root => for c in n.children { text_render(d, c, keep, last_row, mut w) },
         .Element => {
             if text_hidden(d, id) { return }
             let name = n.name
@@ -166,24 +167,39 @@ priv fn text_render(d: whatwg.Doc, id: u64, keep: bool, mut w: TextOut) {
             if block { text_breaks(mut w, if name == "p" { 2 } else { 1 }) }
             // A closed `details` shows only its `summary`.
             let closed_details = name == "details" && d.attr(id, "open").is_none()
+            let rows_end = if name == "table" && !n.foreign { text_last_row(d, id) } else { last_row }
             for c in n.children {
                 if closed_details && !(d.nodes[c].kind == .Element && d.nodes[c].name == "summary") { continue }
-                text_render(d, c, kept, mut w)
+                text_render(d, c, kept, rows_end, mut w)
             }
             if (name == "td" || name == "th") && !text_last_cell(d, id) { text_literal(mut w, "\t") }
-            if name == "tr" && !text_last_row(d, id) { text_literal(mut w, "\n") }
+            if name == "tr" && id != last_row { text_literal(mut w, "\n") }
             if block { text_breaks(mut w, if name == "p" { 2 } else { 1 }) }
         },
     }
 }
 
-/// Whether row `id` is the last of its table.
-priv fn text_last_row(d: whatwg.Doc, id: u64) -> bool {
-    let table = loop (p: u64 = d.nodes[id].parent) {
-        if p == 0 || d.nodes[p].name == "table" { break p }
+/// The last row of the innermost table around `id` (`id` itself when it's a table), or 0 when
+/// there's none: found once per table, so a document of many rows or tables is read in one pass.
+priv fn row_of_table(d: whatwg.Doc, id: u64) -> u64 {
+    let table = loop (p: u64 = id) {
+        if p == 0 || (d.nodes[p].kind == .Element && d.nodes[p].name == "table" && !d.nodes[p].foreign) { break p }
         continue(d.nodes[p].parent)
     }
-    if table == 0 { return true }
-    let rows = d.descendants(table).filter { r => d.nodes[r].name == "tr" }
-    rows.is_empty() || rows[rows.len() - 1] == id
+    if table == 0 { 0 } else { text_last_row(d, table) }
+}
+
+/// The last row of `table`: its own `tr` children and those of its row groups, in document
+/// order; a nested table's rows are that table's.
+priv fn text_last_row(d: whatwg.Doc, table: u64) -> u64 {
+    let last: u64 = 0
+    for c in d.nodes[table].children {
+        let n = d.nodes[c]
+        if n.kind != .Element { continue }
+        if n.name == "tr" { last = c }
+        if n.name == "thead" || n.name == "tbody" || n.name == "tfoot" {
+            for r in n.children { if d.nodes[r].kind == .Element && d.nodes[r].name == "tr" { last = r } }
+        }
+    }
+    last
 }

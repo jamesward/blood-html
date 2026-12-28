@@ -41,3 +41,7 @@ Follow the `zen-of-projects` Skill (its "Blood Projects" section); this file rec
 ## Hostile input
 
 Documents are untrusted. The parser caps open elements at 512 (as browsers do), so `whatwg.text`, `outer_html` and the other walks over the tree can recurse without overflowing the stack: keep any new recursive walk within that bound. Tested in `parse_tests.blood`.
+
+Work over a document stays linear in its size: the template scanner counts lines as it goes and matches `</script>`/`</style>` without lowering the whole source, order checks copy a parent's children only for parents with order rules, and `whatwg.text` finds each table's last row once (`check_tests.blood`, `whatwg_tests.blood`).
+
+Still open: `whatwg.check` runs the template deriver under its `@budget(max_steps: 200000000)`, so a large document (about 1 MB of markup), deep nesting (`check_ancestors` is linear in depth for each element; 20,000 nested `div`s) or a table of about 20,000 rows (`check_order` copies the rows seen so far) traps with `step_budget_exceeded` rather than returning a `whatwg.Problem`. Don't call `whatwg.check` on untrusted input without a size limit until it refuses these.

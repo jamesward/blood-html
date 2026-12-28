@@ -95,3 +95,11 @@ test "id problems of a rendered page" {
     assert p == ["id `x` is given twice", "<label for=\"y\">: no element has id `y`", "<td headers=\"x z\">: no element has id `z`", "<a href=\"#gone\">: no element has id `gone`"]
     assert whatwg.start_tags("<a href=\"/\">x</a><script>var a = '<b>';</script><i>y</i>").len() == 3
 }
+
+test "text: a table's last row is its own, not a nested table's" {
+    assert whatwg.text("<table><tr><td>a</td></tr><tr><td><table><tr><td>b</td></tr><tr><td>c</td></tr></table></td></tr></table>x") == "a\n\nb\nc\nx"
+}
+
+test "text: nested tables are read in one pass" {
+    assert whatwg.text("${"<table><tr><td>".repeat(8000)}x").contains("x")
+}
