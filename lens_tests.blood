@@ -105,5 +105,9 @@ test "lens: the same struct, rendered then read, for many values" {
     }
 }
 
-
-
+test "lens: a template with inline styles reads back" {
+    let mail = whatwg.TestMail { code: "<123>", link: url("https://x.dev/login/a?b=1&c=2") }
+    let back = whatwg.extract<whatwg.TestMail>(whatwg.render_page(mail).into_str()) ?? return assert false
+    assert back.code == "<123>"
+    assert back.link.as_str() == "https://x.dev/login/a?b=1&c=2"
+}

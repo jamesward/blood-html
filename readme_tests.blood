@@ -102,3 +102,26 @@ test "readme: templates" {
     let items = whatwg.render_items(readme.Client { name: "opencode", url: home, beta: true, steps: ["Add the server", "Ask for a watch"] })
     assert items.as_str() == "<li><a href=\"https://opencode.ai/\">opencode</a> <span class=\"beta\">beta</span>\n<ol><li>Add the server</li><li>Ask for a watch</li></ol></li>"
 }
+
+@derive(whatwg.Document)
+@whatwg.Document(inline_styles: true, src: """
+    <!doctype html>
+    <html lang="en">
+    <head><meta charset="utf-8"><title>Your code</title></head>
+    <body style="margin:0;font-family:Arial,sans-serif">
+    <p style="font-size:32px;font-weight:bold">{{code}}</p>
+    <p><a href="{{link}}" style="color:#b52a20">Sign in</a></p>
+    </body>
+    </html>
+    """)
+pub struct readme.CodeMail {
+    code: str
+    link: html.Url
+}
+
+test "readme: inline styles, for email" {
+    let link = html.Url.parse("https://x.dev/login/abc") ?? return assert false
+    let body = whatwg.render_page(readme.CodeMail { code: "123456", link }).into_str()
+    assert body.contains("<p style=\"font-size:32px;font-weight:bold\">123456</p>")
+    assert body.contains("<a href=\"https://x.dev/login/abc\" style=\"color:#b52a20\">Sign in</a>")
+}

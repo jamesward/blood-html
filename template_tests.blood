@@ -93,6 +93,27 @@ test "template: a document" {
     assert whatwg.render_page(page).as_str() == "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>A &amp; B</title>\n<style>\nbody { margin: 0 }\n</style>\n</head>\n<body>\n\n<main><p>hi</p></main>\n</body>\n</html>"
 }
 
+@derive(whatwg.Document)
+@whatwg.Document(inline_styles: true, src: """
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Your code</title></head>
+<body style="margin:0;font-family:Arial,sans-serif">
+<p style="font-size:32px;font-weight:bold">{{code}}</p>
+<p>Or <a href="{{link}}" style="color:#b52a20">sign in with this link</a>.</p>
+</body>
+</html>
+""")
+pub struct whatwg.TestMail {
+    code: str
+    link: html.Url
+}
+
+test "template: inline styles, for email" {
+    let mail = whatwg.TestMail { code: "<123>", link: url("https://x.dev/login/a?b=1&c=2") }
+    assert whatwg.render_page(mail).as_str() == "<!doctype html>\n<html lang=\"en\">\n<head><meta charset=\"utf-8\"><title>Your code</title></head>\n<body style=\"margin:0;font-family:Arial,sans-serif\">\n<p style=\"font-size:32px;font-weight:bold\">&lt;123&gt;</p>\n<p>Or <a href=\"https://x.dev/login/a?b=1&amp;c=2\" style=\"color:#b52a20\">sign in with this link</a>.</p>\n</body>\n</html>"
+}
+
 @derive(Copy, Eq)
 pub enum whatwg.TestStage {
     Beta

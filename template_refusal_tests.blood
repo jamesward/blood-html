@@ -13,7 +13,7 @@ priv fn fld(name: str, ty: u64) -> std.meta.Field {
     std.meta.Field { name: name.clone(), ty: std.meta.Ty { id: ty }, born: name.clone(), attrs: [], refined: .None }
 }
 
-priv fn mock_schema(src: str, trait_path: str) -> std.meta.Schema {
+priv fn mock_schema(src: str, trait_path: str, styles: bool = false) -> std.meta.Schema {
     let helpers = ["whatwg.put_raw", "whatwg.put_text", "whatwg.put_u64", "whatwg.put_i64", "whatwg.put_safe", "whatwg.put_url", "whatwg.count", "whatwg.put_template", "whatwg.put_inline", "whatwg.put_item", "std.bytes.Bytes", "whatwg.is_some", "whatwg.unwrap_some", "whatwg.Lens", "whatwg.lens_read", "whatwg.LensSpec", "whatwg.spec_new", "whatwg.spec_with", "whatwg.k_field", "whatwg.k_some", "whatwg.k_item", "whatwg.cap_or_empty", "whatwg.cap_flag", "whatwg.cap_bool", "whatwg.cap_count", "whatwg.cap_enum", "whatwg.url_or_empty", "whatwg.u64_or_zero", "whatwg.i64_or_zero", "whatwg.safe_text", "whatwg.vec_new", "whatwg.vec_with", "std.Option", "whatwg.Extract", "whatwg.Template"]
     // Types: 0 str, 1 bool, 2 u64, 3 Url, 4 Vec<str>, 5 Link, 6 SafeHtml, 7 Option<str>, 8 Stage, 9 Shape.
     let defs: Vec<std.meta.DefInfo> = [
@@ -34,7 +34,9 @@ priv fn mock_schema(src: str, trait_path: str) -> std.meta.Schema {
         uses.push(std.meta.Def { id: defs.len() })
         defs.push(info(h, h, .Other))
     }
-    let def_attrs: Vec<Vec<std.meta.AttrArg>> = [[std.meta.AttrArg { key: "src", value: .Str { value: src.clone() } }]]
+    let attrs: Vec<std.meta.AttrArg> = [std.meta.AttrArg { key: "src", value: .Str { value: src.clone() } }]
+    if styles { attrs.push(std.meta.AttrArg { key: "inline_styles", value: .Bool { value: true } }) }
+    let def_attrs: Vec<Vec<std.meta.AttrArg>> = [attrs]
     std.meta.Schema {
         target: std.meta.Def { id: 0 },
         trait_def: std.meta.Def { id: 1 },
@@ -61,9 +63,9 @@ priv fn mock_schema(src: str, trait_path: str) -> std.meta.Schema {
 }
 
 /// The reason `src` is refused, or `""` when it's accepted.
-priv fn refusal(src: str, trait_path: str = "whatwg.Template") -> str {
+priv fn refusal(src: str, trait_path: str = "whatwg.Template", styles: bool = false) -> str {
     try {
-        let _ = whatwg.derive_template(mock_schema(src, trait_path))?
+        let _ = whatwg.derive_template(mock_schema(src, trait_path, styles))?
         ""
     } catch {
         std.meta.Refused { reason, .. } => reason.clone(),
@@ -97,6 +99,13 @@ test "template refusals: structure" {
 test "template refusals: attributes" {
     assert refusal("<p onclick=\"x()\">x</p>").contains("event handler")
     assert refusal("<p style=\"color:red\">x</p>").contains("<p> has no attribute `style`")
+    assert refusal("<p style=\"color:red\">{{name}}</p>", "whatwg.Template", true) == ""
+    assert refusal("<p class=\"{{name}}\" style=\"color:red\">x</p>", "whatwg.Template", true) == ""
+    assert refusal("<p style=\"color:{{name}}\">x</p>", "whatwg.Template", true).contains("<p style>: a style is written out, with no `{{...}}`")
+    assert refusal("<p style>x</p>", "whatwg.Template", true).contains("<p style> needs a value")
+    assert refusal("<p style=\"a\" style=\"b\">x</p>", "whatwg.Template", true).contains("<p> has `style` twice")
+    assert refusal("<p><svg><circle style=\"fill:red\"/></svg></p>", "whatwg.Template", true).contains("has no attribute `style`")
+    assert refusal("<p><my-card style=\"x\">x</my-card></p>", "whatwg.Template", true).contains("has no attribute `style`")
     assert refusal("<p href=\"/\">x</p>").contains("<p> has no attribute `href`")
     assert refusal("<a>x</a>").contains("<a> needs `href`")
     assert refusal("<a href=\"javascript:alert(1)\">x</a>").contains("a URL must be relative, http, https, mailto or tel")

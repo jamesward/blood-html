@@ -224,7 +224,7 @@ compile error naming its line:
   content model allows (`<li>` only in a list, no `<div>` in a `<p>`), void elements (`br`,
   `img`, `meta`) have no end tag, attributes are quoted and are the element's own or global ones,
   required ones are there (`<a href>`, `<img src alt>`), and there's never an `on*` handler or a
-  `style` attribute. A URL written as text must be relative, `http`, `https`, `mailto` or `tel`,
+  `style` attribute ([but in email](#inline-styles-for-email)). A URL written as text must be relative, `http`, `https`, `mailto` or `tel`,
   after its references are decoded. A `<` in text is written `&lt;`.
 - `<style>` holds its text as it stands, with no holes. Comments are left out. Everything else
   is written as the template has it, whitespace included.
@@ -344,6 +344,34 @@ holes name exist; `whatwg.id_problems(page)` checks a rendered page for both, fo
 full syntax of `pattern` (it's read for balance, not compiled) or of media feature values, `allow` (a permissions policy) and `rel` (link types are extensible), nor
 what a `{{...}}` in a date, a language tag or a MIME type holds. Templates don't
 write `frameset` or the obsolete elements.
+
+### Inline styles, for email
+
+Mail programs drop a `<style>`, or some of it, so an HTML message is styled on its elements.
+`inline_styles: true` lets a template's HTML elements carry a `style` attribute written out in the
+template. A hole in one is refused, so no value reaches the CSS, and SVG, MathML and custom
+elements still take none. Pages leave it off: a Content-Security-Policy without `'unsafe-inline'`
+ignores inline styles.
+
+```blood
+@derive(whatwg.Document)
+@whatwg.Document(inline_styles: true, src: """
+    <!doctype html>
+    <html lang="en">
+    <head><meta charset="utf-8"><title>Your code</title></head>
+    <body style="margin:0;font-family:Arial,sans-serif">
+    <p style="font-size:32px;font-weight:bold">{{code}}</p>
+    <p><a href="{{link}}" style="color:#b52a20">Sign in</a></p>
+    </body>
+    </html>
+    """)
+pub struct readme.CodeMail {
+    code: str
+    link: html.Url
+}
+
+let body = whatwg.render_page(readme.CodeMail { code: "123456", link }).into_str()
+```
 
 ### `whatwg.check`: the rules, for any markup
 

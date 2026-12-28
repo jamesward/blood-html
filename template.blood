@@ -27,6 +27,9 @@
 /// - Elements close in order (`</b></p>`, never `</p></b>`), void ones (`br`, `img`, `meta`) have no
 ///   end tag, attributes are the element's own or global ones, never an `on*` handler or `style`,
 ///   and a URL attribute written as text must be relative, `http`, `https` or `mailto`.
+/// - `inline_styles: true` lets an HTML element carry a `style` written out in the template, never
+///   with a hole: for email, whose readers drop a `<style>`. A page whose Content-Security-Policy
+///   has no `'unsafe-inline'` ignores them, so pages leave it off.
 /// - `style` holds its text as it stands, with no holes. Comments are left out.
 namespace whatwg
 
@@ -34,6 +37,8 @@ namespace whatwg
 pub struct whatwg.TemplateAttrs {
     /// The template.
     pub src: str = ""
+    /// Whether HTML elements may carry a `style` attribute written out in the template.
+    pub inline_styles: bool = false
 }
 
 /// A template of flow content.
@@ -527,6 +532,8 @@ priv struct Writer {
     lit: str
     /// The holes that hold other templates, and their types, for the lens.
     nested: Vec<(str, std.meta.Ty)> = []
+    /// `TemplateAttrs.inline_styles`.
+    styles: bool = false
 }
 
 priv fn flush(mut b: std.meta.Builder, mut w: Writer, u: Uses, out: std.meta.Expr) {
@@ -791,7 +798,7 @@ priv fn content_hole(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer,
 
 /// Checks a start tag and writes it.
 priv fn start_tag(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer, u: Uses, out: std.meta.Expr, scope: Vec<Binding>, v: std.meta.Expr, name: str, attrs: Vec<TAttr>, src: str, holes: bool, e: whatwg.Element, foreign: bool, line: u64) fails { std.meta.Refused } {
-    if foreign { check_foreign_attrs(name, attrs, e, line)? } else { check_attrs(name, attrs, e, line)? }
+    if foreign { check_foreign_attrs(name, attrs, e, line)? } else { check_attrs(name, attrs, e, w.styles, line)? }
     if !holes {
         w.lit.push(src)
         return
@@ -911,14 +918,21 @@ priv fn start_tag(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer, u:
 
 /// Checks a start tag's attributes: each is the element's own or a global one, never an `on*`
 /// handler, given once, valued unless it's boolean, and a written URL, `srcset` or enumerated
-/// value is one the attribute may hold; required ones are there.
-priv fn check_attrs(name: str, attrs: Vec<TAttr>, e: whatwg.Element, line: u64) fails { std.meta.Refused } {
+/// value is one the attribute may hold; required ones are there. A `style` is written out, and
+/// only when `styles` allows it.
+priv fn check_attrs(name: str, attrs: Vec<TAttr>, e: whatwg.Element, styles: bool, line: u64) fails { std.meta.Refused } {
     let seen: Vec<str> = []
     for a in attrs {
         if !whatwg.is_attr_name(a.name) { fail refuse(line, "<${name}>: write `${a.name}` in lower case letters, digits and `-`") }
         if seen.contains(a.name) { fail refuse(line, "<${name}> has `${a.name}` twice") }
         seen.push(a.name.clone())
         if a.name.starts_with("on") { fail refuse(line, "<${name} ${a.name}>: event handler attributes are never written") }
+        if a.name == "style" && styles && !e.custom {
+            let .Some(parts) = a.value else { fail refuse(line, "<${name} style> needs a value") }
+            let has_hole = for p in parts { if p is .Hole { .. } { break true } } else { false }
+            if has_hole { fail refuse(line, "<${name} style>: a style is written out, with no `{{...}}`") }
+            continue
+        }
         if a.name == "style" || !(whatwg.is_global_attr(a.name) || e.attrs.contains(a.name) || e.custom) { fail refuse(line, "<${name}> has no attribute `${a.name}`") }
         let is_bool = whatwg.is_global_boolean(a.name) || e.booleans.contains(a.name)
         let is_url = e.urls.contains(a.name)
@@ -966,9 +980,9 @@ priv fn only_hole(parts: Vec<Part>) -> Option<str> {
 }
 
 /// The statements that write the template `src` holding `root` content, filled from `v`.
-priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, root: whatwg.Holds, v: std.meta.Expr, out: std.meta.Expr) -> (std.meta.Expr, Vec<(str, std.meta.Ty)>) fails { std.meta.Refused } {
+priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, root: whatwg.Holds, styles: bool, v: std.meta.Expr, out: std.meta.Expr) -> (std.meta.Expr, Vec<(str, std.meta.Ty)>) fails { std.meta.Refused } {
     let toks = scan(src)?
-    let w = Writer { blocks: [[]], lit: "" }
+    let w = Writer { blocks: [[]], lit: "", styles }
     let frames: Vec<Frame> = []
     let scope: Vec<Binding> = []
     let loops: u64 = 0
@@ -1106,7 +1120,7 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
                 let e = whatwg.element(name) ?? fail refuse(line, "<${name}> isn't an element this package writes")
                 if !whatwg.may_hold(holds, e) { fail refuse(line, "<${name}> can't stand here: this holds ${holds_name(holds)}") }
                 check_ancestors(frames, e, line)?
-                check_attrs(name, attrs, e, line)?
+                check_attrs(name, attrs, e, false, line)?
                 check_values(name, attrs, line)?
                 check_ids(frames, mut ids, mut hole_ids, attrs, name, line)?
                 if !kids.is_empty() {
@@ -1587,6 +1601,7 @@ pub fn whatwg.derive_template(s: std.meta.Schema) -> std.meta.DerivePlan fails {
     let info = std.meta.def_info(s, s.target)
     if !(info.shape is .Struct { linear: false, .. }) { fail std.meta.Refused { field: "", reason: "a template is a non-linear struct" } }
     let src = std.meta.attr_str(std.meta.def_attrs(s, s.target), "src", "")?
+    let styles = std.meta.attr_bool(std.meta.def_attrs(s, s.target), "inline_styles")?
     let trait_path = std.meta.def_info(s, s.trait_def).path
     let root = if trait_path == "whatwg.Inline" { whatwg.Holds.Phrasing } else if trait_path == "whatwg.Document" { whatwg.Holds.Html } else if trait_path == "whatwg.Item" { whatwg.Holds.List } else { whatwg.Holds.Flow }
     let u = Uses {
@@ -1608,7 +1623,7 @@ pub fn whatwg.derive_template(s: std.meta.Schema) -> std.meta.DerivePlan fails {
     let b = std.meta.builder(s)
     let v = std.meta.param(mut b, 0u32)
     let out = std.meta.param(mut b, 1u32)
-    let (body, nested) = compile(mut b, s, u, trimmed, root, v, out)?
+    let (body, nested) = compile(mut b, s, u, trimmed, root, styles, v, out)?
     let self_ty = std.meta.push_ty(mut b, std.meta.TyNode.Named { def: s.target, args: [] })
     let lens = lens_items(mut b, s, trimmed, root, nested, self_ty)?
     let items: Vec<std.meta.Item> = []
@@ -1619,7 +1634,7 @@ pub fn whatwg.derive_template(s: std.meta.Schema) -> std.meta.DerivePlan fails {
         // An inline template is a flow template too.
         let v2 = std.meta.param(mut b, 0u32)
         let out2 = std.meta.param(mut b, 1u32)
-        let (body2, _) = compile(mut b, s, u, trimmed, root, v2, out2)?
+        let (body2, _) = compile(mut b, s, u, trimmed, root, styles, v2, out2)?
         items.push(std.meta.Item.Impl { trait_def: s.trait_def, self_type: self_ty, fns: [std.meta.ImplFn { name: "render_inline", overflow: .Default, body }] })
         items.push(std.meta.Item.Impl { trait_def: std.meta.declared_use(s, "whatwg.Template")?, self_type: self_ty, fns: [std.meta.ImplFn { name: "render", overflow: .Default, body: body2 }] })
     }
