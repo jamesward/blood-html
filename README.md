@@ -147,11 +147,11 @@ What it writes passes `whatwg.check`.
 
 ## References
 
-`whatwg.decode(text)` decodes character references as in a document's text, and
-`whatwg.decode_attr(value)` as in an attribute value:
+Character references are decoded by Blood's own `pkg/html`: `html.decode_entities(text)` as in a
+document's text, and `html.decode_entities_in(value, .Attribute)` as in an attribute value. The
+parser, `whatwg.tags` and `whatwg.text` read them as it does:
 
-- All 2,125 named references in the WHATWG list (`&amp;`, `&mdash;`, `&NotEqualTilde;`), which
-  Blood's own `pkg/html` has.
+- All 2,125 named references in the WHATWG list (`&amp;`, `&mdash;`, `&NotEqualTilde;`).
 - The 106 legacy names a document may write without their `;` (`&copy 2026`, `&ampx`). In an
   attribute, such a name followed by a letter, a digit or `=` stays as it is, so
   `?a=1&copy=2` keeps its query.
@@ -159,8 +159,6 @@ What it writes passes `whatwg.check`.
   past U+10FFFF become U+FFFD; 0x80 to 0x9F are read as Windows-1252 (`&#128;` is `€`).
 
 Anything else that starts with `&` stays as it is (`AT&T`, `&NotAnEntity;`).
-
-`whatwg.code_point(n)` gives the text of a numeric reference.
 
 ## Tags
 

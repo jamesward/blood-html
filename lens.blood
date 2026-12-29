@@ -290,18 +290,16 @@ priv fn keyed(path: str, scope: Vec<(str, str)>) -> str {
     }
 }
 
-priv fn is_ws(b: u8) -> bool { b == ' ' || b == '\n' || b == '\t' || b == '\r' || b == 0x0c }
-
 /// Where literal `lit` ends if it matches `s` at `at`: a whitespace run in it matches any run
 /// of whitespace, and none only at the text's start or end.
 priv fn lit_at(lit: str, s: str, at: u64) -> Option<u64> {
     let i: u64 = 0
     let j = at
     while i < lit.len() {
-        if is_ws(lit.byte(i)) {
-            while i < lit.len() && is_ws(lit.byte(i)) { i += 1 }
+        if std.text.is_ascii_space(lit.byte(i)) {
+            while i < lit.len() && std.text.is_ascii_space(lit.byte(i)) { i += 1 }
             let from = j
-            while j < s.len() && is_ws(s.byte(j)) { j += 1 }
+            while j < s.len() && std.text.is_ascii_space(s.byte(j)) { j += 1 }
             if j == from && from != 0 && j != s.len() { return .None }
             continue
         }
@@ -371,7 +369,7 @@ priv fn emit(items: Vec<PItem>, mut code: Vec<Ins>, mut progs: Vec<Vec<Ins>>) {
                 code.push(Ins.El { name: name.clone(), attrs: attrs.clone(), kids: k, raw, sole })
             },
             .Text { parts } => {
-                let lead_ws = parts.len() > 0 && parts[0] is .Lit { text: t0 } && t0.len() > 0 && is_ws(t0.byte(0))
+                let lead_ws = parts.len() > 0 && parts[0] is .Lit { text: t0 } && t0.len() > 0 && std.text.is_ascii_space(t0.byte(0))
                 code.push(Ins.TBegin { lead_ws })
                 for p in parts {
                     match p {
@@ -531,7 +529,7 @@ priv fn step(d: whatwg.Doc, progs: Vec<Vec<Ins>>, code: Vec<Ins>, items: Vec<u64
             if ii >= items.len() || d.nodes[items[ii]].kind != .Text { return false }
             if !lead_ws {
                 let text = d.nodes[items[ii]].text
-                while off < text.len() && is_ws(text.byte(off)) { off += 1 }
+                while off < text.len() && std.text.is_ascii_space(text.byte(off)) { off += 1 }
             }
         },
         .TLit { text } => {
@@ -802,8 +800,6 @@ priv fn lens_kebab(name: str) -> str {
 
 /// Text from a page, as markup: escaped, so it shows as it read.
 pub fn whatwg.safe_text(s: str) -> html.Html { html.Html.raw_trusted(html.escape_text(s)) }
-
-pub fn whatwg.vec_new<T>() -> Vec<T> { [] }
 
 pub fn whatwg.vec_with<T>(move v: Vec<T>, move x: T) -> Vec<T> {
     v.push(move x)

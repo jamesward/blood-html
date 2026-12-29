@@ -96,27 +96,11 @@ pub enum whatwg.Loading {
 
 // The writers the generated code calls.
 
-/// Appends markup as it stands: a template's own, checked when the program was compiled.
-pub fn whatwg.put_raw(mut out: std.bytes.Bytes, s: str) { out.push_str(s) }
-
-/// Appends `s` escaped.
-pub fn whatwg.put_text(mut out: std.bytes.Bytes, s: str) { html.escape_text_into(s, mut out) }
-
-pub fn whatwg.put_u64(mut out: std.bytes.Bytes, n: u64) { out.push_u64(n) }
-
-pub fn whatwg.put_i64(mut out: std.bytes.Bytes, n: i64) { out.push_i64(n) }
-
 /// Appends `v` as markup.
 pub fn whatwg.put_safe(mut out: std.bytes.Bytes, v: html.Html) { out.push_str(v.as_str()) }
 
 /// Appends `u` escaped, for an attribute value.
 pub fn whatwg.put_url(mut out: std.bytes.Bytes, u: html.Url) { html.escape_attr_into(u.as_str(), mut out) }
-
-/// How many items `v` holds, for a template's `{{#each}}`.
-pub fn whatwg.count<T>(v: Vec<T>) -> u64 { v.len() }
-
-/// Whether `o` holds a value, for a template's `{{#if}}`.
-pub fn whatwg.is_some<T>(o: Option<T>) -> bool { o.is_some() }
 
 /// The value in `o`, for a template's `{{#if o as v}}`, which reads it only when there is one.
 pub fn whatwg.unwrap_some<T: std.Clone>(o: Option<T>) -> T {

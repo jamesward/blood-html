@@ -41,7 +41,7 @@ pub struct whatwg.ExtractAttrs {
 }
 
 /// A struct read from a document.
-@deriver(whatwg.derive_extract, attrs: whatwg.ExtractAttrs, uses: [whatwg.ex_nodes, whatwg.ex_texts, whatwg.ex_attrs, whatwg.ex_urls, whatwg.ex_u64s, whatwg.ex_i64s, whatwg.ex_has, whatwg.ex_any, whatwg.ex_each, whatwg.first, whatwg.first_str, whatwg.is_some, whatwg.unwrap_some, std.Option])
+@deriver(whatwg.derive_extract, attrs: whatwg.ExtractAttrs, uses: [whatwg.ex_nodes, whatwg.ex_texts, whatwg.ex_attrs, whatwg.ex_urls, whatwg.ex_u64s, whatwg.ex_i64s, whatwg.ex_has, whatwg.ex_any, whatwg.ex_each, std.Vec.get_cloned, whatwg.first_str, std.Option.is_some, whatwg.unwrap_some, std.Option])
 pub trait whatwg.Extract {
     /// Reads `Self` at node `node` of `doc`: `None` when a field that must be there isn't.
     fn extract_at(doc: whatwg.Doc, node: u64) -> Option<Self>
@@ -105,8 +105,6 @@ pub fn whatwg.ex_each<T: whatwg.Extract>(d: whatwg.Doc, nodes: Vec<u64>) -> Vec<
     for n in nodes { if whatwg.Extract.extract_at<T>(d, n) is .Some(v) { out.push(v) } }
     out
 }
-
-pub fn whatwg.first<T: std.Clone>(v: Vec<T>) -> Option<T> { if v.is_empty() { .None } else { .Some(v[0].clone()) } }
 
 /// The first of `v` in lower case and trimmed, or `""`.
 pub fn whatwg.first_str(v: Vec<str>) -> str { if v.is_empty() { "" } else { v[0].trim().lower() } }
@@ -295,9 +293,9 @@ pub fn whatwg.derive_extract(s: std.meta.Schema) -> std.meta.DerivePlan fails { 
         has: std.meta.declared_use(s, "whatwg.ex_has")?,
         any: std.meta.declared_use(s, "whatwg.ex_any")?,
         each: std.meta.declared_use(s, "whatwg.ex_each")?,
-        first: std.meta.declared_use(s, "whatwg.first")?,
+        first: std.meta.declared_use(s, "std.Vec.get_cloned")?,
         first_str: std.meta.declared_use(s, "whatwg.first_str")?,
-        is_some: std.meta.declared_use(s, "whatwg.is_some")?,
+        is_some: std.meta.declared_use(s, "std.Option.is_some")?,
         unwrap: std.meta.declared_use(s, "whatwg.unwrap_some")?,
         option: std.meta.declared_use(s, "std.Option")?,
     }
@@ -386,7 +384,7 @@ pub fn whatwg.derive_extract(s: std.meta.Schema) -> std.meta.DerivePlan fails { 
         }
         // A Vec is every value; an Option or one value is the first.
         let is_list = arity == .Many
-        let done = if is_list || (want is .Bool) || (want is .Enum { .. }) { value } else { let g = u.first; quote { $g($value) } }
+        let done = if is_list || (want is .Bool) || (want is .Enum { .. }) { value } else { let g = u.first; quote { $g($value, 0u64) } }
         let required = arity == .One && !(want is .Bool)
         let ty = if required || (arity == .One && (want is .Enum { .. })) {
             std.meta.push_ty(mut b, std.meta.TyNode.Named { def: u.option, args: [inner] })

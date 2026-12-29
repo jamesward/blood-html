@@ -22,7 +22,7 @@ priv fn xschema(ty: u64, select: str, attr: str) -> std.meta.Schema {
         xinfo("Dir", "test.Dir", .Enum { linear: false, variants: [std.meta.Variant { name: "Ltr", fields: [], attrs: [] }, std.meta.Variant { name: "Rtl", fields: [], attrs: [] }, std.meta.Variant { name: "Sideways", fields: [], attrs: [] }] }),
     ]
     let uses: Vec<std.meta.Def> = []
-    for h in ["whatwg.ex_nodes", "whatwg.ex_texts", "whatwg.ex_attrs", "whatwg.ex_urls", "whatwg.ex_u64s", "whatwg.ex_i64s", "whatwg.ex_has", "whatwg.ex_any", "whatwg.ex_each", "whatwg.first", "whatwg.first_str", "whatwg.is_some", "whatwg.unwrap_some"] {
+    for h in ["whatwg.ex_nodes", "whatwg.ex_texts", "whatwg.ex_attrs", "whatwg.ex_urls", "whatwg.ex_u64s", "whatwg.ex_i64s", "whatwg.ex_has", "whatwg.ex_any", "whatwg.ex_each", "std.Vec.get_cloned", "whatwg.first_str", "std.Option.is_some", "whatwg.unwrap_some"] {
         uses.push(std.meta.Def { id: defs.len() })
         defs.push(xinfo(h, h, .Other))
     }

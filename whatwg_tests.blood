@@ -45,26 +45,31 @@ test "text: truncated markup ends the text without failing" {
     assert whatwg.text("a <script>never closed") == "a"
 }
 
-test "decode: named, numeric and legacy references" {
-    assert whatwg.decode("&amp; &lt;&gt; &quot;&apos; &copy; &mdash;") == "& <> \"' \u{a9} \u{2014}"
-    assert whatwg.decode("&#65;&#x42;&#X43;&#x1F600;") == "ABC\u{1f600}"
-    assert whatwg.decode("&#128; &#x9F;") == "\u{20ac} \u{178}"
-    assert whatwg.decode("&#0; &#xD800; &#x110000;") == "\u{fffd} \u{fffd} \u{fffd}"
+test "references: text decodes them as pkg/html does, named, numeric and legacy" {
+    assert whatwg.text("<p>&copy 2026 &#128; AT&T &NotEqualTilde;</p>") == "\u{a9} 2026 \u{20ac} AT&T \u{2242}\u{338}"
+    assert html.decode_entities("&amp; &lt;&gt; &quot;&apos; &copy; &mdash;") == "& <> \"' \u{a9} \u{2014}"
+    assert html.decode_entities("&#65;&#x42;&#X43;&#x1F600;") == "ABC\u{1f600}"
+    assert html.decode_entities("&#128; &#x9F;") == "\u{20ac} \u{178}"
+    assert html.decode_entities("&#0; &#xD800; &#x110000;") == "\u{fffd} \u{fffd} \u{fffd}"
     // A name without its `;`, as old documents write them.
-    assert whatwg.decode("&copy 2026 &ampx AT&T &notit;") == "\u{a9} 2026 &x AT&T \u{ac}it;"
-    assert whatwg.decode("&NotAnEntity; &;") == "&NotAnEntity; &;"
+    assert html.decode_entities("&copy 2026 &ampx AT&T &notit;") == "\u{a9} 2026 &x AT&T \u{ac}it;"
+    assert html.decode_entities("&NotAnEntity; &;") == "&NotAnEntity; &;"
     // Two code points, from the WHATWG list.
-    assert whatwg.decode("&NotEqualTilde;") == "\u{2242}\u{338}"
+    assert html.decode_entities("&NotEqualTilde;") == "\u{2242}\u{338}"
     // Names are case-sensitive.
-    assert whatwg.decode("&Amp; &zwnj;") == "&Amp; \u{200c}"
-    assert whatwg.code_point(0x80) == "\u{20ac}" && whatwg.code_point(0x41) == "A"
+    assert html.decode_entities("&Amp; &zwnj;") == "&Amp; \u{200c}"
+    assert html.decode_entities("&#128;") == "\u{20ac}" && html.decode_entities("&#65;") == "A"
 }
 
-test "decode_attr: a legacy reference before a letter, digit or `=` stays" {
-    assert whatwg.decode_attr("/x?a=1&copy=2&amp;b") == "/x?a=1&copy=2&b"
-    assert whatwg.decode_attr("&copy;2026") == "\u{a9}2026"
-    assert whatwg.decode_attr("&copy 2026") == "\u{a9} 2026"
-    assert whatwg.decode("/x?a=1&copy=2") == "/x?a=1\u{a9}=2"
+test "references in attributes: a legacy reference before a letter, digit or `=` stays" {
+    assert whatwg.tags("<a href=\"/x?a=1&copy=2&amp;b\">", "a")[0].attr("href") == .Some("/x?a=1&copy=2&b")
+    let d = whatwg.parse("<a title=\"&copy 2026\" href=\"?a=1&copy=2\">")
+    let a = d.select_first("a") ?? return assert false
+    assert d.attr(a, "title") == .Some("\u{a9} 2026") && d.attr(a, "href") == .Some("?a=1&copy=2")
+    assert html.decode_entities_in("/x?a=1&copy=2&amp;b", .Attribute) == "/x?a=1&copy=2&b"
+    assert html.decode_entities_in("&copy;2026", .Attribute) == "\u{a9}2026"
+    assert html.decode_entities_in("&copy 2026", .Attribute) == "\u{a9} 2026"
+    assert html.decode_entities("/x?a=1&copy=2") == "/x?a=1\u{a9}=2"
 }
 
 test "tags: start tags with their attributes, outside comments and scripts" {

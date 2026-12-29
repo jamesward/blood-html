@@ -1,6 +1,6 @@
-/// Reading markup: what a `<` starts (`whatwg.markup_at`), character references (`whatwg.decode`,
-/// `whatwg.decode_attr`), whitespace (`whatwg.collapse`), and start tags with their
-/// attributes (`whatwg.tags`). `whatwg.parse` builds a tree from these.
+/// Reading markup: what a `<` starts (`whatwg.markup_at`), whitespace (`whatwg.collapse`), and
+/// start tags with their attributes, values decoded by Blood's `html.decode_entities_in`
+/// (`whatwg.tags`). `whatwg.parse` builds a tree from these.
 namespace whatwg
 
 
@@ -39,7 +39,7 @@ pub fn whatwg.markup_at(doc: str, at: u64) -> whatwg.Markup {
     }
     let closing = c == '/'
     let start = if closing { at + 2 } else { at + 1 }
-    if start >= n || !whatwg.is_alpha(doc.byte(start)) {
+    if start >= n || !std.text.is_ascii_alpha(doc.byte(start)) {
         // `</>` is dropped; `</ ...>` is a bogus comment; a `<` before anything else is text.
         if closing {
             let gt = (try doc[at..n].find(">")).ok()
@@ -80,10 +80,6 @@ pub fn whatwg.tag_end(doc: str, from: u64) -> u64 {
     n
 }
 
-priv fn whatwg.is_alpha(b: u8) -> bool { (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') }
-
-priv fn whatwg.is_alnum(b: u8) -> bool { whatwg.is_alpha(b) || (b >= '0' && b <= '9') }
-
 /// Elements whose contents are never text, such as scripts and styles. A `<template>`'s
 /// contents are text, as jsoup reads them.
 priv fn whatwg.raw_text(name: str) -> bool {
@@ -100,7 +96,7 @@ priv fn whatwg.close_tag_start(doc: str, from: u64, name: str) -> u64 {
         let found = (try lower[off..lower.len()].find(pat)).ok() ?? return n
         let at = from + off + found
         let next = at + pat.len()
-        if next >= n || !whatwg.is_alnum(doc.byte(next)) { return at }
+        if next >= n || !std.text.is_ascii_alnum(doc.byte(next)) { return at }
         off = off + found + pat.len()
     }
 }
@@ -116,7 +112,7 @@ priv fn whatwg.close_tag_end(doc: str, from: u64, name: str) -> u64 {
         let at = from + off + found
         let next = at + pat.len()
         // `</scriptx` doesn't close `<script>`.
-        if next >= n || !whatwg.is_alnum(doc.byte(next)) { return whatwg.tag_end(doc, next) }
+        if next >= n || !std.text.is_ascii_alnum(doc.byte(next)) { return whatwg.tag_end(doc, next) }
         off = off + found + pat.len()
     }
 }
@@ -186,22 +182,6 @@ priv fn whatwg.trim_spaces(text: str) -> str {
     while e > s && whatwg.space_before(text, e) { e -= if text.byte(e - 1) == 0xa0 { 2 } else { 1 } }
     text[s..e].clone()
 }
-
-/// `text` with its character references decoded, as in a document's text.
-pub fn whatwg.decode(text: str) -> str from {} {
-    let out = std.bytes.Bytes.new()
-    html.decode_entities_into(text, .Data, mut out)
-    out.into_str_lossy()
-}
-
-/// `value` with its character references decoded, as in an attribute value: a reference
-/// written without its `;` and followed by a letter, digit or `=` stays as it is
-/// (`?a=1&copy=2`).
-pub fn whatwg.decode_attr(value: str) -> str from {} { html.decode_entities_in(value, .Attribute) }
-
-/// The text of numeric reference `v`, as HTML reads it: zero, a surrogate or past U+10FFFF is
-/// U+FFFD, and the C1 controls 0x80 to 0x9F are read as Windows-1252.
-pub fn whatwg.code_point(v: u64) -> str { html.decode_entities("&#${v};") }
 
 /// A start tag: its name (lower case) and its attributes in order, names lower case and values
 /// decoded. A repeated attribute keeps its first value, as HTML does.
@@ -275,11 +255,11 @@ priv fn whatwg.attrs_of_case(doc: str, from: u64, end: u64) -> Vec<(str, str)> {
                 let ve = vs
                 while ve < stop && doc.byte(ve) != q { ve += 1 }
                 i = if ve < stop { ve + 1 } else { ve }
-                whatwg.decode_attr(doc[vs..ve].clone())
+                html.decode_entities_in(doc[vs..ve].clone(), .Attribute)
             } else {
                 let vs = i
                 while i < stop && !(doc.byte(i) == ' ' || doc.byte(i) == '\t' || doc.byte(i) == '\n' || doc.byte(i) == '\r') { i += 1 }
-                whatwg.decode_attr(doc[vs..i].clone())
+                html.decode_entities_in(doc[vs..i].clone(), .Attribute)
             }
         } else { "" }
         if key.is_empty() { continue }
