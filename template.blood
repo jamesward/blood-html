@@ -42,28 +42,28 @@ pub struct whatwg.TemplateAttrs {
 }
 
 /// A template of flow content.
-@deriver(whatwg.derive_template, attrs: whatwg.TemplateAttrs, uses: [whatwg.put_raw, whatwg.put_text, whatwg.put_u64, whatwg.put_i64, whatwg.put_safe, whatwg.put_url, whatwg.count, whatwg.put_template, whatwg.put_inline, whatwg.put_item, std.bytes.Bytes, whatwg.is_some, whatwg.unwrap_some, whatwg.Lens, whatwg.lens_read, whatwg.LensSpec, whatwg.spec_new, whatwg.spec_with, whatwg.k_field, whatwg.k_some, whatwg.k_item, whatwg.cap_or_empty, whatwg.cap_flag, whatwg.cap_bool, whatwg.cap_count, whatwg.cap_enum, whatwg.url_or_empty, whatwg.u64_or_zero, whatwg.i64_or_zero, whatwg.safe_text, whatwg.vec_new, whatwg.vec_with, std.Option, whatwg.Extract], outputs: ["default", "impl whatwg.Lens for {T}", "impl whatwg.Extract for {T}"])
+@deriver(whatwg.derive_template, attrs: whatwg.TemplateAttrs, uses: [std.bytes.Bytes.push_str, html.escape_text_into, std.bytes.Bytes.push_u64, std.bytes.Bytes.push_i64, whatwg.put_safe, whatwg.put_url, std.Vec.len, whatwg.put_template, whatwg.put_inline, whatwg.put_item, std.bytes.Bytes, std.Option.is_some, whatwg.unwrap_some, whatwg.Lens, whatwg.lens_read, whatwg.LensSpec, whatwg.spec_new, whatwg.spec_with, whatwg.k_field, whatwg.k_some, whatwg.k_item, whatwg.cap_or_empty, whatwg.cap_flag, whatwg.cap_bool, whatwg.cap_count, whatwg.cap_enum, whatwg.url_or_empty, whatwg.u64_or_zero, whatwg.i64_or_zero, whatwg.safe_text, std.Vec.new, whatwg.vec_with, std.Option, whatwg.Extract], outputs: ["default", "impl whatwg.Lens for {T}", "impl whatwg.Extract for {T}"])
 pub trait whatwg.Template {
     /// Appends the template, filled from `v`.
     fn render(v: Self, mut out: std.bytes.Bytes)
 }
 
 /// A template of phrasing content.
-@deriver(whatwg.derive_template, attrs: whatwg.TemplateAttrs, uses: [whatwg.put_raw, whatwg.put_text, whatwg.put_u64, whatwg.put_i64, whatwg.put_safe, whatwg.put_url, whatwg.count, whatwg.put_template, whatwg.put_inline, whatwg.put_item, std.bytes.Bytes, whatwg.is_some, whatwg.unwrap_some, whatwg.Lens, whatwg.lens_read, whatwg.LensSpec, whatwg.spec_new, whatwg.spec_with, whatwg.k_field, whatwg.k_some, whatwg.k_item, whatwg.cap_or_empty, whatwg.cap_flag, whatwg.cap_bool, whatwg.cap_count, whatwg.cap_enum, whatwg.url_or_empty, whatwg.u64_or_zero, whatwg.i64_or_zero, whatwg.safe_text, whatwg.vec_new, whatwg.vec_with, std.Option, whatwg.Extract, whatwg.Template], outputs: ["default", "impl whatwg.Template for {T}", "impl whatwg.Lens for {T}", "impl whatwg.Extract for {T}"])
+@deriver(whatwg.derive_template, attrs: whatwg.TemplateAttrs, uses: [std.bytes.Bytes.push_str, html.escape_text_into, std.bytes.Bytes.push_u64, std.bytes.Bytes.push_i64, whatwg.put_safe, whatwg.put_url, std.Vec.len, whatwg.put_template, whatwg.put_inline, whatwg.put_item, std.bytes.Bytes, std.Option.is_some, whatwg.unwrap_some, whatwg.Lens, whatwg.lens_read, whatwg.LensSpec, whatwg.spec_new, whatwg.spec_with, whatwg.k_field, whatwg.k_some, whatwg.k_item, whatwg.cap_or_empty, whatwg.cap_flag, whatwg.cap_bool, whatwg.cap_count, whatwg.cap_enum, whatwg.url_or_empty, whatwg.u64_or_zero, whatwg.i64_or_zero, whatwg.safe_text, std.Vec.new, whatwg.vec_with, std.Option, whatwg.Extract, whatwg.Template], outputs: ["default", "impl whatwg.Template for {T}", "impl whatwg.Lens for {T}", "impl whatwg.Extract for {T}"])
 pub trait whatwg.Inline {
     /// Appends the template, filled from `v`.
     fn render_inline(v: Self, mut out: std.bytes.Bytes)
 }
 
 /// A template of list items: what a `ul` or `ol` holds.
-@deriver(whatwg.derive_template, attrs: whatwg.TemplateAttrs, uses: [whatwg.put_raw, whatwg.put_text, whatwg.put_u64, whatwg.put_i64, whatwg.put_safe, whatwg.put_url, whatwg.count, whatwg.put_template, whatwg.put_inline, whatwg.put_item, std.bytes.Bytes, whatwg.is_some, whatwg.unwrap_some, whatwg.Lens, whatwg.lens_read, whatwg.LensSpec, whatwg.spec_new, whatwg.spec_with, whatwg.k_field, whatwg.k_some, whatwg.k_item, whatwg.cap_or_empty, whatwg.cap_flag, whatwg.cap_bool, whatwg.cap_count, whatwg.cap_enum, whatwg.url_or_empty, whatwg.u64_or_zero, whatwg.i64_or_zero, whatwg.safe_text, whatwg.vec_new, whatwg.vec_with, std.Option, whatwg.Extract], outputs: ["default", "impl whatwg.Lens for {T}", "impl whatwg.Extract for {T}"])
+@deriver(whatwg.derive_template, attrs: whatwg.TemplateAttrs, uses: [std.bytes.Bytes.push_str, html.escape_text_into, std.bytes.Bytes.push_u64, std.bytes.Bytes.push_i64, whatwg.put_safe, whatwg.put_url, std.Vec.len, whatwg.put_template, whatwg.put_inline, whatwg.put_item, std.bytes.Bytes, std.Option.is_some, whatwg.unwrap_some, whatwg.Lens, whatwg.lens_read, whatwg.LensSpec, whatwg.spec_new, whatwg.spec_with, whatwg.k_field, whatwg.k_some, whatwg.k_item, whatwg.cap_or_empty, whatwg.cap_flag, whatwg.cap_bool, whatwg.cap_count, whatwg.cap_enum, whatwg.url_or_empty, whatwg.u64_or_zero, whatwg.i64_or_zero, whatwg.safe_text, std.Vec.new, whatwg.vec_with, std.Option, whatwg.Extract], outputs: ["default", "impl whatwg.Lens for {T}", "impl whatwg.Extract for {T}"])
 pub trait whatwg.Item {
     /// Appends the items, filled from `v`.
     fn render_items(v: Self, mut out: std.bytes.Bytes)
 }
 
 /// A template of a whole page.
-@deriver(whatwg.derive_template, attrs: whatwg.TemplateAttrs, uses: [whatwg.put_raw, whatwg.put_text, whatwg.put_u64, whatwg.put_i64, whatwg.put_safe, whatwg.put_url, whatwg.count, whatwg.put_template, whatwg.put_inline, whatwg.put_item, std.bytes.Bytes, whatwg.is_some, whatwg.unwrap_some, whatwg.Lens, whatwg.lens_read, whatwg.LensSpec, whatwg.spec_new, whatwg.spec_with, whatwg.k_field, whatwg.k_some, whatwg.k_item, whatwg.cap_or_empty, whatwg.cap_flag, whatwg.cap_bool, whatwg.cap_count, whatwg.cap_enum, whatwg.url_or_empty, whatwg.u64_or_zero, whatwg.i64_or_zero, whatwg.safe_text, whatwg.vec_new, whatwg.vec_with, std.Option, whatwg.Extract], outputs: ["default", "impl whatwg.Lens for {T}", "impl whatwg.Extract for {T}"])
+@deriver(whatwg.derive_template, attrs: whatwg.TemplateAttrs, uses: [std.bytes.Bytes.push_str, html.escape_text_into, std.bytes.Bytes.push_u64, std.bytes.Bytes.push_i64, whatwg.put_safe, whatwg.put_url, std.Vec.len, whatwg.put_template, whatwg.put_inline, whatwg.put_item, std.bytes.Bytes, std.Option.is_some, whatwg.unwrap_some, whatwg.Lens, whatwg.lens_read, whatwg.LensSpec, whatwg.spec_new, whatwg.spec_with, whatwg.k_field, whatwg.k_some, whatwg.k_item, whatwg.cap_or_empty, whatwg.cap_flag, whatwg.cap_bool, whatwg.cap_count, whatwg.cap_enum, whatwg.url_or_empty, whatwg.u64_or_zero, whatwg.i64_or_zero, whatwg.safe_text, std.Vec.new, whatwg.vec_with, std.Option, whatwg.Extract], outputs: ["default", "impl whatwg.Lens for {T}", "impl whatwg.Extract for {T}"])
 pub trait whatwg.Document {
     /// Appends the page, filled from `v`.
     fn render_page(v: Self, mut out: std.bytes.Bytes)
@@ -160,18 +160,11 @@ priv fn find_ci(src: str, needle: str, from: u64) -> Option<u64> {
     let m = needle.len()
     let k = from
     while k + m <= src.len() {
-        let hit = for i in 0..m {
-            let b = src.byte(k + i)
-            let lower = if b >= 'A' && b <= 'Z' { b + 32 } else { b }
-            if lower != needle.byte(i) { break false }
-        } else { true }
-        if hit { return .Some(k) }
+        if std.bytes.eq_ignore_ascii_case(src, k, k + m, needle) { return .Some(k) }
         k += 1
     }
     .None
 }
-
-priv fn is_space(b: u8) -> bool { b == ' ' || b == '\n' || b == '\t' || b == '\r' || b == 0x0c }
 
 /// `text` split into literal runs and `{{path}}` holes.
 priv fn parts_of(text: str, line: u64) -> Vec<Part> fails { std.meta.Refused } {
@@ -330,7 +323,7 @@ priv fn scan(src: str) -> Vec<Located> fails { std.meta.Refused } {
 priv fn scan_start(src: str, at: u64, line: u64) -> (Tok, u64) fails { std.meta.Refused } {
     let n = src.len()
     let j = at + 1
-    while j < n && !is_space(src.byte(j)) && src.byte(j) != '>' && src.byte(j) != '/' { j += 1 }
+    while j < n && !std.text.is_ascii_space(src.byte(j)) && src.byte(j) != '>' && src.byte(j) != '/' { j += 1 }
     let orig = src[at + 1..j].clone()
     let name = orig.lower()
     if !is_name(orig, false) { fail refuse(line, "`<${orig}` isn't an element: write `&lt;` for a `<` in text") }
@@ -338,7 +331,7 @@ priv fn scan_start(src: str, at: u64, line: u64) -> (Tok, u64) fails { std.meta.
     let holes = false
     let self_closing = false
     loop {
-        while j < n && is_space(src.byte(j)) { j += 1 }
+        while j < n && std.text.is_ascii_space(src.byte(j)) { j += 1 }
         if j >= n { fail refuse(line, "<${name}> isn't closed with `>`") }
         if src.byte(j) == '>' { j += 1; break }
         if src.byte(j) == '/' && j + 1 < n && src.byte(j + 1) == '>' {
@@ -348,14 +341,14 @@ priv fn scan_start(src: str, at: u64, line: u64) -> (Tok, u64) fails { std.meta.
         }
         if src.byte(j) == '{' { fail refuse(line, "a `{{...}}` can't name an attribute; put it in a value: `name=\"{{...}}\"`") }
         let k = j
-        while k < n && !is_space(src.byte(k)) && src.byte(k) != '=' && src.byte(k) != '>' && src.byte(k) != '/' { k += 1 }
+        while k < n && !std.text.is_ascii_space(src.byte(k)) && src.byte(k) != '=' && src.byte(k) != '>' && src.byte(k) != '/' { k += 1 }
         let aname = src[j..k].clone()
         if !is_name(aname, true) { fail refuse(line, "<${name}>: `${aname}` isn't an attribute name") }
         j = k
-        while j < n && is_space(src.byte(j)) { j += 1 }
+        while j < n && std.text.is_ascii_space(src.byte(j)) { j += 1 }
         if j < n && src.byte(j) == '=' {
             j += 1
-            while j < n && is_space(src.byte(j)) { j += 1 }
+            while j < n && std.text.is_ascii_space(src.byte(j)) { j += 1 }
             if j >= n || !(src.byte(j) == '"' || src.byte(j) == '\'') { fail refuse(line, "<${name} ${aname}=...>: quote the value") }
             let q = src.byte(j)
             let close = loop (m: u64 = j + 1) {
@@ -775,9 +768,9 @@ priv fn check_foreign_attrs(name: str, attrs: Vec<TAttr>, e: whatwg.Element, lin
         if link && math { fail refuse(line, "<${name} ${a.name}>: MathML links aren't written") }
         let .Some(parts) = a.value else { continue }
         let has_hole = for p in parts { if p is .Hole { .. } { break true } } else { false }
-        if link && !has_hole && !is_written_url(whatwg.decode_attr(literal_of(parts))) { fail refuse(line, "<${name} ${a.name}=\"${literal_of(parts)}\">: a URL must be relative, http, https, mailto or tel") }
+        if link && !has_hole && !is_written_url(html.decode_entities_in(literal_of(parts), .Attribute)) { fail refuse(line, "<${name} ${a.name}=\"${literal_of(parts)}\">: a URL must be relative, http, https, mailto or tel") }
         let allowed = for (n, vs) in e.values { if n == lower { break vs.clone() } } else { Vec<str>.new() }
-        if !allowed.is_empty() && !has_hole && !allowed.contains(whatwg.decode_attr(literal_of(parts)).lower()) {
+        if !allowed.is_empty() && !has_hole && !allowed.contains(html.decode_entities_in(literal_of(parts), .Attribute).lower()) {
             fail refuse(line, "<${name} ${a.name}=\"${literal_of(parts)}\">: `${a.name}` is one of ${std.text.join(allowed, ", ")}")
         }
     }
@@ -794,7 +787,7 @@ priv fn check_ids(frames: Vec<Frame>, mut ids: std.BTreeMap<str, str>, mut hole_
             hole_ids = true
             continue
         }
-        let id = whatwg.decode_attr(literal_of(parts))
+        let id = html.decode_entities_in(literal_of(parts), .Attribute)
         if in_each(frames) { fail refuse(line, "<${name} id=\"${id}\"> is inside a `{{#each}}`, where it would repeat: make the id a `{{...}}`") }
         if id.is_empty() || id.contains(" ") { fail refuse(line, "<${name} id=\"${id}\">: an id is one word") }
         if ids.contains(id) { fail refuse(line, "id `${id}` is given twice") }
@@ -818,7 +811,7 @@ priv fn content_hole(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer,
     }
     if !whatwg.holds_text(holds) { fail refuse(line, "`{{${path}}}` stands where only elements may (it holds ${holds_name(holds)}); a template of list items (whatwg.Item) may stand in a list") }
     let call = match kind_of(s, ty) {
-        .Str => { let f = u.text; quote { $f(mut $out, $e) } },
+        .Str => { let f = u.text; quote { $f($e, mut $out) } },
         .Unsigned => { let f = u.u64; quote { $f(mut $out, $e) } },
         .Signed => { let f = u.i64; quote { $f(mut $out, $e) } },
         .Safe if whatwg.holds_flow(holds) || holds == .Phrasing => { let f = u.safe; quote { $f(mut $out, $e) } },
@@ -938,7 +931,7 @@ priv fn start_tag(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer, u:
                         push_stmt(mut b, mut w, u, out, quote { $f(mut $out, $x) })
                     } else {
                         let call = match k {
-                            .Str => { let f = u.text; quote { $f(mut $out, $x) } },
+                            .Str => { let f = u.text; quote { $f($x, mut $out) } },
                             .Unsigned => { let f = u.u64; quote { $f(mut $out, $x) } },
                             .Signed => { let f = u.i64; quote { $f(mut $out, $x) } },
                             other => fail refuse(line, "<${name} ${a.name}=\"{{${path}}}\">: `${path}` is ${kind_name(other)}; an attribute takes text or a number"),
@@ -984,14 +977,14 @@ priv fn check_attrs(name: str, attrs: Vec<TAttr>, e: whatwg.Element, styles: boo
                 let until_found = a.name == "hidden" && text.lower() == "until-found"
                 if is_bool && !has_hole && !until_found && !text.is_empty() { fail refuse(line, "<${name} ${a.name}=\"${text}\">: `${a.name}` is boolean: write it bare, or `${a.name}=\"{{flag}}\"`") }
                 if is_url && !has_hole {
-                    if !is_written_url(whatwg.decode_attr(text)) { fail refuse(line, "<${name} ${a.name}=\"${text}\">: a URL must be relative, http, https, mailto or tel") }
+                    if !is_written_url(html.decode_entities_in(text, .Attribute)) { fail refuse(line, "<${name} ${a.name}=\"${text}\">: a URL must be relative, http, https, mailto or tel") }
                 }
                 if a.name == "srcset" || a.name == "imagesrcset" {
                     if has_hole { fail refuse(line, "<${name} ${a.name}>: a srcset is written out, with no `{{...}}`") }
-                    if !whatwg.is_safe_srcset(whatwg.decode_attr(text)) { fail refuse(line, "<${name} ${a.name}=\"${text}\">: each candidate's URL must be relative, http or https") }
+                    if !whatwg.is_safe_srcset(html.decode_entities_in(text, .Attribute)) { fail refuse(line, "<${name} ${a.name}=\"${text}\">: each candidate's URL must be relative, http or https") }
                 }
                 let allowed = for (n, vs) in e.values { if n == a.name { break vs.clone() } } else { whatwg.global_values(a.name) }
-                if !allowed.is_empty() && !has_hole && !allowed.contains(whatwg.decode_attr(text).lower()) {
+                if !allowed.is_empty() && !has_hole && !allowed.contains(html.decode_entities_in(text, .Attribute).lower()) {
                     fail refuse(line, "<${name} ${a.name}=\"${text}\">: `${a.name}` is one of ${std.text.join(allowed, ", ")}")
                 }
             },
@@ -1351,7 +1344,7 @@ priv fn input_kinds(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, scope:
     for a in attrs {
         if a.name != "type" { continue }
         let .Some(parts) = a.value else { continue }
-        let .Some(path) = only_hole(parts) else { return [whatwg.decode_attr(literal_of(parts)).lower()] }
+        let .Some(path) = only_hole(parts) else { return [html.decode_entities_in(literal_of(parts), .Attribute).lower()] }
         let (_, ty) = resolve(mut b, s, u, scope, v, path, line)?
         let .Enum { variants, .. } = kind_of(s, ty) else { return [] }
         let allowed = for (n, vs) in (whatwg.element("input") ?? whatwg.Element { name: "", place: .Phrasing, holds: .Nothing }).values { if n == "type" { break vs.clone() } } else { Vec<str>.new() }
@@ -1374,7 +1367,7 @@ priv fn roles_of(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, scope: Ve
         if a.name != "role" { continue }
         let .Some(parts) = a.value else { return [] }
         let .Some(path) = only_hole(parts) else {
-            let words = whatwg.decode_attr(literal_of(parts)).split(" ").filter { w => !w.is_empty() }
+            let words = html.decode_entities_in(literal_of(parts), .Attribute).split(" ").filter { w => !w.is_empty() }
             return if words.is_empty() { [] } else { [words[0].clone()] }
         }
         let (_, ty) = resolve(mut b, s, u, scope, v, path, line)?
@@ -1463,12 +1456,12 @@ priv fn check_owned(name: str, roles: Vec<str>, held: Vec<str>, line: u64) fails
 /// `coords`, browsing context names, and a `meta`'s attributes.
 priv fn check_values(name: str, attrs: Vec<TAttr>, line: u64) fails { std.meta.Refused } {
     let shape = ""
-    for a in attrs { if a.name == "shape" && a.value is .Some(parts) { shape = whatwg.decode_attr(literal_of(parts)).lower() } }
+    for a in attrs { if a.name == "shape" && a.value is .Some(parts) { shape = html.decode_entities_in(literal_of(parts), .Attribute).lower() } }
     for a in attrs {
         let .Some(parts) = a.value else { continue }
         let has_hole = for p in parts { if p is .Hole { .. } { break true } } else { false }
         if has_hole { continue }
-        let text = whatwg.decode_attr(literal_of(parts))
+        let text = html.decode_entities_in(literal_of(parts), .Attribute)
         let number = whatwg.number_of(name, a.name)
         if number != .No && !whatwg.is_number(text, number) {
             let what = match number {
@@ -1511,7 +1504,7 @@ priv fn check_values(name: str, attrs: Vec<TAttr>, line: u64) fails { std.meta.R
         let has_content = for a in attrs { if a.name == "content" { break true } } else { false }
         if kinds[0] == "charset" {
             for a in attrs {
-                if a.name == "charset" && a.value is .Some(parts) && whatwg.decode_attr(literal_of(parts)).lower() != "utf-8" { fail refuse(line, "<meta charset>: a page's encoding is `utf-8`") }
+                if a.name == "charset" && a.value is .Some(parts) && html.decode_entities_in(literal_of(parts), .Attribute).lower() != "utf-8" { fail refuse(line, "<meta charset>: a page's encoding is `utf-8`") }
             }
             if has_content { fail refuse(line, "<meta charset> takes no `content`") }
         } else if kinds[0] != "itemprop" && !has_content {
@@ -1531,7 +1524,7 @@ priv fn check_input(attrs: Vec<TAttr>, kinds: Vec<str>, line: u64) fails { std.m
             if syntax.is_empty() || !(a.name == "value" || a.name == "min" || a.name == "max") { continue }
             let .Some(parts) = a.value else { continue }
             if only_hole(parts).is_some() || parts.len() != 1 { continue }
-            let text = whatwg.decode_attr(literal_of(parts))
+            let text = html.decode_entities_in(literal_of(parts), .Attribute)
             if !text.is_empty() && !whatwg.is_input_value(text, syntax) { fail refuse(line, "<input type=\"${kind}\" ${a.name}=\"${text}\">: not a ${syntax}") }
         }
     }
@@ -1573,7 +1566,7 @@ priv fn note_refs(mut refs: Vec<(str, str, str, u64)>, name: str, attrs: Vec<TAt
         let .Some(parts) = a.value else { continue }
         let has_hole = for p in parts { if p is .Hole { .. } { break true } } else { false }
         if has_hole { continue }
-        let text = whatwg.decode_attr(literal_of(parts))
+        let text = html.decode_entities_in(literal_of(parts), .Attribute)
         let is_link = a.name == "href" && (name == "a" || name == "area") && text.starts_with("#")
         if is_link || ref_attr(a.name).is_some() { refs.push((a.name.clone(), text, name.clone(), line)) }
     }
@@ -1660,17 +1653,17 @@ priv fn derive_plan(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.
     let trait_path = std.meta.def_info(s, s.trait_def).path
     let root = if trait_path == "whatwg.Inline" { whatwg.Holds.Phrasing } else if trait_path == "whatwg.Document" { whatwg.Holds.Html } else if trait_path == "whatwg.Item" { whatwg.Holds.List } else { whatwg.Holds.Flow }
     let u = Uses {
-        raw: std.meta.declared_use(s, "whatwg.put_raw")?,
-        text: std.meta.declared_use(s, "whatwg.put_text")?,
-        u64: std.meta.declared_use(s, "whatwg.put_u64")?,
-        i64: std.meta.declared_use(s, "whatwg.put_i64")?,
+        raw: std.meta.declared_use(s, "std.bytes.Bytes.push_str")?,
+        text: std.meta.declared_use(s, "html.escape_text_into")?,
+        u64: std.meta.declared_use(s, "std.bytes.Bytes.push_u64")?,
+        i64: std.meta.declared_use(s, "std.bytes.Bytes.push_i64")?,
         safe: std.meta.declared_use(s, "whatwg.put_safe")?,
         url: std.meta.declared_use(s, "whatwg.put_url")?,
-        count: std.meta.declared_use(s, "whatwg.count")?,
+        count: std.meta.declared_use(s, "std.Vec.len")?,
         template: std.meta.declared_use(s, "whatwg.put_template")?,
         inline: std.meta.declared_use(s, "whatwg.put_inline")?,
         item: std.meta.declared_use(s, "whatwg.put_item")?,
-        is_some: std.meta.declared_use(s, "whatwg.is_some")?,
+        is_some: std.meta.declared_use(s, "std.Option.is_some")?,
         unwrap_some: std.meta.declared_use(s, "whatwg.unwrap_some")?,
     }
     let trimmed = src.trim()
@@ -1774,7 +1767,7 @@ priv fn lens_value(mut b: std.meta.Builder, s: std.meta.Schema, ty: std.meta.Ty,
             let count = std.meta.declared_use(s, "whatwg.cap_count")?
             let ki = std.meta.declared_use(s, "whatwg.k_item")?
             let with = std.meta.declared_use(s, "whatwg.vec_with")?
-            let new = std.meta.declared_use(s, "whatwg.vec_new")?
+            let new = std.meta.declared_use(s, "std.Vec.new")?
             let i_name = "html_li${depth}"
             let a_name = "html_la${depth}"
             let i = std.meta.local(mut b, i_name)
@@ -1802,7 +1795,7 @@ priv fn lens_value(mut b: std.meta.Builder, s: std.meta.Schema, ty: std.meta.Ty,
             if variants.is_empty() { fail std.meta.Refused { field: "", reason: "an enum with no variants can't be read back" } }
             let f = std.meta.declared_use(s, "whatwg.cap_enum")?
             let with = std.meta.declared_use(s, "whatwg.vec_with")?
-            let new = std.meta.declared_use(s, "whatwg.vec_new")?
+            let new = std.meta.declared_use(s, "std.Vec.new")?
             let names = quote { $new() }
             for vn in variants {
                 let n = vn

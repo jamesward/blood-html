@@ -482,7 +482,7 @@ priv fn parse_doc(input: str, markers: bool) -> whatwg.Doc {
             i = at + 1
             continue
         }
-        if at > text_start { add_text(mut t, whatwg.decode(src[text_start..at].clone())) }
+        if at > text_start { add_text(mut t, html.decode_entities(src[text_start..at].clone())) }
         match m {
             .Comment { end } => {
                 let body = src[at..end]
@@ -511,8 +511,8 @@ priv fn parse_doc(input: str, markers: bool) -> whatwg.Doc {
                     let is_rc = !foreign_ctx && (name == "textarea" || name == "title")
                     if is_raw || is_rc {
                         let close = close_tag_start(src, end, name)
-                        let body = src[end..close]
-                        let text = if is_rc { whatwg.decode(body) } else { body.clone() }
+                        let body = src[end..close].clone()
+                        let text = if is_rc { html.decode_entities(body) } else { body }
                         // A newline right after `<textarea>` isn't part of it.
                         let text2 = if name == "textarea" && text.starts_with("\n") { text[1..text.len()].clone() } else { text }
                         if !text2.is_empty() {
@@ -530,7 +530,7 @@ priv fn parse_doc(input: str, markers: bool) -> whatwg.Doc {
         }
         text_start = i
     }
-    if n > text_start { add_text(mut t, whatwg.decode(src[text_start..n])) }
+    if n > text_start { add_text(mut t, html.decode_entities(src[text_start..n].clone())) }
     let _ = ensure_body(mut t)
     indexed(whatwg.Doc { nodes: std.mem.take(mut t.nodes) })
 }

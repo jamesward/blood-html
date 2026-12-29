@@ -10,8 +10,8 @@ test "readme: text and tags" {
     let feeds = links.filter { l => l.attr("rel") == .Some("alternate") }
     assert feeds.len() == 1
     assert feeds[0].attr("href") == .Some("/feed.xml")
-    assert whatwg.decode_attr("?a=1&copy=2") == "?a=1&copy=2"
-    assert whatwg.decode("&#128;") == "\u{20ac}"
+    assert html.decode_entities_in("?a=1&copy=2", .Attribute) == "?a=1&copy=2"
+    assert html.decode_entities("&#128;") == "\u{20ac}"
 }
 
 test "readme: parse" {

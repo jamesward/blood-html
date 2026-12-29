@@ -8,7 +8,7 @@ Follow the `zen-of-projects` Skill (its "Blood Projects" section); this file rec
 
 ## Layout
 
-- `whatwg.blood`: reading markup: `markup_at`, references (`decode`, `decode_attr` and `code_point`, over Blood's own `pkg/html`), `whatwg.tags`.
+- `whatwg.blood`: reading markup: `markup_at`, `collapse`, `whatwg.tags` (references are decoded by Blood's own `pkg/html`).
 - `parse.blood`: `whatwg.parse`, the tree (`whatwg.Doc`), built by HTML's tree construction rules as far as `spec.blood` goes.
 - `text.blood`: `whatwg.text` and `whatwg.line`: HTML's `innerText`, blocks and inline elements from `spec.blood`.
 - `write.blood`: joining URLs, and the writers templates' generated code calls, over `pkg/html`.
@@ -33,6 +33,17 @@ Follow the `zen-of-projects` Skill (its "Blood Projects" section); this file rec
 - A template must read back what it renders: a new template feature comes with its lens and a round trip in `lens_tests.blood`.
 - A template rule is tested in `template_refusal_tests.blood` with the message it gives.
 - Keep `blood lint` free of findings in this package.
+
+## Exceptions
+
+What stays ours where Blood's `std` or `pkg/html` comes close (compared with Blood 0.0.26's `std.sig` and `pkg.sig`):
+
+- `whatwg.collapse` and the `space_at`/`trim_spaces` helpers: `std.text.trim` and `std.text.is_ascii_space` don't count U+00A0, which `whatwg.text` folds as a space.
+- `whatwg.join_url`: appends relative text to a base (`/app/` and `health`); `std.url.resolve` resolves it, replacing the base's last segment and query.
+- `whatwg.is_relative_url`: neither has a "no scheme" test; `html.is_safe_url` also passes allowlisted schemes.
+- The template's name rule (`is_name` in `template.blood`): stricter than `html.is_valid_attr_name` on purpose (a letter first, then letters, digits, `-`, and `:`/`_` in attributes).
+- Writers the generated code calls that are a composition, not one call in `std` or `pkg/html`: `put_safe`, `put_url`, `safe_text`, `vec_with` (`std.Vec.push` returns nothing), `unwrap_some` (`std.Option.get` fails), `url_or_empty`, `u64_or_zero`, `i64_or_zero`, `first_str`. The ones that are one call (`push_str`, `escape_text_into`, `Vec.len`, `Option.is_some`, `Vec.new`, `Vec.get_cloned`) are named in the derivers' `uses` directly: a package that depends only on `whatwg` runs that code.
+- The parser, selectors, `whatwg.text`, `whatwg.clean`, `whatwg.check` and the lens: no Blood package parses HTML (`pkg/xml` is XML, `pkg/html` writes and escapes).
 
 ## Maintenance routine
 
