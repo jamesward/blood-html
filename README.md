@@ -12,6 +12,8 @@ Blood, no I/O.
 - **Writing:** templates on structs, checked when compiled against the spec and the struct's
   fields, every value escaped; `whatwg.check` holds any markup to the same rules.
 - **Both:** every template is a lens: it reads back the page it renders.
+- **Styling:** stylesheets on structs, checked when compiled against the same spec: their
+  selectors, properties, custom properties and animations.
 
 > Blood is pre-alpha, and so is this library.
 
@@ -424,6 +426,51 @@ page (a `Map`, an enum with payloads) reads as `None`.
 A fragment template reads from what node `node` holds: `whatwg.Extract.extract_at<T>(d, node)`
 (`whatwg.extract` reads a fragment from the body, an `whatwg.Item` from the list it's given).
 
+## Stylesheets
+
+### `@derive(whatwg.Stylesheet)`
+
+CSS on a struct, which the compiler reads and checks, as it does templates:
+
+```blood
+@derive(Copy, whatwg.Stylesheet)
+@whatwg.Stylesheet(src: """
+    :root { --accent: #b52a20 }
+    nav a:hover, .note[hidden] { color: var(--accent) }
+    #status[data-kind=busy] .dot { animation: pulse 1s infinite alternate }
+    @keyframes pulse { to { opacity: .25 } }
+    @media (max-width: 720px) { nav { display: none } }
+    """)
+pub struct readme.Style {}
+
+let css = readme.Style.css()                  // ":root{--accent:#b52a20}nav a:hover,..."
+let classes = whatwg.classes_of<readme.Style>() // ["note", "dot"]
+let ids = whatwg.ids_of<readme.Style>()         // ["status"]
+```
+
+`css()` is the stylesheet without comments, with its spaces collapsed: what a server serves as
+a file of its own (a Content-Security-Policy without `'unsafe-inline'` takes no `<style>`).
+`classes()` and `ids()` are the names its selectors use, so that a program can hold its pages
+to them. The deriver refuses, naming the line:
+
+- a selector naming an element, attribute, value, pseudo-class or pseudo-element that isn't
+  one: `artcle`, `p[href]`, `input[type=bogus]`, `[aria-pressed=maybe]`, `a:hovr`, `p::befor`.
+  Elements are `spec.blood`'s HTML, SVG and MathML ones, and custom elements. An attribute
+  without an element is a global one (`[hidden]`, `[data-kind]`, `[role=group]`); one that's an
+  element's own goes with the element (`input[type=range]`). `:not()`, `:is()`, `:where()` and
+  `:has()` are checked within;
+- a property that isn't one (`colr`), with or without a `-webkit-` or `-moz-` prefix, and one
+  without a value;
+- `var(--name)` of a custom property that no rule sets, unless it gives a fallback
+  (`var(--name, 0)`), and an animation that no `@keyframes` names;
+- a media query that `whatwg.is_media` doesn't read; at-rules but `@media`, `@supports`,
+  `@container`, `@layer`, `@keyframes` and `@font-face` (no `@import`: it'd load more);
+  rules inside rules; braces, strings and comments that aren't closed.
+
+Values aren't checked against their properties. `whatwg.read_sheet(src)` reads a stylesheet
+at run time, by the same rules: a `whatwg.Sheet`, or a `whatwg.BadSheet` with the line and
+the reason.
+
 ## Testing
 
 ```sh
@@ -437,6 +484,7 @@ blood check && blood lint
 | `parse_tests.blood` | The tree: head and body, implied end tags, void elements, raw text, tables, SVG and MathML, queries |
 | `select_tests.blood` | Selectors: types, ids, classes, attributes, combinators, pseudo-classes, what isn't one |
 | `extract_tests.blood`, `extract_refusal_tests.blood` | `@derive(whatwg.Extract)`, and what it refuses (on a schema built in the test) |
+| `stylesheet_tests.blood` | `@derive(whatwg.Stylesheet)` and `whatwg.read_sheet`: the CSS written, the names, and what's refused |
 | `clean_tests.blood` | `whatwg.clean` and policies: what's kept, what goes, where content fits, that the result checks |
 | `check_tests.blood` | `whatwg.check`, `whatwg.check_as` and `d.check()` |
 | `corpus_tests.blood` | `whatwg.text` of each file in `fixtures/corpus` against `fixtures/expected`, its reviewed output |

@@ -1,0 +1,81 @@
+namespace whatwg
+
+@derive(Copy, whatwg.Stylesheet)
+@whatwg.Stylesheet(src: """
+    /* The colours. */
+    :root { --accent: #b52a20; --soft: light-dark(#5a646c, #9aa4ac) }
+    @media (prefers-color-scheme: dark) { :root { --accent: #ff7b6b } }
+
+    nav  a:hover,
+    .note[hidden] { color: var(--accent); font: 15px/1.5 system-ui, sans-serif }
+    input[type=range]::-webkit-slider-thumb { appearance: none }
+    #status[data-kind=busy] .dot { animation: pulse 1s ease-in-out infinite alternate }
+    @keyframes pulse { to { opacity: .25 } }
+    .cards > li:not(.wide, :first-child):has(> img) { margin: 0 !important; width: var(--card-width, 100%) }
+    li:nth-child(2n + 1) { color: var(--soft) }
+    @media (max-width: 720px) {
+      nav { display: none }
+    }
+    svg line { stroke: currentColor }
+    """)
+pub struct whatwg.TestStyle {}
+
+test "stylesheet: the deriver writes the CSS, and the names its selectors use" {
+    let css = whatwg.TestStyle.css()
+    assert css.starts_with(":root{--accent:#b52a20;--soft:light-dark(#5a646c, #9aa4ac)}@media (prefers-color-scheme: dark){:root{--accent:#ff7b6b}}")
+    assert css.contains("nav a:hover,.note[hidden]{color:var(--accent);font:15px/1.5 system-ui, sans-serif}")
+    assert css.contains("@keyframes pulse{to{opacity:.25}}") && css.contains("margin:0!important") && !css.contains("colours")
+    assert css.contains(".cards>li:not(.wide, :first-child):has(> img){") && css.contains("@media (max-width: 720px){nav{display:none}}")
+    assert whatwg.classes_of<whatwg.TestStyle>() == ["note", "dot", "cards", "wide"]
+    assert whatwg.ids_of<whatwg.TestStyle>() == ["status"]
+}
+
+/// Why `src` isn't a stylesheet: its line and reason, or `""` when it is one.
+priv fn refused(src: str) -> str {
+    match try whatwg.read_sheet(src) {
+        .Ok(_) => "",
+        .Err(whatwg.BadSheet { line, reason }) => "${line}: ${reason}",
+    }
+}
+
+test "stylesheet: selectors name elements, attributes, values and pseudo-classes that there are" {
+    assert refused("artcle { color: red }") == "1: `artcle`: no such element"
+    assert refused("p {}\np[href] { color: red }") == "2: `p[href]`: <p> has no `href`"
+    assert refused("[type=text] { color: red }") == "1: `[type]`: not an attribute that every element has; name the element whose it is"
+    assert refused("input[type=bogus] { color: red }") == "1: `[type=bogus]`: `type` is never `bogus`"
+    assert refused("[aria-pressed=maybe] { color: red }") == "1: `[aria-pressed=maybe]`: `aria-pressed` is never `maybe`"
+    assert refused("a:hovr { color: red }") == "1: `:hovr`: no such pseudo-class"
+    assert refused("p::befor { color: red }") == "1: `::befor`: no such pseudo-element"
+    assert refused("p:nth-child(2x) { color: red }") == "1: `:nth-child(2x)`: not `An+B`, `odd` or `even`"
+    assert refused("p:not(artcle) { color: red }") == "1: `artcle`: no such element"
+    assert refused("p > { color: red }") == "1: `p >`: a selector that ends with a combinator"
+    assert refused("p, { color: red }") == "1: `p,`: an empty selector in a list"
+    assert refused(". { color: red }") == "1: `.`: `.` is followed by a name"
+    // Ones that are.
+    for ok in ["svg line, my-card[size] { fill: red }", "li:nth-child(odd), li:nth-last-child(-n+3) { color: red }", "dialog::backdrop, a[href$=\".pdf\" i] { color: red }", ":is(h1, h2):where(.a) > p ~ ul + ol { color: red }"] {
+        assert refused(ok) == ""
+    }
+}
+
+test "stylesheet: properties are ones, with values, and what they refer to is there" {
+    assert refused("p { colr: red }") == "1: `colr`: no such property"
+    assert refused("p { -webkit-colr: red }") == "1: `-webkit-colr`: no such property"
+    assert refused("p { color: }") == "1: `color` has no value"
+    assert refused("p { color red }") == "1: `color red`: a declaration is `property: value`"
+    assert refused("p {\n  color: var(--acent)\n}\n:root { --accent: red }") == "2: `var(--acent)`: no rule sets `--acent`; set it, or give a fallback: `var(--acent, …)`"
+    assert refused("p { animation: puls 1s infinite }\n@keyframes pulse { to { opacity: 0 } }") == "1: animation `puls`: no `@keyframes puls`"
+    assert refused("p { -webkit-backdrop-filter: blur(4px); animation: none; color: var(--x, red) }") == ""
+}
+
+test "stylesheet: at-rules, blocks, strings and comments" {
+    assert refused("@import url(a.css);") == "1: `@import`: an at-rule this stylesheet can't hold; it holds `@media`, `@supports`, `@container`, `@layer`, `@keyframes` and `@font-face`"
+    assert refused("@media (colour: dark) { p { color: red } }") == "1: `@media (colour: dark)`: not a media query"
+    assert refused("@keyframes k { half { opacity: 0 } }") == "1: `half`: a step of `@keyframes` is `from`, `to` or a percentage"
+    assert refused("p { color: red; a { color: blue } }") == "1: `a`: a rule inside a rule; write it out on its own"
+    assert refused("p { color: red") == "1: a block that's never closed: a `}` is missing"
+    assert refused("p { color: red } }") == "1: a `}` that closes nothing"
+    assert refused("/* never closed\np { color: red }") == "1: a comment that's never closed"
+    assert refused("p::before { content: \"open }") == "1: a string that's never closed"
+    assert refused("p { content: \"/* not a comment */ { }\" }") == ""
+    assert refused("@layer base;\n@layer base { p { color: red } }\n@supports (display: grid) { p { display: grid } }\n@font-face { font-family: X; src: url(x.woff2) }") == ""
+}

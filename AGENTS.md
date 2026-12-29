@@ -18,6 +18,7 @@ Follow the `zen-of-projects` Skill (its "Blood Projects" section); this file rec
 - `select.blood`: CSS selectors on a parsed document.
 - `extract.blood`: `@derive(whatwg.Extract)`: selectors and field types checked against `spec.blood`.
 - `clean.blood`: `@derive(whatwg.Policy)` and `whatwg.clean`.
+- `stylesheet.blood`: `@derive(whatwg.Stylesheet)` and `whatwg.read_sheet`: CSS read and checked against `spec.blood` (elements, their attributes and values, global attributes, `whatwg.is_media`) and CSS's own lists (properties, pseudo-classes, pseudo-elements, at-rules), which are this file's.
 - `check.blood`: `whatwg.check`: any markup held to the template rules, by running the template deriver on it.
 - `fixtures/corpus`, `fixtures/expected`: documents, and `whatwg.text` of each, reviewed. `HTML_WRITE_EXPECTED=1 blood test corpus_tests.blood` writes them afresh: read the diff before committing it.
 - `*_tests.blood`: unit tests.
@@ -31,7 +32,7 @@ Follow the `zen-of-projects` Skill (its "Blood Projects" section); this file rec
 - HTML is written with templates only; `spec.blood` is the one list of elements, and what reads HTML (the parser's void elements, `whatwg.text`'s blocks, selector checks, `whatwg.clean`) takes what it knows of elements from it.
 - A rule is written once: `whatwg.check` reuses the template checks, and `whatwg.clean`'s output must pass `whatwg.check`.
 - A template must read back what it renders: a new template feature comes with its lens and a round trip in `lens_tests.blood`.
-- A template rule is tested in `template_refusal_tests.blood` with the message it gives.
+- A template rule is tested in `template_refusal_tests.blood` with the message it gives; a stylesheet rule in `stylesheet_tests.blood`.
 - Keep `blood lint` free of findings in this package.
 
 ## Exceptions

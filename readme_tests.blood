@@ -125,3 +125,20 @@ test "readme: inline styles, for email" {
     assert body.contains("<p style=\"font-size:32px;font-weight:bold\">123456</p>")
     assert body.contains("<a href=\"https://x.dev/login/abc\" style=\"color:#b52a20\">Sign in</a>")
 }
+
+@derive(Copy, whatwg.Stylesheet)
+@whatwg.Stylesheet(src: """
+    :root { --accent: #b52a20 }
+    nav a:hover, .note[hidden] { color: var(--accent) }
+    #status[data-kind=busy] .dot { animation: pulse 1s infinite alternate }
+    @keyframes pulse { to { opacity: .25 } }
+    @media (max-width: 720px) { nav { display: none } }
+    """)
+pub struct readme.Style {}
+
+test "readme: stylesheets" {
+    let css = readme.Style.css()
+    assert css.starts_with(":root{--accent:#b52a20}nav a:hover,")
+    assert whatwg.classes_of<readme.Style>() == ["note", "dot"]
+    assert whatwg.ids_of<readme.Style>() == ["status"]
+}

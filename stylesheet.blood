@@ -1,0 +1,617 @@
+/// Stylesheets checked when the program is compiled:
+///
+///     @derive(whatwg.Stylesheet)
+///     @whatwg.Stylesheet(src: """
+///         :root { --accent: #b52a20 }
+///         nav a:hover, .note[hidden] { color: var(--accent) }
+///         @media (max-width: 720px) { nav { display: none } }
+///         """)
+///     pub struct Style {}
+///
+/// The deriver reads the CSS, and refuses, naming its line:
+///
+/// - a selector that names an element, an attribute, a value, a pseudo-class or a pseudo-element
+///   that `spec.blood` and CSS don't know: `artcle`, `p[href]`, `input[type=bogus]`, `a:hovr`,
+///   `p::befor`. An attribute without an element is a global one (`[hidden]`, `[data-kind]`,
+///   `[aria-pressed=true]`); one of an element's own needs the element (`input[type=range]`);
+/// - a property that isn't one (`colr`), with or without a `-webkit-` or `-moz-` prefix, and a
+///   declaration without a value;
+/// - `var(--name)` of a custom property that no rule sets, unless it gives a fallback
+///   (`var(--name, 0)`), and an animation that no `@keyframes` names;
+/// - `@media` without a media query (`whatwg.is_media`), an at-rule other than `@media`,
+///   `@supports`, `@container`, `@layer`, `@keyframes` and `@font-face`, a rule inside a rule,
+///   and braces, brackets, parentheses, strings and comments that aren't closed.
+///
+/// `css()` is the stylesheet without comments and with its spaces collapsed; `classes()` and
+/// `ids()` are what its selectors name, a space between each, for checking pages against it.
+namespace whatwg
+
+/// What `@whatwg.Stylesheet(...)` carries.
+pub struct whatwg.StylesheetAttrs {
+    /// The CSS.
+    pub src: str = ""
+}
+
+/// A stylesheet, checked when it's compiled.
+@deriver(whatwg.derive_stylesheet, attrs: whatwg.StylesheetAttrs)
+pub trait whatwg.Stylesheet {
+    /// The stylesheet, as CSS.
+    fn css() -> str
+    /// The classes that its selectors name, in the order first named, a space between each.
+    fn classes() -> str
+    /// The ids that its selectors name, likewise.
+    fn ids() -> str
+}
+
+/// The classes that stylesheet `S` names.
+pub fn whatwg.classes_of<S: whatwg.Stylesheet>() -> Vec<str> { [c.clone() for c in S.classes().split(" ") if !c.is_empty()] }
+
+/// The ids that stylesheet `S` names.
+pub fn whatwg.ids_of<S: whatwg.Stylesheet>() -> Vec<str> { [c.clone() for c in S.ids().split(" ") if !c.is_empty()] }
+
+/// A stylesheet that's been read: its CSS as it's served, and the names its selectors use.
+pub struct whatwg.Sheet {
+    pub css: str
+    pub classes: Vec<str>
+    pub ids: Vec<str>
+}
+
+/// Why a stylesheet isn't one, and on which line.
+pub struct whatwg.BadSheet {
+    pub line: u64
+    pub reason: str
+}
+
+/// The deriver of `whatwg.Stylesheet`.
+@budget(max_steps: 400000000)
+pub fn whatwg.derive_stylesheet(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let info = std.meta.def_info(s, s.target)
+    if !(info.shape is .Struct { linear: false, .. }) { fail std.meta.Refused { field: "", reason: "a stylesheet is a non-linear struct" } }
+    let src = std.meta.attr_str(std.meta.def_attrs(s, s.target), "src", "")?
+    let sheet = whatwg.read_sheet(src) catch { whatwg.BadSheet { line, reason } => fail std.meta.Refused { field: "", reason: "stylesheet line ${line}: ${reason}" } }
+    let b = std.meta.builder(s)
+    let css = std.meta.str_lit(mut b, sheet.css)
+    let classes = std.meta.str_lit(mut b, std.text.join(sheet.classes, " "))
+    let ids = std.meta.str_lit(mut b, std.text.join(sheet.ids, " "))
+    std.meta.emit(b, [
+        std.meta.ImplFn { name: "css", overflow: .Default, body: css },
+        std.meta.ImplFn { name: "classes", overflow: .Default, body: classes },
+        std.meta.ImplFn { name: "ids", overflow: .Default, body: ids },
+    ])
+}
+
+/// Where the reader is in a stylesheet, and what it has found.
+priv struct Reader {
+    src: str
+    at: u64
+    out: std.bytes.Bytes
+    classes: Vec<str>
+    ids: Vec<str>
+    /// Custom properties that rules set.
+    defined: Vec<str>
+    /// `var()`s without a fallback, and where.
+    wanted: Vec<(str, u64)>
+    keyframes: Vec<str>
+    /// Animations that declarations name, and where.
+    animations: Vec<(str, u64)>
+}
+
+/// Reads and checks stylesheet `src`.
+pub fn whatwg.read_sheet(src: str) -> whatwg.Sheet fails { whatwg.BadSheet } {
+    let r = Reader { src: uncommented(src)?, at: 0, out: std.bytes.Bytes.new(), classes: [], ids: [], defined: [], wanted: [], keyframes: [], animations: [] }
+    block(mut r, false)?
+    for (name, at) in r.wanted {
+        if !r.defined.contains(name) { fail bad(r, at, "`var(${name})`: no rule sets `${name}`; set it, or give a fallback: `var(${name}, …)`") }
+    }
+    for (name, at) in r.animations {
+        if !r.keyframes.contains(name) { fail bad(r, at, "animation `${name}`: no `@keyframes ${name}`") }
+    }
+    whatwg.Sheet { css: r.out.to_str() ?? "", classes: r.classes.clone(), ids: r.ids.clone() }
+}
+
+priv fn line_of(src: str, at: u64) -> u64 {
+    let n: u64 = 1
+    for i in 0..std.num.min(at, src.len()) { if src.byte(i) == '\n' { n += 1 } }
+    n
+}
+
+priv fn bad(r: Reader, at: u64, reason: str) -> whatwg.BadSheet { whatwg.BadSheet { line: line_of(r.src, at), reason: reason.clone() } }
+
+/// `src` with each comment's characters as spaces, but its newlines, so that lines keep their numbers.
+priv fn uncommented(src: str) -> str fails { whatwg.BadSheet } {
+    let out = std.bytes.Bytes.new()
+    let i: u64 = 0
+    let quote: u8 = 0u8
+    while i < src.len() {
+        let c = src.byte(i)
+        if quote != 0u8 {
+            if c == quote { quote = 0u8 } else if c == '\\' && i + 1 < src.len() { out.push_byte(c); i += 1; out.push_byte(src.byte(i)); i += 1; continue }
+            out.push_byte(c)
+            i += 1
+            continue
+        }
+        if c == '"' || c == '\'' { quote = c; out.push_byte(c); i += 1; continue }
+        if c == '/' && i + 1 < src.len() && src.byte(i + 1) == '*' {
+            let start = i
+            i += 2
+            while i + 1 < src.len() && !(src.byte(i) == '*' && src.byte(i + 1) == '/') { out.push_byte(if src.byte(i) == '\n' { '\n' } else { ' ' }); i += 1 }
+            if i + 1 >= src.len() { fail whatwg.BadSheet { line: line_of(src, start), reason: "a comment that's never closed" } }
+            out.push_byte(' '); out.push_byte(' '); out.push_byte(' '); out.push_byte(' ')
+            i += 2
+            continue
+        }
+        out.push_byte(c)
+        i += 1
+    }
+    if quote != 0u8 { fail whatwg.BadSheet { line: line_of(src, src.len()), reason: "a string that's never closed" } }
+    out.to_str() ?? ""
+}
+
+priv fn is_space(c: u8) -> bool { c == ' ' || c == '\n' || c == '\t' || c == '\r' || c == 12u8 }
+
+priv fn is_ident(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' }
+
+priv fn skip_space(mut r: Reader) { while r.at < r.src.len() && is_space(r.src.byte(r.at)) { r.at += 1 } }
+
+/// The first of `stops` at or after `from` that's outside strings, parentheses and brackets, or
+/// the end.
+priv fn css_scan(src: str, from: u64, stops: [u8]) -> u64 {
+    let depth: u64 = 0
+    let quote: u8 = 0u8
+    let i = from
+    while i < src.len() {
+        let c = src.byte(i)
+        if quote != 0u8 {
+            if c == '\\' { i += 2; continue }
+            if c == quote { quote = 0u8 }
+        } else if c == '"' || c == '\'' {
+            quote = c
+        } else if c == '(' || c == '[' {
+            depth += 1
+        } else if (c == ')' || c == ']') && depth > 0 {
+            depth -= 1
+        } else if depth == 0 {
+            for stop in stops { if c == stop { return i } }
+        }
+        i += 1
+    }
+    src.len()
+}
+
+/// `text` split at each `sep` outside strings, parentheses and brackets.
+priv fn css_split(text: str, sep: u8) -> Vec<str> {
+    let parts: Vec<str> = []
+    let from: u64 = 0
+    loop {
+        let at = css_scan(text, from, [sep])
+        parts.push(text[from..at].clone())
+        if at >= text.len() { break }
+        from = at + 1
+    }
+    parts
+}
+
+/// Runs of spaces as one space, and none at the ends.
+priv fn collapsed(text: str) -> str {
+    let out = std.bytes.Bytes.new()
+    let space = false
+    for i in 0..text.len() {
+        let c = text.byte(i)
+        if is_space(c) { space = out.len() > 0; continue }
+        if space { out.push_byte(' '); space = false }
+        out.push_byte(c)
+    }
+    out.to_str() ?? ""
+}
+
+/// Rules until the end, or until the `}` that closes the block, when `nested`.
+priv fn block(mut r: Reader, nested: bool) fails { whatwg.BadSheet } {
+    loop {
+        skip_space(mut r)
+        if r.at >= r.src.len() {
+            if nested { fail bad(r, r.at, "a block that's never closed: a `}` is missing") }
+            return
+        }
+        let c = r.src.byte(r.at)
+        if c == '}' {
+            if !nested { fail bad(r, r.at, "a `}` that closes nothing") }
+            r.at += 1
+            return
+        }
+        if c == '@' { at_rule(mut r)? } else { style_rule(mut r)? }
+    }
+}
+
+priv fn style_rule(mut r: Reader) fails { whatwg.BadSheet } {
+    let start = r.at
+    let end = css_scan(r.src, start, ['{', '}', ';'])
+    if end >= r.src.len() || r.src.byte(end) != '{' { fail bad(r, start, "`${collapsed(r.src[start..end])}`: a selector without a `{`") }
+    let text = r.src[start..end].clone()
+    if text.trim().is_empty() { fail bad(r, start, "a rule without a selector") }
+    let selectors = selector_list(mut r, text, start, false)?
+    r.out.push_str(selectors)
+    r.out.push_byte('{')
+    r.at = end + 1
+    declarations(mut r)?
+    r.out.push_byte('}')
+}
+
+/// Declarations until the `}` that closes them, which they take.
+priv fn declarations(mut r: Reader) fails { whatwg.BadSheet } {
+    let first = true
+    loop {
+        skip_space(mut r)
+        if r.at >= r.src.len() { fail bad(r, r.at, "a block that's never closed: a `}` is missing") }
+        let c = r.src.byte(r.at)
+        if c == '}' { r.at += 1; return }
+        if c == ';' { r.at += 1; continue }
+        let start = r.at
+        let end = css_scan(r.src, start, [';', '}', '{'])
+        if end < r.src.len() && r.src.byte(end) == '{' { fail bad(r, start, "`${collapsed(r.src[start..end])}`: a rule inside a rule; write it out on its own") }
+        let text = r.src[start..end].clone()
+        let .Some(colon) = (try text.find(":")).ok() else { fail bad(r, start, "`${collapsed(text)}`: a declaration is `property: value`") }
+        let name = text[0..colon].trim().clone()
+        let value = collapsed(text[colon + 1..text.len()])
+        let important = value.ends_with("!important")
+        if important { value = value[0..value.len() - "!important".len()].trim().clone() }
+        if value.is_empty() { fail bad(r, start, "`${name}` has no value") }
+        if name.starts_with("--") {
+            if name.len() < 3 || !all_ident(name) { fail bad(r, start, "`${name}`: a custom property is `--` and a name") }
+            if !r.defined.contains(name) { r.defined.push(name.clone()) }
+        } else if !whatwg.is_css_property(name) {
+            fail bad(r, start, "`${name}`: no such property")
+        }
+        vars_in(mut r, value, start)?
+        if name == "animation" || name == "animation-name" { animations_in(mut r, value, start) }
+        if !first { r.out.push_byte(';') }
+        first = false
+        r.out.push_str("${name}:${value}${if important { "!important" } else { "" }}")
+        r.at = end
+    }
+}
+
+priv fn all_ident(s: str) -> bool {
+    for i in 0..s.len() { if !is_ident(s.byte(i)) { return false } }
+    true
+}
+
+/// The custom properties that `value` reads with `var()`, without a fallback.
+priv fn vars_in(mut r: Reader, value: str, at: u64) fails { whatwg.BadSheet } {
+    let parts = value.split("var(")
+    for i in 1..parts.len() {
+        let rest = parts[i].trim()
+        let end = css_scan(rest, 0, [',', ')'])
+        let name = rest[0..end].trim().clone()
+        if !name.starts_with("--") || name.len() < 3 || !all_ident(name) { fail bad(r, at, "`var(${name}…)`: `var()` takes a custom property, `--` and a name") }
+        let fallback = end < rest.len() && rest.byte(end) == ','
+        if !fallback { r.wanted.push((name.clone(), at)) }
+    }
+}
+
+priv fn is_animation_word(w: str) -> bool {
+    match w {
+        "none" | "infinite" | "normal" | "reverse" | "alternate" | "alternate-reverse" | "forwards" | "backwards" | "both" | "running" | "paused" | "ease" | "ease-in" | "ease-out" | "ease-in-out" | "linear" | "step-start" | "step-end" | "initial" | "inherit" | "unset" | "revert" | "revert-layer" | "auto" => true,
+        _ => false,
+    }
+}
+
+/// The animations that an `animation` or `animation-name` value names: its words that are no
+/// keyword, number or time, out of functions.
+priv fn animations_in(mut r: Reader, value: str, at: u64) {
+    for one in css_split(value, ',') {
+        for word in css_split(collapsed(one), ' ') {
+            if word.is_empty() || word.contains("(") { continue }
+            let c = word.byte(0)
+            if (c >= '0' && c <= '9') || c == '.' || c == '-' && word.len() > 1 && word.byte(1) >= '0' && word.byte(1) <= '9' { continue }
+            if is_animation_word(word.lower()) || word.starts_with("var(") { continue }
+            r.animations.push((word.clone(), at))
+        }
+    }
+}
+
+priv fn at_rule(mut r: Reader) fails { whatwg.BadSheet } {
+    let start = r.at
+    r.at += 1
+    let name_end = r.at
+    while name_end < r.src.len() && is_ident(r.src.byte(name_end)) { name_end += 1 }
+    let name = r.src[r.at..name_end].lower()
+    let end = css_scan(r.src, name_end, ['{', ';', '}'])
+    let prelude = collapsed(r.src[name_end..end])
+    let opens = end < r.src.len() && r.src.byte(end) == '{'
+    match name {
+        "media" | "supports" | "container" => {
+            if !opens { fail bad(r, start, "`@${name}` without a block") }
+            if prelude.is_empty() { fail bad(r, start, "`@${name}` without a condition") }
+            if name == "media" && !whatwg.is_media(prelude) { fail bad(r, start, "`@media ${prelude}`: not a media query") }
+            r.out.push_str("@${name} ${prelude}{")
+            r.at = end + 1
+            block(mut r, true)?
+            r.out.push_byte('}')
+        },
+        "layer" => {
+            if opens {
+                r.out.push_str(if prelude.is_empty() { "@layer{" } else { "@layer ${prelude}{" })
+                r.at = end + 1
+                block(mut r, true)?
+                r.out.push_byte('}')
+            } else {
+                if prelude.is_empty() { fail bad(r, start, "`@layer` without a name or a block") }
+                r.out.push_str("@layer ${prelude};")
+                r.at = if end < r.src.len() && r.src.byte(end) == ';' { end + 1 } else { end }
+            }
+        },
+        "font-face" => {
+            if !opens || !prelude.is_empty() { fail bad(r, start, "`@font-face` is followed by its block") }
+            r.out.push_str("@font-face{")
+            r.at = end + 1
+            declarations(mut r)?
+            r.out.push_byte('}')
+        },
+        "keyframes" => {
+            if !opens || prelude.is_empty() || !all_ident(prelude) { fail bad(r, start, "`@keyframes` takes a name and a block") }
+            if r.keyframes.contains(prelude) { fail bad(r, start, "`@keyframes ${prelude}` twice") }
+            r.keyframes.push(prelude.clone())
+            r.out.push_str("@keyframes ${prelude}{")
+            r.at = end + 1
+            steps(mut r)?
+            r.out.push_byte('}')
+        },
+        _ => fail bad(r, start, "`@${name}`: an at-rule this stylesheet can't hold; it holds `@media`, `@supports`, `@container`, `@layer`, `@keyframes` and `@font-face`"),
+    }
+}
+
+/// The steps of `@keyframes`, until the `}` that closes them.
+priv fn steps(mut r: Reader) fails { whatwg.BadSheet } {
+    loop {
+        skip_space(mut r)
+        if r.at >= r.src.len() { fail bad(r, r.at, "a block that's never closed: a `}` is missing") }
+        if r.src.byte(r.at) == '}' { r.at += 1; return }
+        let start = r.at
+        let end = css_scan(r.src, start, ['{', '}', ';'])
+        if end >= r.src.len() || r.src.byte(end) != '{' { fail bad(r, start, "a step of `@keyframes` is `from`, `to` or a percentage, and its block") }
+        let names: Vec<str> = []
+        for part in css_split(r.src[start..end], ',') {
+            let p = part.trim().lower()
+            let ok = p == "from" || p == "to" || (p.ends_with("%") && p.len() > 1 && whatwg.is_float(p[0..p.len() - 1]))
+            if !ok { fail bad(r, start, "`${p}`: a step of `@keyframes` is `from`, `to` or a percentage") }
+            names.push(p.clone())
+        }
+        r.out.push_str(std.text.join(names, ","))
+        r.out.push_byte('{')
+        r.at = end + 1
+        declarations(mut r)?
+        r.out.push_byte('}')
+    }
+}
+
+/// A list of selectors, checked, with its spaces collapsed. `relative` ones (in `:has()`) may
+/// start with a combinator.
+priv fn selector_list(mut r: Reader, text: str, at: u64, relative: bool) -> str fails { whatwg.BadSheet } {
+    let out: Vec<str> = []
+    for part in css_split(text, ',') {
+        let s = part.trim()
+        if s.is_empty() { fail bad(r, at, "`${collapsed(text)}`: an empty selector in a list") }
+        out.push(complex(mut r, s, at, relative)?)
+    }
+    std.text.join(out, ",")
+}
+
+priv fn is_combinator(c: u8) -> bool { c == '>' || c == '+' || c == '~' }
+
+/// One selector: compounds joined by combinators.
+priv fn complex(mut r: Reader, s: str, at: u64, relative: bool) -> str fails { whatwg.BadSheet } {
+    let out = ""
+    let i: u64 = 0
+    let want = true
+    let begun = false
+    loop {
+        let spaced = false
+        while i < s.len() && is_space(s.byte(i)) { i += 1; spaced = true }
+        if i >= s.len() { break }
+        let c = s.byte(i)
+        if is_combinator(c) {
+            if want && !(relative && !begun) { fail bad(r, at, "`${collapsed(s)}`: a combinator where a selector belongs") }
+            out.push(if c == '>' { ">" } else if c == '+' { "+" } else { "~" })
+            i += 1
+            want = true
+            begun = true
+            continue
+        }
+        if !want && spaced { out.push(" ") }
+        let end = compound(mut r, s, i, at)?
+        out.push(s[i..end])
+        i = end
+        want = false
+        begun = true
+    }
+    if want { fail bad(r, at, "`${collapsed(s)}`: a selector that ends with a combinator") }
+    out
+}
+
+/// The element that a type selector names, if templates know it: HTML, SVG, MathML or custom.
+priv fn named_element(name: str) -> Option<whatwg.Element> {
+    if whatwg.element(name.lower()) is .Some(e) { return .Some(e) }
+    if whatwg.svg_element(name) is .Some(e) { return .Some(e) }
+    if whatwg.math_element(name) is .Some(e) { return .Some(e) }
+    whatwg.custom_element(name)
+}
+
+/// One compound selector at `i` of `s`, checked: an element or `*`, then classes, ids,
+/// attributes and pseudo-classes, and pseudo-elements. Answers where it ends.
+priv fn compound(mut r: Reader, s: str, from: u64, at: u64) -> u64 fails { whatwg.BadSheet } {
+    let i = from
+    let typed: Option<whatwg.Element> = .None
+    let any = false
+    if i < s.len() && s.byte(i) == '*' { i += 1; any = true } else if i < s.len() && is_ident(s.byte(i)) {
+        let end = ident_end(s, i)
+        let name = s[i..end].clone()
+        let .Some(e) = named_element(name) else { fail bad(r, at, "`${name}`: no such element") }
+        typed = .Some(e)
+        i = end
+        any = true
+    }
+    while i < s.len() {
+        let c = s.byte(i)
+        if is_space(c) || is_combinator(c) { break }
+        if c == '.' || c == '#' {
+            let end = ident_end(s, i + 1)
+            let name = s[i + 1..end].clone()
+            if name.is_empty() || (name.byte(0) >= '0' && name.byte(0) <= '9') { fail bad(r, at, "`${collapsed(s)}`: `${if c == '.' { "." } else { "#" }}` is followed by a name") }
+            if c == '.' { if !r.classes.contains(name) { r.classes.push(name.clone()) } } else if !r.ids.contains(name) { r.ids.push(name.clone()) }
+            i = end
+        } else if c == '[' {
+            let close = css_scan(s, i + 1, [']'])
+            if close >= s.len() { fail bad(r, at, "`${collapsed(s)}`: a `[` that's never closed") }
+            attribute(r, s[i + 1..close], typed, at)?
+            i = close + 1
+        } else if c == ':' {
+            let element = i + 1 < s.len() && s.byte(i + 1) == ':'
+            let start = if element { i + 2 } else { i + 1 }
+            let end = ident_end(s, start)
+            let name = s[start..end].lower()
+            if element {
+                if !is_pseudo_element(name) { fail bad(r, at, "`::${name}`: no such pseudo-element") }
+                i = end
+            } else if end < s.len() && s.byte(end) == '(' {
+                let close = css_scan(s, end + 1, [')'])
+                if close >= s.len() { fail bad(r, at, "`:${name}(`: a `(` that's never closed") }
+                pseudo_function(mut r, name, s[end + 1..close], at)?
+                i = close + 1
+            } else {
+                if !is_pseudo_class(name) { fail bad(r, at, "`:${name}`: no such pseudo-class") }
+                i = end
+            }
+        } else {
+            fail bad(r, at, "`${collapsed(s)}`: `${s[i..i + 1]}` where a selector goes on")
+        }
+        any = true
+    }
+    if !any { fail bad(r, at, "`${collapsed(s)}`: a selector is missing") }
+    i
+}
+
+priv fn ident_end(s: str, from: u64) -> u64 {
+    let i = from
+    while i < s.len() && is_ident(s.byte(i)) { i += 1 }
+    i
+}
+
+/// `[name]`, or `[name op value]` with `op` one of `=`, `~=`, `|=`, `^=`, `$=`, `*=`, and an `i`
+/// or `s` flag. An attribute is a global one, or the element's own.
+priv fn attribute(r: Reader, text: str, typed: Option<whatwg.Element>, at: u64) fails { whatwg.BadSheet } {
+    let t = text.trim()
+    let end = ident_end(t, 0)
+    let name = t[0..end].lower()
+    if name.is_empty() { fail bad(r, at, "`[${t}]`: an attribute selector starts with the attribute's name") }
+    let rest = t[end..t.len()].trim()
+    let own = if typed is .Some(e) { e.custom || e.holds == .Svg || e.holds == .Math || e.attrs.contains(name) } else { false }
+    if !whatwg.is_global_attr(name) && !own {
+        fail bad(r, at, if typed is .Some(e) { "`${e.name}[${name}]`: <${e.name}> has no `${name}`" } else { "`[${name}]`: not an attribute that every element has; name the element whose it is" })
+    }
+    if rest.is_empty() { return }
+    let op_len: u64 = if rest.starts_with("=") { 1 } else if rest.len() > 1 && (rest.starts_with("~=") || rest.starts_with("|=") || rest.starts_with("^=") || rest.starts_with("$=") || rest.starts_with("*=")) { 2 } else { 0 }
+    if op_len == 0 { fail bad(r, at, "`[${t}]`: after the name comes `=`, `~=`, `|=`, `^=`, `$=` or `*=`") }
+    let v = rest[op_len..rest.len()].trim()
+    // A flag after the value: ` i` or ` s`.
+    if v.ends_with(" i") || v.ends_with(" s") || v.ends_with(" I") || v.ends_with(" S") { v = v[0..v.len() - 2].trim().clone() }
+    let quoted = v.len() >= 2 && (v.byte(0) == '"' || v.byte(0) == '\'') && v.byte(v.len() - 1) == v.byte(0)
+    let value = if quoted { v[1..v.len() - 1].clone() } else { v.clone() }
+    if !quoted && !all_ident(value) { fail bad(r, at, "`[${t}]`: quote a value that isn't a name") }
+    if op_len != 1 { return }
+    let fixed: Vec<str> = whatwg.global_values(name)
+    if typed is .Some(e) { for (a, vs) in e.values { if a == name { fixed = vs.clone() } } }
+    if !fixed.is_empty() && !fixed.contains(value.lower()) { fail bad(r, at, "`[${name}=${value}]`: `${name}` is never `${value}`") }
+}
+
+/// `:not()`, `:is()`, `:where()` and `:has()` hold selectors, `:nth-child()` and its kin
+/// `An+B`, `:lang()` a language and `:dir()` a direction.
+priv fn pseudo_function(mut r: Reader, name: str, arg: str, at: u64) fails { whatwg.BadSheet } {
+    match name {
+        "not" | "is" | "where" => { let _ = selector_list(mut r, arg, at, false)? },
+        "has" => { let _ = selector_list(mut r, arg, at, true)? },
+        "nth-child" | "nth-last-child" | "nth-of-type" | "nth-last-of-type" => {
+            let a = arg.trim().lower()
+            let formula = if (try a.find(" of ")).ok() is .Some(of) && name.starts_with("nth-") && !name.ends_with("type") {
+                let _ = selector_list(mut r, a[of + 4..a.len()], at, false)?
+                a[0..of].trim().clone()
+            } else { a.clone() }
+            if !is_an_b(formula) { fail bad(r, at, "`:${name}(${arg})`: not `An+B`, `odd` or `even`") }
+        },
+        "lang" => { if arg.trim().is_empty() { fail bad(r, at, "`:lang()` names a language") } },
+        "dir" => { if arg.trim() != "ltr" && arg.trim() != "rtl" { fail bad(r, at, "`:dir(${arg})`: `ltr` or `rtl`") } },
+        _ => fail bad(r, at, "`:${name}()`: no such pseudo-class"),
+    }
+}
+
+/// `odd`, `even`, `3`, `2n`, `-n+3`, `2n + 1`.
+priv fn is_an_b(s: str) -> bool {
+    if s == "odd" || s == "even" { return true }
+    let t = std.text.join(s.split(" "), "")
+    if t.is_empty() { return false }
+    match (try t.find("n")).ok() {
+        .None => { let n = if t.starts_with("+") || t.starts_with("-") { t[1..t.len()].clone() } else { t.clone() }; !n.is_empty() && digits_only(n) },
+        .Some(at) => {
+            let a = t[0..at].clone()
+            let a2 = if a == "+" || a == "-" { "" } else if a.starts_with("+") || a.starts_with("-") { a[1..a.len()].clone() } else { a.clone() }
+            let b = t[at + 1..t.len()].clone()
+            if !a2.is_empty() && !digits_only(a2) { return false }
+            if b.is_empty() { return true }
+            (b.starts_with("+") || b.starts_with("-")) && b.len() > 1 && digits_only(b[1..b.len()])
+        },
+    }
+}
+
+priv fn digits_only(s: str) -> bool {
+    if s.is_empty() { return false }
+    for i in 0..s.len() { if !(s.byte(i) >= '0' && s.byte(i) <= '9') { return false } }
+    true
+}
+
+priv fn is_pseudo_class(name: str) -> bool {
+    match name {
+        "active" | "any-link" | "autofill" | "blank" | "checked" | "default" | "defined" | "disabled" | "empty" | "enabled" | "first" | "first-child" | "first-of-type" | "focus" | "focus-visible" | "focus-within" | "fullscreen" | "future" | "hover" | "in-range" | "indeterminate" | "invalid" | "last-child" | "last-of-type" | "left" | "link" | "local-link" | "modal" | "muted" | "only-child" | "only-of-type" | "open" | "optional" | "out-of-range" | "past" | "paused" | "picture-in-picture" | "placeholder-shown" | "playing" | "popover-open" | "read-only" | "read-write" | "required" | "right" | "root" | "scope" | "target" | "target-within" | "user-invalid" | "user-valid" | "valid" | "visited" => true,
+        _ => false,
+    }
+}
+
+priv fn is_pseudo_element(name: str) -> bool {
+    if name.starts_with("-webkit-") || name.starts_with("-moz-") { return name.len() > 8 }
+    match name {
+        "after" | "before" | "backdrop" | "cue" | "details-content" | "file-selector-button" | "first-letter" | "first-line" | "grammar-error" | "marker" | "placeholder" | "selection" | "spelling-error" | "target-text" => true,
+        _ => false,
+    }
+}
+
+/// Whether `name` is a CSS property, as written in lower case, maybe with a `-webkit-` or
+/// `-moz-` prefix.
+pub fn whatwg.is_css_property(name: str) -> bool {
+    if name.starts_with("-webkit-") { return is_property(name[8..name.len()]) || is_webkit_only(name[8..name.len()]) }
+    if name.starts_with("-moz-") { return is_property(name[5..name.len()]) }
+    is_property(name)
+}
+
+priv fn is_webkit_only(name: str) -> bool {
+    match name {
+        "font-smoothing" | "tap-highlight-color" | "text-size-adjust" | "line-clamp" | "box-orient" | "text-fill-color" | "text-stroke" | "text-stroke-width" | "text-stroke-color" | "overflow-scrolling" | "touch-callout" | "user-drag" => true,
+        _ => false,
+    }
+}
+
+priv fn is_property(name: str) -> bool {
+    match name {
+        "accent-color" | "align-content" | "align-items" | "align-self" | "all" | "anchor-name" | "animation" | "animation-composition" | "animation-delay" | "animation-direction" | "animation-duration" | "animation-fill-mode" | "animation-iteration-count" | "animation-name" | "animation-play-state" | "animation-timeline" | "animation-timing-function" | "appearance" | "aspect-ratio" => true,
+        "backdrop-filter" | "backface-visibility" | "background" | "background-attachment" | "background-blend-mode" | "background-clip" | "background-color" | "background-image" | "background-origin" | "background-position" | "background-position-x" | "background-position-y" | "background-repeat" | "background-size" | "block-size" => true,
+        "border" | "border-block" | "border-block-color" | "border-block-end" | "border-block-end-color" | "border-block-end-style" | "border-block-end-width" | "border-block-start" | "border-block-start-color" | "border-block-start-style" | "border-block-start-width" | "border-block-style" | "border-block-width" | "border-bottom" | "border-bottom-color" | "border-bottom-left-radius" | "border-bottom-right-radius" | "border-bottom-style" | "border-bottom-width" | "border-collapse" | "border-color" | "border-end-end-radius" | "border-end-start-radius" | "border-image" | "border-image-outset" | "border-image-repeat" | "border-image-slice" | "border-image-source" | "border-image-width" => true,
+        "border-inline" | "border-inline-color" | "border-inline-end" | "border-inline-end-color" | "border-inline-end-style" | "border-inline-end-width" | "border-inline-start" | "border-inline-start-color" | "border-inline-start-style" | "border-inline-start-width" | "border-inline-style" | "border-inline-width" | "border-left" | "border-left-color" | "border-left-style" | "border-left-width" | "border-radius" | "border-right" | "border-right-color" | "border-right-style" | "border-right-width" | "border-spacing" | "border-start-end-radius" | "border-start-start-radius" | "border-style" | "border-top" | "border-top-color" | "border-top-left-radius" | "border-top-right-radius" | "border-top-style" | "border-top-width" | "border-width" | "bottom" | "box-decoration-break" | "box-shadow" | "box-sizing" | "break-after" | "break-before" | "break-inside" => true,
+        "caption-side" | "caret-color" | "clear" | "clip" | "clip-path" | "clip-rule" | "color" | "color-interpolation" | "color-interpolation-filters" | "color-scheme" | "column-count" | "column-fill" | "column-gap" | "column-rule" | "column-rule-color" | "column-rule-style" | "column-rule-width" | "column-span" | "column-width" | "columns" | "contain" | "contain-intrinsic-block-size" | "contain-intrinsic-height" | "contain-intrinsic-inline-size" | "contain-intrinsic-size" | "contain-intrinsic-width" | "container" | "container-name" | "container-type" | "content" | "content-visibility" | "counter-increment" | "counter-reset" | "counter-set" | "cursor" | "cx" | "cy" | "d" => true,
+        "direction" | "display" | "dominant-baseline" | "empty-cells" | "field-sizing" | "fill" | "fill-opacity" | "fill-rule" | "filter" | "flex" | "flex-basis" | "flex-direction" | "flex-flow" | "flex-grow" | "flex-shrink" | "flex-wrap" | "float" | "flood-color" | "flood-opacity" | "font" | "font-family" | "font-feature-settings" | "font-kerning" | "font-language-override" | "font-optical-sizing" | "font-palette" | "font-size" | "font-size-adjust" | "font-stretch" | "font-style" | "font-synthesis" | "font-variant" | "font-variant-alternates" | "font-variant-caps" | "font-variant-east-asian" | "font-variant-ligatures" | "font-variant-numeric" | "font-variant-position" | "font-variation-settings" | "font-weight" | "font-display" | "forced-color-adjust" => true,
+        "gap" | "grid" | "grid-area" | "grid-auto-columns" | "grid-auto-flow" | "grid-auto-rows" | "grid-column" | "grid-column-end" | "grid-column-start" | "grid-row" | "grid-row-end" | "grid-row-start" | "grid-template" | "grid-template-areas" | "grid-template-columns" | "grid-template-rows" | "hanging-punctuation" | "height" | "hyphenate-character" | "hyphens" | "image-orientation" | "image-rendering" | "inline-size" | "inset" | "inset-block" | "inset-block-end" | "inset-block-start" | "inset-inline" | "inset-inline-end" | "inset-inline-start" | "interpolate-size" | "isolation" => true,
+        "justify-content" | "justify-items" | "justify-self" | "left" | "letter-spacing" | "lighting-color" | "line-break" | "line-height" | "list-style" | "list-style-image" | "list-style-position" | "list-style-type" | "margin" | "margin-block" | "margin-block-end" | "margin-block-start" | "margin-bottom" | "margin-inline" | "margin-inline-end" | "margin-inline-start" | "margin-left" | "margin-right" | "margin-top" | "marker" | "marker-end" | "marker-mid" | "marker-start" | "mask" | "mask-clip" | "mask-composite" | "mask-image" | "mask-mode" | "mask-origin" | "mask-position" | "mask-repeat" | "mask-size" | "mask-type" | "math-depth" | "math-style" | "max-block-size" | "max-height" | "max-inline-size" | "max-width" | "min-block-size" | "min-height" | "min-inline-size" | "min-width" | "mix-blend-mode" => true,
+        "object-fit" | "object-position" | "offset" | "offset-anchor" | "offset-distance" | "offset-path" | "offset-position" | "offset-rotate" | "opacity" | "order" | "orphans" | "outline" | "outline-color" | "outline-offset" | "outline-style" | "outline-width" | "overflow" | "overflow-anchor" | "overflow-block" | "overflow-clip-margin" | "overflow-inline" | "overflow-wrap" | "overflow-x" | "overflow-y" | "overscroll-behavior" | "overscroll-behavior-block" | "overscroll-behavior-inline" | "overscroll-behavior-x" | "overscroll-behavior-y" => true,
+        "padding" | "padding-block" | "padding-block-end" | "padding-block-start" | "padding-bottom" | "padding-inline" | "padding-inline-end" | "padding-inline-start" | "padding-left" | "padding-right" | "padding-top" | "page" | "page-break-after" | "page-break-before" | "page-break-inside" | "paint-order" | "perspective" | "perspective-origin" | "place-content" | "place-items" | "place-self" | "pointer-events" | "position" | "position-anchor" | "position-area" | "position-try" | "print-color-adjust" | "quotes" | "r" | "resize" | "right" | "rotate" | "row-gap" | "ruby-align" | "ruby-position" | "rx" | "ry" => true,
+        "scale" | "scroll-behavior" | "scroll-margin" | "scroll-margin-block" | "scroll-margin-bottom" | "scroll-margin-inline" | "scroll-margin-left" | "scroll-margin-right" | "scroll-margin-top" | "scroll-padding" | "scroll-padding-block" | "scroll-padding-bottom" | "scroll-padding-inline" | "scroll-padding-left" | "scroll-padding-right" | "scroll-padding-top" | "scroll-snap-align" | "scroll-snap-stop" | "scroll-snap-type" | "scrollbar-color" | "scrollbar-gutter" | "scrollbar-width" | "shape-image-threshold" | "shape-margin" | "shape-outside" | "shape-rendering" | "src" | "stop-color" | "stop-opacity" | "stroke" | "stroke-dasharray" | "stroke-dashoffset" | "stroke-linecap" | "stroke-linejoin" | "stroke-miterlimit" | "stroke-opacity" | "stroke-width" => true,
+        "tab-size" | "table-layout" | "text-align" | "text-align-last" | "text-anchor" | "text-box" | "text-combine-upright" | "text-decoration" | "text-decoration-color" | "text-decoration-line" | "text-decoration-skip-ink" | "text-decoration-style" | "text-decoration-thickness" | "text-emphasis" | "text-emphasis-color" | "text-emphasis-position" | "text-emphasis-style" | "text-indent" | "text-justify" | "text-orientation" | "text-overflow" | "text-rendering" | "text-shadow" | "text-transform" | "text-underline-offset" | "text-underline-position" | "text-wrap" | "text-wrap-mode" | "text-wrap-style" | "top" | "touch-action" | "transform" | "transform-box" | "transform-origin" | "transform-style" | "transition" | "transition-behavior" | "transition-delay" | "transition-duration" | "transition-property" | "transition-timing-function" | "translate" => true,
+        "unicode-bidi" | "unicode-range" | "user-select" | "vector-effect" | "vertical-align" | "view-transition-name" | "visibility" | "white-space" | "white-space-collapse" | "widows" | "width" | "will-change" | "word-break" | "word-spacing" | "word-wrap" | "writing-mode" | "x" | "y" | "z-index" | "zoom" => true,
+        _ => false,
+    }
+}
