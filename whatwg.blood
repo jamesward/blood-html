@@ -50,7 +50,7 @@ pub fn whatwg.markup_at(doc: str, at: u64) -> whatwg.Markup {
     let j = start
     while j < n {
         let b = doc.byte(j)
-        if b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == 0x0c || b == '/' || b == '>' { break }
+        if std.text.is_ascii_space(b) || b == '/' || b == '>' { break }
         j += 1
     }
     .Tag { name: doc[start..j].lower(), closing, end: whatwg.tag_end(doc, j) }
@@ -143,7 +143,7 @@ pub fn whatwg.collapse(text: str) -> str {
             continue
         }
         i += 1
-        if b == ' ' || b == '\n' || b == '\r' || b == '\t' || b == 0x0c {
+        if std.text.is_ascii_space(b) {
             space = true
             continue
         }
@@ -166,13 +166,13 @@ priv fn whatwg.collapse_edges(text: str) -> str {
 priv fn whatwg.space_at(t: str, i: u64) -> bool {
     if i >= t.len() { return false }
     let b = t.byte(i)
-    b == ' ' || b == '\n' || b == '\r' || b == '\t' || b == 0x0c || (b == 0xc2 && i + 1 < t.len() && t.byte(i + 1) == 0xa0)
+    std.text.is_ascii_space(b) || (b == 0xc2 && i + 1 < t.len() && t.byte(i + 1) == 0xa0)
 }
 
 priv fn whatwg.space_before(t: str, end: u64) -> bool {
     if end == 0 { return false }
     let b = t.byte(end - 1)
-    b == ' ' || b == '\n' || b == '\r' || b == '\t' || b == 0x0c || (b == 0xa0 && end >= 2 && t.byte(end - 2) == 0xc2)
+    std.text.is_ascii_space(b) || (b == 0xa0 && end >= 2 && t.byte(end - 2) == 0xc2)
 }
 
 priv fn whatwg.trim_spaces(text: str) -> str {
@@ -236,12 +236,12 @@ priv fn whatwg.attrs_of_case(doc: str, from: u64, end: u64) -> Vec<(str, str)> {
     let stop = if end > from && doc.byte(end - 1) == '>' { end - 1 } else { end }
     let i = from
     loop {
-        while i < stop && (doc.byte(i) == ' ' || doc.byte(i) == '\t' || doc.byte(i) == '\n' || doc.byte(i) == '\r' || doc.byte(i) == 0x0c || doc.byte(i) == '/') { i += 1 }
+        while i < stop && (std.text.is_ascii_space(doc.byte(i)) || doc.byte(i) == '/') { i += 1 }
         if i >= stop { return out }
         let ns = i
         while i < stop {
             let b = doc.byte(i)
-            if b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == 0x0c || b == '/' || b == '=' { break }
+            if std.text.is_ascii_space(b) || b == '/' || b == '=' { break }
             i += 1
         }
         let key = doc[ns..i].clone()

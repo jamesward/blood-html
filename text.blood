@@ -79,7 +79,7 @@ priv fn text_put(mut w: TextOut, s: str, keep: bool) {
     let start: u64 = 0
     for i in 0..s.len() {
         let b = s.byte(i)
-        let ws = b == ' ' || b == '\n' || b == '\t' || b == '\r' || b == 0x0c
+        let ws = std.text.is_ascii_space(b)
         if ws {
             if i > start {
                 text_flush(mut w)
