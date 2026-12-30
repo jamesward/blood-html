@@ -20,6 +20,11 @@ jobs:
       # Installs the toolchain the manifest pins (`toolchain:`).
       - uses: anomalyco/blood/.github/actions/setup-blood@v0.0.27
 
+      # Compiled code and test results from the default branch's last run: only what changed compiles and runs.
+      - uses: jamesward/better-cache-action@blood-cache
+        with:
+          save: true  # TRIAL ONLY
+
       - run: blood --version
       # Fetch the dependencies `package.lock` pins.
       - run: blood pkg fetch
