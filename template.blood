@@ -154,18 +154,6 @@ priv fn newlines(src: str, from: u64, to: u64) -> u64 {
     n
 }
 
-/// The first `needle` (ASCII, lower case) in `src` from `from`, in any ASCII case: compared byte by
-/// byte, so a long template isn't lowered whole for each search.
-priv fn find_ci(src: str, needle: str, from: u64) -> Option<u64> {
-    let m = needle.len()
-    let k = from
-    while k + m <= src.len() {
-        if std.bytes.eq_ignore_ascii_case(src, k, k + m, needle) { return .Some(k) }
-        k += 1
-    }
-    .None
-}
-
 /// `text` split into literal runs and `{{path}}` holes.
 priv fn parts_of(text: str, line: u64) -> Vec<Part> fails { std.meta.Refused } {
     let out: Vec<Part> = []
@@ -367,7 +355,7 @@ priv fn scan_start(src: str, at: u64, line: u64) -> (Tok, u64) fails { std.meta.
     let tag_src = src[at..j].clone()
     if name == "style" || name == "script" {
         if holes { fail refuse(line, "<${name}> takes no `{{...}}`") }
-        let close = find_ci(src, "</${name}", j) ?? fail refuse(line, "<${name}> isn't closed")
+        let close = (try src.find_fold_from("</${name}", j)).ok() ?? fail refuse(line, "<${name}> isn't closed")
         let end = (try src.find_from(">", close)).ok() ?? fail refuse(line, "</${name} isn't closed with `>`")
         let body = src[j..close]
         if body.contains("{{") { fail refuse(line, "<${name}> takes no `{{...}}`") }
