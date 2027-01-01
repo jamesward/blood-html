@@ -37,7 +37,7 @@ Follow the `zen-of-projects` Skill (its "Blood Projects" section); this file rec
 
 ## Exceptions
 
-What stays ours where Blood's `std` or `pkg/html` comes close (compared with Blood 0.0.29's `std.sig` and `pkg.sig`):
+What stays ours where Blood's `std` or `pkg/html` comes close (compared with Blood 0.0.30's `std.sig` and `pkg.sig`):
 
 - `whatwg.collapse` and the `space_at`/`trim_spaces` helpers: `std.text.trim` and `std.text.is_ascii_space` don't count U+00A0, which `whatwg.text` folds as a space.
 - `whatwg.join_url`: appends relative text to a base (`/app/` and `health`); `std.url.resolve` resolves it, replacing the base's last segment and query.
