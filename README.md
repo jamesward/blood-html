@@ -426,6 +426,38 @@ page (a `Map`, an enum with payloads) reads as `None`.
 A fragment template reads from what node `node` holds: `whatwg.Extract.extract_at<T>(d, node)`
 (`whatwg.extract` reads a fragment from the body, an `whatwg.Item` from the list it's given).
 
+### Templates for other packages
+
+Another package's deriver can make templates of its own traits, with whatever it adds (the
+`tailwind` package's checks a template's Tailwind classes and gives it their CSS):
+
+- `whatwg.template_items(mut b, s, kind, attrs)` is what `@derive(whatwg.Template)` writes, for
+  the struct being derived: the impl of the kind's trait (`kind` is a `whatwg.Content`: `.Flow`,
+  `.Phrasing`, `.Items` or `.Page`), of `whatwg.Lens` and of `whatwg.Extract`, checked and refused
+  the same way. `attrs` is a `whatwg.TemplateAttrs`, read from the deriver's own attribute (a
+  deriver sees only its own trait's attributes). Its trait names those traits in its
+  `@deriver`'s `uses`, and their impls in its `outputs`; its name isn't one of theirs
+  (`Template_for_Card` would be written twice).
+- `whatwg.template_classes(src)` is the classes a template writes out: the words of its `class`
+  attributes, each once. A word a hole is part of (`tone-{{tone}}`) isn't one, and the words beside
+  a hole are (`class="px-2 {{tone}}"` has `px-2`).
+- `whatwg.template_classes_of<T>()` is those of template `T` and of the templates it holds, at any
+  depth, from `T`'s lens (`whatwg.spec_classes(spec)`).
+
+```blood
+@deriver(app.derive_card, attrs: whatwg.TemplateAttrs, uses: [whatwg.Item, whatwg.Lens, whatwg.Extract], outputs: ["impl whatwg.Item for {T}", "impl whatwg.Lens for {T}", "impl whatwg.Extract for {T}"])
+pub trait app.Card {}
+
+pub fn app.derive_card(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let t = whatwg.TemplateAttrs { src: std.meta.attr_str(std.meta.def_attrs(s, s.target), "src", "")? }
+    let b = std.meta.builder(s)
+    let items = whatwg.template_items(mut b, s, .Items, t)?
+    std.meta.items(b, items)
+}
+
+let classes = whatwg.template_classes("<p class=\"px-2 {{tone}} tone-{{tone}}\">{{x}}</p>")  // ["px-2"]
+```
+
 ## Stylesheets
 
 ### `@derive(whatwg.Stylesheet)`

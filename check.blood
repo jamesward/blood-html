@@ -70,7 +70,7 @@ priv fn check_def(name: str, path: str, move shape: std.meta.DefShape) -> std.me
 
 /// A schema for a template with no fields, holding `src`, derived as `trait_path`.
 priv fn check_schema(src: str, trait_path: str) -> std.meta.Schema {
-    let helpers = ["std.bytes.Bytes.push_str", "html.escape_text_into", "std.bytes.Bytes.push_u64", "std.bytes.Bytes.push_i64", "whatwg.put_safe", "whatwg.put_url", "std.Vec.len", "whatwg.put_template", "whatwg.put_inline", "whatwg.put_item", "std.bytes.Bytes", "std.Option.is_some", "whatwg.unwrap_some", "whatwg.Lens", "whatwg.lens_read", "whatwg.LensSpec", "whatwg.spec_new", "whatwg.spec_with", "whatwg.k_field", "whatwg.k_some", "whatwg.k_item", "whatwg.cap_or_empty", "whatwg.cap_flag", "whatwg.cap_bool", "whatwg.cap_count", "whatwg.cap_enum", "whatwg.url_or_empty", "whatwg.u64_or_zero", "whatwg.i64_or_zero", "whatwg.safe_text", "std.Vec.new", "whatwg.vec_with", "std.Option", "whatwg.Extract", "whatwg.Template"]
+    let helpers = ["whatwg.Lens", "whatwg.Extract", "whatwg.Template"]
     let defs: Vec<std.meta.DefInfo> = [
         check_def("Markup", "whatwg.Markup", .Struct { linear: false, fields: [] }),
         check_def("Template", trait_path, .Trait { fns: [] }),

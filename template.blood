@@ -42,28 +42,28 @@ pub struct whatwg.TemplateAttrs {
 }
 
 /// A template of flow content.
-@deriver(whatwg.derive_template, attrs: whatwg.TemplateAttrs, uses: [std.bytes.Bytes.push_str, html.escape_text_into, std.bytes.Bytes.push_u64, std.bytes.Bytes.push_i64, whatwg.put_safe, whatwg.put_url, std.Vec.len, whatwg.put_template, whatwg.put_inline, whatwg.put_item, std.bytes.Bytes, std.Option.is_some, whatwg.unwrap_some, whatwg.Lens, whatwg.lens_read, whatwg.LensSpec, whatwg.spec_new, whatwg.spec_with, whatwg.k_field, whatwg.k_some, whatwg.k_item, whatwg.cap_or_empty, whatwg.cap_flag, whatwg.cap_bool, whatwg.cap_count, whatwg.cap_enum, whatwg.url_or_empty, whatwg.u64_or_zero, whatwg.i64_or_zero, whatwg.safe_text, std.Vec.new, whatwg.vec_with, std.Option, whatwg.Extract], outputs: ["default", "impl whatwg.Lens for {T}", "impl whatwg.Extract for {T}"])
+@deriver(whatwg.derive_template, attrs: whatwg.TemplateAttrs, uses: [whatwg.Lens, whatwg.Extract], outputs: ["default", "impl whatwg.Lens for {T}", "impl whatwg.Extract for {T}"])
 pub trait whatwg.Template {
     /// Appends the template, filled from `v`.
     fn render(v: Self, mut out: std.bytes.Bytes)
 }
 
 /// A template of phrasing content.
-@deriver(whatwg.derive_template, attrs: whatwg.TemplateAttrs, uses: [std.bytes.Bytes.push_str, html.escape_text_into, std.bytes.Bytes.push_u64, std.bytes.Bytes.push_i64, whatwg.put_safe, whatwg.put_url, std.Vec.len, whatwg.put_template, whatwg.put_inline, whatwg.put_item, std.bytes.Bytes, std.Option.is_some, whatwg.unwrap_some, whatwg.Lens, whatwg.lens_read, whatwg.LensSpec, whatwg.spec_new, whatwg.spec_with, whatwg.k_field, whatwg.k_some, whatwg.k_item, whatwg.cap_or_empty, whatwg.cap_flag, whatwg.cap_bool, whatwg.cap_count, whatwg.cap_enum, whatwg.url_or_empty, whatwg.u64_or_zero, whatwg.i64_or_zero, whatwg.safe_text, std.Vec.new, whatwg.vec_with, std.Option, whatwg.Extract, whatwg.Template], outputs: ["default", "impl whatwg.Template for {T}", "impl whatwg.Lens for {T}", "impl whatwg.Extract for {T}"])
+@deriver(whatwg.derive_template, attrs: whatwg.TemplateAttrs, uses: [whatwg.Lens, whatwg.Extract, whatwg.Template], outputs: ["default", "impl whatwg.Template for {T}", "impl whatwg.Lens for {T}", "impl whatwg.Extract for {T}"])
 pub trait whatwg.Inline {
     /// Appends the template, filled from `v`.
     fn render_inline(v: Self, mut out: std.bytes.Bytes)
 }
 
 /// A template of list items: what a `ul` or `ol` holds.
-@deriver(whatwg.derive_template, attrs: whatwg.TemplateAttrs, uses: [std.bytes.Bytes.push_str, html.escape_text_into, std.bytes.Bytes.push_u64, std.bytes.Bytes.push_i64, whatwg.put_safe, whatwg.put_url, std.Vec.len, whatwg.put_template, whatwg.put_inline, whatwg.put_item, std.bytes.Bytes, std.Option.is_some, whatwg.unwrap_some, whatwg.Lens, whatwg.lens_read, whatwg.LensSpec, whatwg.spec_new, whatwg.spec_with, whatwg.k_field, whatwg.k_some, whatwg.k_item, whatwg.cap_or_empty, whatwg.cap_flag, whatwg.cap_bool, whatwg.cap_count, whatwg.cap_enum, whatwg.url_or_empty, whatwg.u64_or_zero, whatwg.i64_or_zero, whatwg.safe_text, std.Vec.new, whatwg.vec_with, std.Option, whatwg.Extract], outputs: ["default", "impl whatwg.Lens for {T}", "impl whatwg.Extract for {T}"])
+@deriver(whatwg.derive_template, attrs: whatwg.TemplateAttrs, uses: [whatwg.Lens, whatwg.Extract], outputs: ["default", "impl whatwg.Lens for {T}", "impl whatwg.Extract for {T}"])
 pub trait whatwg.Item {
     /// Appends the items, filled from `v`.
     fn render_items(v: Self, mut out: std.bytes.Bytes)
 }
 
 /// A template of a whole page.
-@deriver(whatwg.derive_template, attrs: whatwg.TemplateAttrs, uses: [std.bytes.Bytes.push_str, html.escape_text_into, std.bytes.Bytes.push_u64, std.bytes.Bytes.push_i64, whatwg.put_safe, whatwg.put_url, std.Vec.len, whatwg.put_template, whatwg.put_inline, whatwg.put_item, std.bytes.Bytes, std.Option.is_some, whatwg.unwrap_some, whatwg.Lens, whatwg.lens_read, whatwg.LensSpec, whatwg.spec_new, whatwg.spec_with, whatwg.k_field, whatwg.k_some, whatwg.k_item, whatwg.cap_or_empty, whatwg.cap_flag, whatwg.cap_bool, whatwg.cap_count, whatwg.cap_enum, whatwg.url_or_empty, whatwg.u64_or_zero, whatwg.i64_or_zero, whatwg.safe_text, std.Vec.new, whatwg.vec_with, std.Option, whatwg.Extract], outputs: ["default", "impl whatwg.Lens for {T}", "impl whatwg.Extract for {T}"])
+@deriver(whatwg.derive_template, attrs: whatwg.TemplateAttrs, uses: [whatwg.Lens, whatwg.Extract], outputs: ["default", "impl whatwg.Lens for {T}", "impl whatwg.Extract for {T}"])
 pub trait whatwg.Document {
     /// Appends the page, filled from `v`.
     fn render_page(v: Self, mut out: std.bytes.Bytes)
@@ -98,6 +98,68 @@ pub fn whatwg.put_item<T: whatwg.Item>(mut out: std.bytes.Bytes, v: T) { v.rende
 
 /// Appends a nested inline template (the generated code's).
 pub fn whatwg.put_inline<T: whatwg.Inline>(mut out: std.bytes.Bytes, v: T) { v.render_inline(mut out) }
+
+/// The classes a template writes out: the words of its `class` attributes, each once, in the
+/// order they first stand. A word a `{{...}}` is part of (`class="tone-{{tone}}"`) isn't written
+/// out, so it isn't one; the literal words beside a hole are (`class="px-2 {{tone}}"` has
+/// `px-2`). A template that doesn't read has none (its deriver says why).
+pub fn whatwg.template_classes(src: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let toks = (try scan(src.trim())).ok() ?? return out
+    for t in toks {
+        let attrs = match t.tok {
+            .Start { attrs: a, .. } | .Raw { attrs: a, .. } => a,
+            _ => continue,
+        }
+        for a in attrs {
+            if a.name.lower() != "class" { continue }
+            let .Some(parts) = a.value else { continue }
+            class_words(parts, mut out)
+        }
+    }
+    out
+}
+
+/// `out` with the whole literal words of attribute value `parts`.
+priv fn class_words(parts: Vec<Part>, mut out: Vec<str>) {
+    let word = ""
+    // whether a hole touches the word being read
+    let holed = false
+    for p in parts {
+        match p {
+            .Hole { .. } => holed = true,
+            .Lit { text } => {
+                let start: u64 = 0
+                for i in 0..text.len() {
+                    let c = text.byte(i)
+                    if c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\x0c' {
+                        word.push(text[start..i])
+                        if !holed && !word.is_empty() && !out.contains(word) { out.push(word.clone()) }
+                        word = ""
+                        holed = false
+                        start = i + 1
+                    }
+                }
+                word.push(text[start..text.len()])
+            },
+        }
+    }
+    if !holed && !word.is_empty() && !out.contains(word) { out.push(word) }
+}
+
+/// The classes of template `spec` and of the templates its holes hold, each once
+/// (`whatwg.template_classes`).
+pub fn whatwg.spec_classes(spec: whatwg.LensSpec) -> Vec<str> {
+    let out = whatwg.template_classes(spec.src)
+    for (_, child) in spec.nested {
+        for c in whatwg.spec_classes(child) { if !out.contains(c) { out.push(c.clone()) } }
+    }
+    out
+}
+
+/// The classes template `T` writes out, with those of the templates it holds: for a stylesheet
+/// with just the classes a page uses.
+pub fn whatwg.template_classes_of<T: whatwg.Lens>() -> Vec<str> { whatwg.spec_classes(T.lens_spec()) }
 
 // ── Reading the template ────────────────────────────────────────────────────────────────────
 
@@ -454,7 +516,7 @@ priv struct Binding {
 }
 
 /// The expression for `path`, and its type.
-priv fn resolve(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, scope: Vec<Binding>, v: std.meta.Expr, path: str, line: u64) -> (std.meta.Expr, std.meta.Ty) fails { std.meta.Refused } {
+priv fn resolve(mut b: std.meta.Builder, s: std.meta.Schema, scope: Vec<Binding>, v: std.meta.Expr, path: str, line: u64) -> (std.meta.Expr, std.meta.Ty) fails { std.meta.Refused } {
     let segs = path.split(".")
     let head = segs[0]
     // The innermost `{{#each}}` name first, then the struct's fields.
@@ -465,10 +527,9 @@ priv fn resolve(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, scope: Vec
     }
     let (expr, ty) = match found {
         .Some(bd) => {
-            let (list, _) = resolve(mut b, s, u, scope_before(scope, bd.name), v, bd.list, line)?
+            let (list, _) = resolve(mut b, s, scope_before(scope, bd.name), v, bd.list, line)?
             if bd.some {
-                let f = u.unwrap_some
-                (quote { $f($list) }, bd.elem)
+                (quote { whatwg.unwrap_some($list) }, bd.elem)
             } else {
                 let idx = std.meta.local(mut b, bd.index)
                 (std.meta.push_expr(mut b, std.meta.ExprNode.Index { base: list, index: idx }), bd.elem)
@@ -508,20 +569,6 @@ priv fn scope_before(scope: Vec<Binding>, name: str) -> Vec<Binding> {
 
 // ── Writing the code ────────────────────────────────────────────────────────────────────────
 
-priv struct Uses {
-    raw: std.meta.Def
-    text: std.meta.Def
-    u64: std.meta.Def
-    i64: std.meta.Def
-    safe: std.meta.Def
-    url: std.meta.Def
-    count: std.meta.Def
-    template: std.meta.Def
-    inline: std.meta.Def
-    item: std.meta.Def
-    is_some: std.meta.Def
-    unwrap_some: std.meta.Def
-}
 
 /// What's open: an element, or a block whose statements are collected until it closes.
 priv enum Frame {
@@ -543,17 +590,16 @@ priv struct Writer {
     styles: bool = false
 }
 
-priv fn flush(mut b: std.meta.Builder, mut w: Writer, u: Uses, out: std.meta.Expr) {
+priv fn flush(mut b: std.meta.Builder, mut w: Writer, out: std.meta.Expr) {
     if w.lit.is_empty() { return }
     let lit = std.mem.take(mut w.lit)
-    let raw = u.raw
-    let e = quote { $raw(mut $out, $lit) }
+    let e = quote { std.bytes.Bytes.push_str(mut $out, $lit) }
     let last = w.blocks.len() - 1
     w.blocks[last].push(e)
 }
 
-priv fn push_stmt(mut b: std.meta.Builder, mut w: Writer, u: Uses, out: std.meta.Expr, e: std.meta.Expr) {
-    flush(mut b, mut w, u, out)
+priv fn push_stmt(mut b: std.meta.Builder, mut w: Writer, out: std.meta.Expr, e: std.meta.Expr) {
+    flush(mut b, mut w, out)
     let last = w.blocks.len() - 1
     w.blocks[last].push(e)
 }
@@ -789,33 +835,32 @@ priv fn note_nested(mut w: Writer, path: str, ty: std.meta.Ty) {
 }
 
 /// Writes a hole standing as content.
-priv fn content_hole(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer, u: Uses, out: std.meta.Expr, scope: Vec<Binding>, v: std.meta.Expr, path: str, holds: whatwg.Holds, line: u64) fails { std.meta.Refused } {
-    let (e, ty) = resolve(mut b, s, u, scope, v, path, line)?
+priv fn content_hole(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer, out: std.meta.Expr, scope: Vec<Binding>, v: std.meta.Expr, path: str, holds: whatwg.Holds, line: u64) fails { std.meta.Refused } {
+    let (e, ty) = resolve(mut b, s, scope, v, path, line)?
     if holds == .List && kind_of(s, ty) is .Struct { .. } {
         note_nested(mut w, path, ty)
-        let f = u.item
-        push_stmt(mut b, mut w, u, out, quote { $f(mut $out, $e) })
+        push_stmt(mut b, mut w, out, quote { whatwg.put_item(mut $out, $e) })
         return
     }
     if !whatwg.holds_text(holds) { fail refuse(line, "`{{${path}}}` stands where only elements may (it holds ${holds_name(holds)}); a template of list items (whatwg.Item) may stand in a list") }
     let call = match kind_of(s, ty) {
-        .Str => { let f = u.text; quote { $f($e, mut $out) } },
-        .Unsigned => { let f = u.u64; quote { $f(mut $out, $e) } },
-        .Signed => { let f = u.i64; quote { $f(mut $out, $e) } },
-        .Safe if whatwg.holds_flow(holds) || holds == .Phrasing => { let f = u.safe; quote { $f(mut $out, $e) } },
-        .Struct { .. } if whatwg.holds_flow(holds) => { note_nested(mut w, path, ty); let f = u.template; quote { $f(mut $out, $e) } },
-        .Struct { .. } if holds == .Phrasing => { note_nested(mut w, path, ty); let f = u.inline; quote { $f(mut $out, $e) } },
+        .Str => quote { html.escape_text_into($e, mut $out) },
+        .Unsigned => quote { std.bytes.Bytes.push_u64(mut $out, $e) },
+        .Signed => quote { std.bytes.Bytes.push_i64(mut $out, $e) },
+        .Safe if whatwg.holds_flow(holds) || holds == .Phrasing => quote { whatwg.put_safe(mut $out, $e) },
+        .Struct { .. } if whatwg.holds_flow(holds) => { note_nested(mut w, path, ty); quote { whatwg.put_template(mut $out, $e) } },
+        .Struct { .. } if holds == .Phrasing => { note_nested(mut w, path, ty); quote { whatwg.put_inline(mut $out, $e) } },
         .Struct { .. } | .Safe => fail refuse(line, "`{{${path}}}` is markup, and this element holds only text"),
-        .Url => { let f = u.url; quote { $f(mut $out, $e) } },
+        .Url => quote { whatwg.put_url(mut $out, $e) },
         .Opt { .. } => fail refuse(line, "`{{${path}}}` is an Option: write `{{#if ${path} as value}}{{value}}{{/if}}`"),
         .Enum { .. } => fail refuse(line, "`{{${path}}}` is an enum: write `{{#match ${path}}}{{#case ...}}...{{/match}}`"),
         k => fail refuse(line, "`{{${path}}}` is ${kind_name(k)}, which a template can't write as content"),
     }
-    push_stmt(mut b, mut w, u, out, call)
+    push_stmt(mut b, mut w, out, call)
 }
 
 /// Checks a start tag and writes it.
-priv fn start_tag(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer, u: Uses, out: std.meta.Expr, scope: Vec<Binding>, v: std.meta.Expr, name: str, attrs: Vec<TAttr>, src: str, holes: bool, e: whatwg.Element, foreign: bool, line: u64) fails { std.meta.Refused } {
+priv fn start_tag(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer, out: std.meta.Expr, scope: Vec<Binding>, v: std.meta.Expr, name: str, attrs: Vec<TAttr>, src: str, holes: bool, e: whatwg.Element, foreign: bool, line: u64) fails { std.meta.Refused } {
     if foreign { check_foreign_attrs(name, attrs, e, line)? } else { check_attrs(name, attrs, e, w.styles, line)? }
     if !holes {
         w.lit.push(src)
@@ -837,11 +882,10 @@ priv fn start_tag(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer, u:
         }
         if is_bool {
             let .Some(path) = only_hole(parts) else { fail refuse(line, "<${name} ${a.name}>: a boolean attribute's value is one `{{flag}}`") }
-            let (cond, ty) = resolve(mut b, s, u, scope, v, path, line)?
+            let (cond, ty) = resolve(mut b, s, scope, v, path, line)?
             if !(kind_of(s, ty) is .Bool) { fail refuse(line, "<${name} ${a.name}=\"{{${path}}}\">: `${path}` must be a bool") }
-            let raw = u.raw
             let text = " ${a.name}"
-            push_stmt(mut b, mut w, u, out, quote { if $cond { $raw(mut $out, $text) } })
+            push_stmt(mut b, mut w, out, quote { if $cond { std.bytes.Bytes.push_str(mut $out, $text) } })
             continue
         }
         let allowed = for (n, vs) in e.values { if n == lower_name { break vs.clone() } } else { whatwg.global_values(lower_name) }
@@ -849,8 +893,7 @@ priv fn start_tag(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer, u:
             // A fixed set of values: the hole is the whole value, an enum naming them (or a bool
             // for `true` and `false`).
             let .Some(path) = only_hole(parts) else { fail refuse(line, "<${name} ${a.name}>: `${a.name}` is one of ${std.text.join(allowed, ", ")}; a `{{...}}` there is the whole value") }
-            let (x, ty) = resolve(mut b, s, u, scope, v, path, line)?
-            let raw = u.raw
+            let (x, ty) = resolve(mut b, s, scope, v, path, line)?
             let stmt = match kind_of(s, ty) {
                 .Enum { def, variants, payload } => {
                     if payload { fail refuse(line, "<${name} ${a.name}=\"{{${path}}}\">: `${path}`'s variants carry fields") }
@@ -859,24 +902,24 @@ priv fn start_tag(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer, u:
                         let value = enum_value(vn, allowed) ?? fail refuse(line, "<${name} ${a.name}=\"{{${path}}}\">: variant `${vn}` names none of ${std.text.join(allowed, ", ")}")
                         let text = " ${a.name}=\"${value}\""
                         let pat = std.meta.push_pat(mut b, std.meta.PatNode.Variant { ty: def, variant: vn.clone(), fields: [] })
-                        arms.push(std.meta.arm(mut b, pat, quote { $raw(mut $out, $text) }))
+                        arms.push(std.meta.arm(mut b, pat, quote { std.bytes.Bytes.push_str(mut $out, $text) }))
                     }
                     std.meta.match_expr(mut b, x, arms)
                 },
                 .Bool if allowed.contains("true") && allowed.contains("false") => {
                     let yes = " ${a.name}=\"true\""
                     let no = " ${a.name}=\"false\""
-                    quote { if $x { $raw(mut $out, $yes) } else { $raw(mut $out, $no) } }
+                    quote { if $x { std.bytes.Bytes.push_str(mut $out, $yes) } else { std.bytes.Bytes.push_str(mut $out, $no) } }
                 },
                 other => fail refuse(line, "<${name} ${a.name}=\"{{${path}}}\">: `${path}` is ${kind_name(other)}; `${a.name}` is one of ${std.text.join(allowed, ", ")}, so it takes an enum whose variants name them (whatwg.InputType, whatwg.FormMethod, whatwg.ButtonType, whatwg.Dir, whatwg.Loading, or the program's own)"),
             }
-            push_stmt(mut b, mut w, u, out, stmt)
+            push_stmt(mut b, mut w, out, stmt)
             continue
         }
         let number = if foreign { whatwg.Number.No } else { whatwg.number_of(e.name, lower_name) }
         if number != .No && parts.len() == 1 {
             if only_hole(parts) is .Some(path) {
-                let (x, ty) = resolve(mut b, s, u, scope, v, path, line)?
+                let (x, ty) = resolve(mut b, s, scope, v, path, line)?
                 let k = kind_of(s, ty)
                 let ok = match number {
                     .NonNegative | .Positive => k is .Unsigned,
@@ -892,8 +935,8 @@ priv fn start_tag(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer, u:
                     fail refuse(line, "<${name} ${a.name}=\"{{${path}}}\">: `${path}` is ${kind_name(k)}; `${a.name}` takes ${what}")
                 }
                 w.lit.push(" ${a.name}=\"")
-                let f = if k is .Signed { u.i64 } else { u.u64 }
-                push_stmt(mut b, mut w, u, out, quote { $f(mut $out, $x) })
+                let put = if k is .Signed { quote { std.bytes.Bytes.push_i64(mut $out, $x) } } else { quote { std.bytes.Bytes.push_u64(mut $out, $x) } }
+                push_stmt(mut b, mut w, out, put)
                 w.lit.push("\"")
                 continue
             }
@@ -907,7 +950,7 @@ priv fn start_tag(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer, u:
                     w.lit.push(text)
                 },
                 .Hole { path } => {
-                    let (x, ty) = resolve(mut b, s, u, scope, v, path, line)?
+                    let (x, ty) = resolve(mut b, s, scope, v, path, line)?
                     let k = kind_of(s, ty)
                     if is_url {
                         if i != 0 { fail refuse(line, "<${name} ${a.name}>: only the start of a URL can be a `{{...}}`") }
@@ -915,16 +958,15 @@ priv fn start_tag(mut b: std.meta.Builder, s: std.meta.Schema, mut w: Writer, u:
                         if parts.len() > 1 {
                             if parts[1] is .Lit { text } && !whatwg.is_relative_url(text) { fail refuse(line, "<${name} ${a.name}>: what follows the html.Url must be relative") }
                         }
-                        let f = u.url
-                        push_stmt(mut b, mut w, u, out, quote { $f(mut $out, $x) })
+                        push_stmt(mut b, mut w, out, quote { whatwg.put_url(mut $out, $x) })
                     } else {
                         let call = match k {
-                            .Str => { let f = u.text; quote { $f($x, mut $out) } },
-                            .Unsigned => { let f = u.u64; quote { $f(mut $out, $x) } },
-                            .Signed => { let f = u.i64; quote { $f(mut $out, $x) } },
+                            .Str => quote { html.escape_text_into($x, mut $out) },
+                            .Unsigned => quote { std.bytes.Bytes.push_u64(mut $out, $x) },
+                            .Signed => quote { std.bytes.Bytes.push_i64(mut $out, $x) },
                             other => fail refuse(line, "<${name} ${a.name}=\"{{${path}}}\">: `${path}` is ${kind_name(other)}; an attribute takes text or a number"),
                         }
-                        push_stmt(mut b, mut w, u, out, call)
+                        push_stmt(mut b, mut w, out, call)
                     }
                 },
             }
@@ -998,7 +1040,7 @@ priv fn only_hole(parts: Vec<Part>) -> Option<str> {
 }
 
 /// The statements that write the template `src` holding `root` content, filled from `v`.
-priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, root: whatwg.Holds, styles: bool, v: std.meta.Expr, out: std.meta.Expr) -> (std.meta.Expr, Vec<(str, std.meta.Ty)>) fails { std.meta.Refused } {
+priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, src: str, root: whatwg.Holds, styles: bool, v: std.meta.Expr, out: std.meta.Expr) -> (std.meta.Expr, Vec<(str, std.meta.Ty)>) fails { std.meta.Refused } {
     let toks = scan(src)?
     let w = Writer { blocks: [[]], lit: "", styles }
     let frames: Vec<Frame> = []
@@ -1046,7 +1088,7 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
                             w.lit.push(text)
                         },
                         .Hole { path } => {
-                            content_hole(mut b, s, mut w, u, out, scope, v, path, holds, line)?
+                            content_hole(mut b, s, mut w, out, scope, v, path, holds, line)?
                             if !kids.is_empty() {
                                 let last = kids.len() - 1
                                 kids[last].push("#text")
@@ -1088,10 +1130,10 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
                         let within = for f in frames { if f is .Element { name: anc, .. } && anc == e.inside { break true } } else { false }
                         if !within { fail refuse(line, "<${name}> belongs inside a <${e.inside}>") }
                     }
-                    let kinds = if name == "input" { input_kinds(mut b, s, u, scope, v, attrs, line)? } else { Vec<str>.new() }
+                    let kinds = if name == "input" { input_kinds(mut b, s, scope, v, attrs, line)? } else { Vec<str>.new() }
                     if name == "input" { check_input(attrs, kinds, line)? }
                     if !e.custom {
-                        let roles = roles_of(mut b, s, u, scope, v, name, attrs, kinds, line)?
+                        let roles = roles_of(mut b, s, scope, v, name, attrs, kinds, line)?
                         check_aria(name, attrs, roles, line)?
                         let explicit = for a in attrs { if a.name == "role" { break true } } else { false }
                         if explicit { check_context(name, roles, role_stack, line)? }
@@ -1128,7 +1170,7 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
                     kids[last].push(if repeats { "${name}*" } else { name.clone() })
                     note_seen(mut seen[last], name)
                 }
-                start_tag(mut b, s, mut w, u, out, scope, v, if foreign { orig } else { name }, attrs, tag_src, holes, e, foreign, line)?
+                start_tag(mut b, s, mut w, out, scope, v, if foreign { orig } else { name }, attrs, tag_src, holes, e, foreign, line)?
                 if e.holds != .Nothing && !(foreign && self_closing) {
                     if name == "select" && !in_foreign { selects.push((frames.len(), has_bare(attrs, "multiple"), 0)) }
                     if kids.len() >= max_depth() { fail refuse(line, "<${name}> is nested more than ${max_depth()} elements deep, deeper than browsers build") }
@@ -1183,11 +1225,11 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
                 w.lit.push("</${orig}>")
             },
             .Each { list, name } => {
-                let (_, ty) = resolve(mut b, s, u, scope, v, list, line)?
+                let (_, ty) = resolve(mut b, s, scope, v, list, line)?
                 let .Vec { elem } = kind_of(s, ty) else { fail refuse(line, "`{{#each ${list}}}`: `${list}` must be a Vec") }
                 let binding = Binding { name: name.clone(), list: list.clone(), index: "html_i_${loops}", elem }
                 loops += 1
-                flush(mut b, mut w, u, out)
+                flush(mut b, mut w, out)
                 w.blocks.push([])
                 scope.push(binding.clone())
                 frames.push(.Each { binding, line })
@@ -1196,15 +1238,14 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
                 let top = frames.pop() catch { _ => fail refuse(line, "`{{/each}}` closes nothing") }
                 let top_name = frame_name(top)
                 let .Each { binding, .. } = move top else { fail refuse(line, "`{{/each}}` closes ${top_name}") }
-                flush(mut b, mut w, u, out)
+                flush(mut b, mut w, out)
                 let body = w.blocks.pop() ?? []
                 scope.truncate(scope.len() - 1)
-                let (list, _) = resolve(mut b, s, u, scope, v, binding.list, line)?
+                let (list, _) = resolve(mut b, s, scope, v, binding.list, line)?
                 let idx = std.meta.local(mut b, binding.index)
-                let count = u.count
                 let inner = std.meta.block_stmts(mut b, body)
                 let step = quote {
-                    if $idx < $count($list) {
+                    if $idx < std.Vec.len($list) {
                         $inner
                         continue($idx + 1u64)
                     } else {
@@ -1213,28 +1254,27 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
                 }
                 let inits: Vec<std.meta.LoopInit> = [std.meta.LoopInit { name: binding.index.clone(), ty: std.meta.u64_ty(mut b), value: std.meta.u64_lit(mut b, 0) }]
                 let lp = std.meta.push_expr(mut b, std.meta.ExprNode.TailLoop { inits, body: step })
-                push_stmt(mut b, mut w, u, out, lp)
+                push_stmt(mut b, mut w, out, lp)
             },
             .If { cond, name } => {
-                let (c, ty) = resolve(mut b, s, u, scope, v, cond, line)?
+                let (c, ty) = resolve(mut b, s, scope, v, cond, line)?
                 let k = kind_of(s, ty)
                 let check = match k {
                     .Bool => if !name.is_empty() { fail refuse(line, "`{{#if ${cond} as ${name}}}`: `${cond}` is a bool, with no value to name") } else { c },
                     .Opt { elem } => {
                         if !name.is_empty() { scope.push(Binding { name: name.clone(), list: cond.clone(), index: "", elem, some: true }) }
-                        let f = u.is_some
-                        quote { $f($c) }
+                        quote { std.Option.is_some($c) }
                     },
                     other => fail refuse(line, "`{{#if ${cond}}}`: `${cond}` is ${kind_name(other)}; `{{#if}}` takes a bool or an Option"),
                 }
-                flush(mut b, mut w, u, out)
+                flush(mut b, mut w, out)
                 w.blocks.push([])
                 frames.push(.If { cond: check, line, then: [], has_else: false, bound: !name.is_empty() })
             },
             .Else => {
                 let top = frames.pop() catch { _ => fail refuse(line, "`{{else}}` outside an `{{#if}}` or `{{#match}}`") }
                 if top is .Match { .. } {
-                    frames.push(next_case(mut b, mut w, u, out, move top, "_", line)?)
+                    frames.push(next_case(mut b, mut w, out, move top, "_", line)?)
                     continue
                 }
                 let top_name = frame_name(top)
@@ -1242,7 +1282,7 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
                 if has_else { fail refuse(line, "a second `{{else}}` for the `{{#if}}` of line ${l}") }
                 // The option's value isn't there in `{{else}}`.
                 if bound { scope.truncate(scope.len() - 1) }
-                flush(mut b, mut w, u, out)
+                flush(mut b, mut w, out)
                 let then = w.blocks.pop() ?? []
                 w.blocks.push([])
                 frames.push(.If { cond, line: l, then, has_else: true, bound: false })
@@ -1252,32 +1292,32 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
                 let top_name = frame_name(top)
                 let .If { cond, then, has_else, bound, .. } = move top else { fail refuse(line, "`{{/if}}` closes ${top_name}") }
                 if bound { scope.truncate(scope.len() - 1) }
-                flush(mut b, mut w, u, out)
+                flush(mut b, mut w, out)
                 let last = w.blocks.pop() ?? []
                 let none: Vec<std.meta.Expr> = []
                 let (t, e) = if has_else { (then, last) } else { (last, none) }
                 let tb = std.meta.block_stmts(mut b, t)
                 let eb = std.meta.block_stmts(mut b, e)
-                push_stmt(mut b, mut w, u, out, quote { if $cond { $tb } else { $eb } })
+                push_stmt(mut b, mut w, out, quote { if $cond { $tb } else { $eb } })
             },
             .Match { path } => {
-                let (x, ty) = resolve(mut b, s, u, scope, v, path, line)?
+                let (x, ty) = resolve(mut b, s, scope, v, path, line)?
                 let .Enum { def, variants, payload } = kind_of(s, ty) else { fail refuse(line, "`{{#match ${path}}}`: `${path}` must be an enum") }
                 if payload { fail refuse(line, "`{{#match ${path}}}`: its variants carry fields; `{{#match}}` takes an enum without payloads") }
-                flush(mut b, mut w, u, out)
+                flush(mut b, mut w, out)
                 w.blocks.push([])
                 frames.push(.Match { scrut: x, def, variants, cases: [], current: "", line })
             },
             .Case { name } => {
                 let top = frames.pop() catch { _ => fail refuse(line, "`{{#case ${name}}}` outside a `{{#match}}`") }
                 if !(top is .Match { .. }) { fail refuse(line, "`{{#case ${name}}}` inside ${frame_name(top)}") }
-                frames.push(next_case(mut b, mut w, u, out, move top, name, line)?)
+                frames.push(next_case(mut b, mut w, out, move top, name, line)?)
             },
             .EndMatch => {
                 let top = frames.pop() catch { _ => fail refuse(line, "`{{/match}}` closes nothing") }
                 let top_name = frame_name(top)
                 if !(top is .Match { .. }) { fail refuse(line, "`{{/match}}` closes ${top_name}") }
-                let closed = next_case(mut b, mut w, u, out, move top, "", line)?
+                let closed = next_case(mut b, mut w, out, move top, "", line)?
                 let .Match { scrut, def, variants, cases, line: l, .. } = move closed else { fail refuse(line, "`{{/match}}` closes ${top_name}") }
                 let has_else = for c in cases { if c.0 == "_" { break true } } else { false }
                 if !has_else {
@@ -1293,7 +1333,7 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
                     arms.push(std.meta.arm(mut b, pat, body))
                 }
                 let m = std.meta.match_expr(mut b, scrut, arms)
-                push_stmt(mut b, mut w, u, out, m)
+                push_stmt(mut b, mut w, out, m)
             },
         }
     }
@@ -1308,7 +1348,7 @@ priv fn compile(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, src: str, 
         fail refuse(l, "${frame_name(top)} isn't closed")
     }
     if root == .Html && !hole_ids { check_refs(ids, refs)? }
-    flush(mut b, mut w, u, out)
+    flush(mut b, mut w, out)
     let nested = std.mem.take(mut w.nested)
     (std.meta.block_stmts(mut b, w.blocks.pop() ?? []), nested)
 }
@@ -1328,12 +1368,12 @@ priv fn has_bare(attrs: Vec<TAttr>, name: str) -> bool {
 /// Checks an `input`'s attributes against its written `type` (`text` when there's none).
 /// The types an `input` may have: its written `type` (`text` when there's none), or each one
 /// the enum in its `{{type}}` names.
-priv fn input_kinds(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, scope: Vec<Binding>, v: std.meta.Expr, attrs: Vec<TAttr>, line: u64) -> Vec<str> fails { std.meta.Refused } {
+priv fn input_kinds(mut b: std.meta.Builder, s: std.meta.Schema, scope: Vec<Binding>, v: std.meta.Expr, attrs: Vec<TAttr>, line: u64) -> Vec<str> fails { std.meta.Refused } {
     for a in attrs {
         if a.name != "type" { continue }
         let .Some(parts) = a.value else { continue }
         let .Some(path) = only_hole(parts) else { return [html.decode_entities_in(literal_of(parts), .Attribute).lower()] }
-        let (_, ty) = resolve(mut b, s, u, scope, v, path, line)?
+        let (_, ty) = resolve(mut b, s, scope, v, path, line)?
         let .Enum { variants, .. } = kind_of(s, ty) else { return [] }
         let allowed = for (n, vs) in (whatwg.element("input") ?? whatwg.Element { name: "", place: .Phrasing, holds: .Nothing }).values { if n == "type" { break vs.clone() } } else { Vec<str>.new() }
         let out: Vec<str> = []
@@ -1345,7 +1385,7 @@ priv fn input_kinds(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, scope:
 
 /// The roles element `name` may have: its written `role`, each one the enum in its `{{role}}`
 /// names, or the role it has without one; `[]` when that isn't known.
-priv fn roles_of(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, scope: Vec<Binding>, v: std.meta.Expr, name: str, attrs: Vec<TAttr>, kinds: Vec<str>, line: u64) -> Vec<str> fails { std.meta.Refused } {
+priv fn roles_of(mut b: std.meta.Builder, s: std.meta.Schema, scope: Vec<Binding>, v: std.meta.Expr, name: str, attrs: Vec<TAttr>, kinds: Vec<str>, line: u64) -> Vec<str> fails { std.meta.Refused } {
     let has_href = false
     let list_select = false
     for a in attrs {
@@ -1358,7 +1398,7 @@ priv fn roles_of(mut b: std.meta.Builder, s: std.meta.Schema, u: Uses, scope: Ve
             let words = html.decode_entities_in(literal_of(parts), .Attribute).split(" ").filter { w => !w.is_empty() }
             return if words.is_empty() { [] } else { [words[0].clone()] }
         }
-        let (_, ty) = resolve(mut b, s, u, scope, v, path, line)?
+        let (_, ty) = resolve(mut b, s, scope, v, path, line)?
         let .Enum { variants, .. } = kind_of(s, ty) else { return [] }
         let out: Vec<str> = []
         for vn in variants { if enum_value(vn, whatwg.global_values("role")) is .Some(r) { out.push(r) } }
@@ -1590,14 +1630,14 @@ priv fn check_refs(ids: std.BTreeMap<str, str>, refs: Vec<(str, str, str, u64)>)
 
 /// Ends the case being written in `{{#match}}` frame `f`, and starts case `name` (`"_"` for
 /// `{{else}}`, `""` at `{{/match}}`). Only whitespace may come before the first case.
-priv fn next_case(mut b: std.meta.Builder, mut w: Writer, u: Uses, out: std.meta.Expr, move f: Frame, name: str, line: u64) -> Frame fails { std.meta.Refused } {
+priv fn next_case(mut b: std.meta.Builder, mut w: Writer, out: std.meta.Expr, move f: Frame, name: str, line: u64) -> Frame fails { std.meta.Refused } {
     let .Match { scrut, def, variants, cases, current, line: l } = move f else { fail refuse(line, "not in a `{{#match}}`") }
     if current.is_empty() {
         if !w.lit.trim().is_empty() || !(w.blocks[w.blocks.len() - 1].is_empty()) { fail refuse(l, "only whitespace comes between `{{#match}}` and its first `{{#case}}`") }
         w.lit = ""
         let _ = w.blocks.pop() ?? []
     } else {
-        flush(mut b, mut w, u, out)
+        flush(mut b, mut w, out)
         let body = w.blocks.pop() ?? []
         cases.push((current.clone(), body))
     }
@@ -1634,54 +1674,76 @@ pub fn whatwg.derive_template(s: std.meta.Schema) -> std.meta.DerivePlan fails {
 /// What `whatwg.derive_template` does, without the deriver's step budget: `whatwg.check` reads
 /// documents of any size, and its work is linear in their size.
 priv fn derive_plan(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let attrs = std.meta.def_attrs(s, s.target)
+    let t = whatwg.TemplateAttrs { src: std.meta.attr_str(attrs, "src", "")?, inline_styles: std.meta.attr_bool(attrs, "inline_styles")? }
+    let kind: whatwg.Content = match std.meta.def_info(s, s.trait_def).path {
+        "whatwg.Inline" => .Phrasing,
+        "whatwg.Item" => .Items,
+        "whatwg.Document" => .Page,
+        _ => .Flow,
+    }
+    let b = std.meta.builder(s)
+    let items = whatwg.template_items(mut b, s, kind, t)?
+    std.meta.items(b, items)
+}
+
+/// What a template of kind `kind` on `s.target` derives, for a deriver of its own (another
+/// package's, whose trait's attributes carry the template): the impl of the kind's trait
+/// (`whatwg.Template`, `whatwg.Inline` (and `whatwg.Template`), `whatwg.Item` or
+/// `whatwg.Document`), of `whatwg.Lens` and of `whatwg.Extract`. Its trait declares those traits
+/// in its `@deriver`'s `uses`, and their impls in its `outputs`:
+///
+///     @deriver(app.derive_card, attrs: whatwg.TemplateAttrs, uses: [whatwg.Template, whatwg.Lens, whatwg.Extract], outputs: ["impl whatwg.Template for {T}", "impl whatwg.Lens for {T}", "impl whatwg.Extract for {T}"])
+///     pub trait app.Card {}
+///
+/// The template is checked as `whatwg.derive_template` checks it, and refused the same way.
+pub fn whatwg.template_items(mut b: std.meta.Builder, s: std.meta.Schema, kind: whatwg.Content, attrs: whatwg.TemplateAttrs) -> Vec<std.meta.Item> fails { std.meta.Refused } {
     let info = std.meta.def_info(s, s.target)
     if !(info.shape is .Struct { linear: false, .. }) { fail std.meta.Refused { field: "", reason: "a template is a non-linear struct" } }
-    let src = std.meta.attr_str(std.meta.def_attrs(s, s.target), "src", "")?
-    let styles = std.meta.attr_bool(std.meta.def_attrs(s, s.target), "inline_styles")?
-    let trait_path = std.meta.def_info(s, s.trait_def).path
-    let root = if trait_path == "whatwg.Inline" { whatwg.Holds.Phrasing } else if trait_path == "whatwg.Document" { whatwg.Holds.Html } else if trait_path == "whatwg.Item" { whatwg.Holds.List } else { whatwg.Holds.Flow }
-    let u = Uses {
-        raw: std.meta.declared_use(s, "std.bytes.Bytes.push_str")?,
-        text: std.meta.declared_use(s, "html.escape_text_into")?,
-        u64: std.meta.declared_use(s, "std.bytes.Bytes.push_u64")?,
-        i64: std.meta.declared_use(s, "std.bytes.Bytes.push_i64")?,
-        safe: std.meta.declared_use(s, "whatwg.put_safe")?,
-        url: std.meta.declared_use(s, "whatwg.put_url")?,
-        count: std.meta.declared_use(s, "std.Vec.len")?,
-        template: std.meta.declared_use(s, "whatwg.put_template")?,
-        inline: std.meta.declared_use(s, "whatwg.put_inline")?,
-        item: std.meta.declared_use(s, "whatwg.put_item")?,
-        is_some: std.meta.declared_use(s, "std.Option.is_some")?,
-        unwrap_some: std.meta.declared_use(s, "whatwg.unwrap_some")?,
+    let root: whatwg.Holds = match kind {
+        .Phrasing => .Phrasing,
+        .Page => .Html,
+        .Items => .List,
+        .Flow => .Flow,
     }
-    let trimmed = src.trim()
+    let styles = attrs.inline_styles
+    let trimmed = attrs.src.trim()
     if root == .Html && !trimmed.lower().starts_with("<!doctype html>") { fail refuse(1, "an whatwg.Document starts with `<!doctype html>`") }
-    let b = std.meta.builder(s)
     let v = std.meta.param(mut b, 0u32)
     let out = std.meta.param(mut b, 1u32)
-    let (body, nested) = compile(mut b, s, u, trimmed, root, styles, v, out)?
+    let (body, nested) = compile(mut b, s, trimmed, root, styles, v, out)?
     let self_ty = std.meta.push_ty(mut b, std.meta.TyNode.Named { def: s.target, args: [] })
     let lens = lens_items(mut b, s, trimmed, root, nested, self_ty)?
     let items: Vec<std.meta.Item> = []
     if root != .Phrasing {
-        let name = if root == .Html { "render_page" } else if root == .List { "render_items" } else { "render" }
-        items.push(std.meta.Item.Impl { trait_def: s.trait_def, self_type: self_ty, fns: [std.meta.ImplFn { name, overflow: .Default, body }] })
+        let (path, name) = match root {
+            .Html => ("whatwg.Document", "render_page"),
+            .List => ("whatwg.Item", "render_items"),
+            _ => ("whatwg.Template", "render"),
+        }
+        items.push(std.meta.Item.Impl { trait_def: template_trait(s, path)?, self_type: self_ty, fns: [std.meta.ImplFn { name, overflow: .Default, body }] })
     } else {
         // An inline template is a flow template too.
         let v2 = std.meta.param(mut b, 0u32)
         let out2 = std.meta.param(mut b, 1u32)
-        let (body2, _) = compile(mut b, s, u, trimmed, root, styles, v2, out2)?
-        items.push(std.meta.Item.Impl { trait_def: s.trait_def, self_type: self_ty, fns: [std.meta.ImplFn { name: "render_inline", overflow: .Default, body }] })
-        items.push(std.meta.Item.Impl { trait_def: std.meta.declared_use(s, "whatwg.Template")?, self_type: self_ty, fns: [std.meta.ImplFn { name: "render", overflow: .Default, body: body2 }] })
+        let (body2, _) = compile(mut b, s, trimmed, root, styles, v2, out2)?
+        items.push(std.meta.Item.Impl { trait_def: template_trait(s, "whatwg.Inline")?, self_type: self_ty, fns: [std.meta.ImplFn { name: "render_inline", overflow: .Default, body }] })
+        items.push(std.meta.Item.Impl { trait_def: template_trait(s, "whatwg.Template")?, self_type: self_ty, fns: [std.meta.ImplFn { name: "render", overflow: .Default, body: body2 }] })
     }
     for it in lens { items.push(it.clone()) }
-    std.meta.items(b, items)
+    items
+}
+
+/// Trait `path`: the one being derived, or one its `@deriver` uses.
+priv fn template_trait(s: std.meta.Schema, path: str) -> std.meta.Def fails { std.meta.Refused } {
+    if std.meta.def_info(s, s.trait_def).path == path { return s.trait_def }
+    std.meta.declared_use(s, path)?
 }
 
 /// The template's lens: `impl whatwg.Lens` (its spec, and `from_captures` turning a match's
 /// captures into the struct) and `impl whatwg.Extract` (reading through it).
 priv fn lens_items(mut b: std.meta.Builder, s: std.meta.Schema, src: str, root: whatwg.Holds, nested: Vec<(str, std.meta.Ty)>, self_ty: std.meta.Ty) -> Vec<std.meta.Item> fails { std.meta.Refused } {
-    let lens_tr = std.meta.declared_use(s, "whatwg.Lens")?
+    let lens_tr = template_trait(s, "whatwg.Lens")?
     let kind: u64 = match root {
         .Phrasing => 1,
         .List => 2,
@@ -1689,14 +1751,12 @@ priv fn lens_items(mut b: std.meta.Builder, s: std.meta.Schema, src: str, root: 
         _ => 0,
     }
     // lens_spec(): the source, and each nested hole's template.
-    let spec_new = std.meta.declared_use(s, "whatwg.spec_new")?
-    let spec_with = std.meta.declared_use(s, "whatwg.spec_with")?
     let k = std.meta.u64_lit(mut b, kind)
-    let spec = quote { $spec_new($src, $k) }
+    let spec = quote { whatwg.spec_new($src, $k) }
     for (path, ty) in nested {
         let t = ty
         let child = quote { $lens_tr.lens_spec::<$(t)>() }
-        spec = quote { $spec_with($spec, $path, $child) }
+        spec = quote { whatwg.spec_with($spec, $path, $child) }
     }
     // from_captures(c, prefix): the struct.
     let c = std.meta.param(mut b, 0u32)
@@ -1708,13 +1768,12 @@ priv fn lens_items(mut b: std.meta.Builder, s: std.meta.Schema, src: str, root: 
         .Err(_) => quote { std.Option.None },
     }
     // extract_at(doc, node): read through the lens.
-    let read = std.meta.declared_use(s, "whatwg.lens_read")?
     let doc = std.meta.param(mut b, 0u32)
     let node = std.meta.param(mut b, 1u32)
-    let extract = quote { $read($doc, $node) }
+    let extract = quote { whatwg.lens_read($doc, $node) }
     [
         std.meta.Item.Impl { trait_def: lens_tr, self_type: self_ty, fns: [std.meta.ImplFn { name: "lens_spec", overflow: .Default, body: spec }, std.meta.ImplFn { name: "from_captures", overflow: .Default, body: value }] },
-        std.meta.Item.Impl { trait_def: std.meta.declared_use(s, "whatwg.Extract")?, self_type: self_ty, fns: [std.meta.ImplFn { name: "extract_at", overflow: .Default, body: extract }] },
+        std.meta.Item.Impl { trait_def: template_trait(s, "whatwg.Extract")?, self_type: self_ty, fns: [std.meta.ImplFn { name: "extract_at", overflow: .Default, body: extract }] },
     ]
 }
 
@@ -1723,12 +1782,11 @@ priv fn lens_struct(mut b: std.meta.Builder, s: std.meta.Schema, def: std.meta.D
     let info = std.meta.def_info(s, def)
     let .Struct { fields, .. } = info.shape else { fail std.meta.Refused { field: "", reason: "${info.path} can't be read back" } }
     if depth > 6 { fail std.meta.Refused { field: "", reason: "${info.path} nests too deeply to read back" } }
-    let kf = std.meta.declared_use(s, "whatwg.k_field")?
     let inits: Vec<std.meta.FieldInit> = []
     for f in fields {
         if f.private && depth > 0 { fail std.meta.Refused { field: f.name.clone(), reason: "${info.path}.${f.name} is private, so a template can't read it back" } }
         let name = f.name
-        let fk = quote { $kf($key, $name) }
+        let fk = quote { whatwg.k_field($key, $name) }
         inits.push(std.meta.FieldInit { name: f.name.clone(), value: lens_value(mut b, s, f.ty, c, fk, depth)? })
     }
     std.meta.push_expr(mut b, std.meta.ExprNode.StructInit { ty: def, type_args: [], fields: inits })
@@ -1736,26 +1794,19 @@ priv fn lens_struct(mut b: std.meta.Builder, s: std.meta.Schema, def: std.meta.D
 
 /// A value of type `ty` from captures `c` at key `key`.
 priv fn lens_value(mut b: std.meta.Builder, s: std.meta.Schema, ty: std.meta.Ty, c: std.meta.Expr, key: std.meta.Expr, depth: u64) -> std.meta.Expr fails { std.meta.Refused } {
-    let text = std.meta.declared_use(s, "whatwg.cap_or_empty")?
     match kind_of(s, ty) {
-        .Str => quote { $text($c, $key) },
-        .Url => { let f = std.meta.declared_use(s, "whatwg.url_or_empty")?; quote { $f($text($c, $key)) } },
-        .Unsigned => { let f = std.meta.declared_use(s, "whatwg.u64_or_zero")?; quote { $f($text($c, $key)) } },
-        .Signed => { let f = std.meta.declared_use(s, "whatwg.i64_or_zero")?; quote { $f($text($c, $key)) } },
-        .Bool => { let f = std.meta.declared_use(s, "whatwg.cap_bool")?; quote { $f($c, $key) } },
-        .Safe => { let f = std.meta.declared_use(s, "whatwg.safe_text")?; quote { $f($text($c, $key)) } },
+        .Str => quote { whatwg.cap_or_empty($c, $key) },
+        .Url => quote { whatwg.url_or_empty(whatwg.cap_or_empty($c, $key)) },
+        .Unsigned => quote { whatwg.u64_or_zero(whatwg.cap_or_empty($c, $key)) },
+        .Signed => quote { whatwg.i64_or_zero(whatwg.cap_or_empty($c, $key)) },
+        .Bool => quote { whatwg.cap_bool($c, $key) },
+        .Safe => quote { whatwg.safe_text(whatwg.cap_or_empty($c, $key)) },
         .Opt { elem } => {
-            let flag = std.meta.declared_use(s, "whatwg.cap_flag")?
-            let ks = std.meta.declared_use(s, "whatwg.k_some")?
-            let inner_key = quote { $ks($key) }
+            let inner_key = quote { whatwg.k_some($key) }
             let inner = lens_value(mut b, s, elem, c, inner_key, depth + 1)?
-            quote { if $flag($c, $key) { std.Option.Some { value: $inner } } else { std.Option.None } }
+            quote { if whatwg.cap_flag($c, $key) { std.Option.Some { value: $inner } } else { std.Option.None } }
         },
         .Vec { elem } => {
-            let count = std.meta.declared_use(s, "whatwg.cap_count")?
-            let ki = std.meta.declared_use(s, "whatwg.k_item")?
-            let with = std.meta.declared_use(s, "whatwg.vec_with")?
-            let new = std.meta.declared_use(s, "std.Vec.new")?
             let i_name = "html_li${depth}"
             let a_name = "html_la${depth}"
             let i = std.meta.local(mut b, i_name)
@@ -1763,31 +1814,28 @@ priv fn lens_value(mut b: std.meta.Builder, s: std.meta.Schema, ty: std.meta.Ty,
             let i3 = std.meta.local(mut b, i_name)
             let acc = std.meta.local(mut b, a_name)
             let acc2 = std.meta.local(mut b, a_name)
-            let item_key = quote { $ki($key, $i2) }
+            let item_key = quote { whatwg.k_item($key, $i2) }
             let item = lens_value(mut b, s, elem, c, item_key, depth + 1)?
             let step = quote {
-                if $i < $count($c, $key) {
-                    continue($i3 + 1u64, $with($acc, $item))
+                if $i < whatwg.cap_count($c, $key) {
+                    continue($i3 + 1u64, whatwg.vec_with($acc, $item))
                 } else {
                     break $acc2
                 }
             }
             let inits: Vec<std.meta.LoopInit> = [
                 std.meta.LoopInit { name: i_name, ty: std.meta.u64_ty(mut b), value: std.meta.u64_lit(mut b, 0) },
-                std.meta.LoopInit { name: a_name, ty, value: quote { $new() } },
+                std.meta.LoopInit { name: a_name, ty, value: quote { std.Vec.new() } },
             ]
             std.meta.push_expr(mut b, std.meta.ExprNode.TailLoop { inits, body: step })
         },
         .Enum { def, variants, payload } => {
             if payload { fail std.meta.Refused { field: "", reason: "an enum with payloads can't be read back" } }
             if variants.is_empty() { fail std.meta.Refused { field: "", reason: "an enum with no variants can't be read back" } }
-            let f = std.meta.declared_use(s, "whatwg.cap_enum")?
-            let with = std.meta.declared_use(s, "whatwg.vec_with")?
-            let new = std.meta.declared_use(s, "std.Vec.new")?
-            let names = quote { $new() }
+            let names = quote { std.Vec.new() }
             for vn in variants {
                 let n = vn
-                names = quote { $with($names, $n) }
+                names = quote { whatwg.vec_with($names, $n) }
             }
             let arms: Vec<std.meta.MatchArm> = []
             for i in 0..variants.len() {
@@ -1796,7 +1844,7 @@ priv fn lens_value(mut b: std.meta.Builder, s: std.meta.Schema, ty: std.meta.Ty,
             }
             let wild = std.meta.wild_pat(mut b)
             arms.push(std.meta.arm(mut b, wild, std.meta.enum_unit(mut b, def, variants[0])))
-            let scrut = quote { $f($c, $key, $names) }
+            let scrut = quote { whatwg.cap_enum($c, $key, $names) }
             std.meta.match_expr(mut b, scrut, arms)
         },
         .Struct { def } => lens_struct(mut b, s, def, c, key, depth + 1)?,
