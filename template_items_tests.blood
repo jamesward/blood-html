@@ -1,0 +1,46 @@
+namespace whatwg
+
+// A deriver of another package's kind, building on `whatwg.template_items`: its trait's attributes
+// carry the template.
+@deriver(whatwg.derive_test_card, attrs: whatwg.TemplateAttrs, uses: [whatwg.Item, whatwg.Lens, whatwg.Extract], outputs: ["impl whatwg.Item for {T}", "impl whatwg.Lens for {T}", "impl whatwg.Extract for {T}"])
+pub trait whatwg.TestCardKind {}
+
+@budget(max_steps: 200000000)
+pub fn whatwg.derive_test_card(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let attrs = std.meta.def_attrs(s, s.target)
+    let t = whatwg.TemplateAttrs { src: std.meta.attr_str(attrs, "src", "")? }
+    let b = std.meta.builder(s)
+    let items = whatwg.template_items(mut b, s, .Items, t)?
+    std.meta.items(b, items)
+}
+
+@derive(whatwg.TestCardKind)
+@whatwg.TestCardKind(src: """
+    <li class="card  p-4 {{tone}} tone-{{tone}}"><a class="underline" href="{{url}}">{{name}}</a></li>
+    """)
+pub struct whatwg.TestCard {
+    name: str
+    url: html.Url
+    tone: str
+}
+
+test "template_items: another deriver's template renders and reads back" {
+    let url = html.Url.parse("/a") ?? return
+    let card = whatwg.TestCard { name: "A", url, tone: "warm" }
+    let page = whatwg.render_items(card)
+    assert page.as_str() == "<li class=\"card  p-4 warm tone-warm\"><a class=\"underline\" href=\"/a\">A</a></li>"
+    let back = whatwg.extract<whatwg.TestCard>("<ul>${page.as_str()}</ul>") ?? return
+    assert back.name == "A"
+}
+
+test "template_classes: the literal words of class attributes" {
+    assert whatwg.template_classes("<div class=\"flex  gap-4\n p-2\"><p class=\"gap-4 {{x}} a-{{y}} {{z}}-b text-sm\">{{t}}</p></div>") == ["flex", "gap-4", "p-2", "text-sm"]
+    assert whatwg.template_classes("<p>no classes</p>").is_empty()
+    // a template that doesn't read has none
+    assert whatwg.template_classes("<p class=\"x\"").is_empty()
+}
+
+test "template_classes_of: a template's classes and those of the templates it holds" {
+    assert whatwg.template_classes_of<whatwg.TestCard>() == ["card", "p-4", "underline"]
+    assert whatwg.template_classes_of<whatwg.TestList>() == ["client", "beta"]
+}
