@@ -37,7 +37,7 @@ Follow the `zen-of-projects` Skill (its "Blood Projects" section); this file rec
 
 ## Exceptions
 
-What stays ours where Blood's `std` or `pkg/html` comes close (compared with Blood 0.0.28's `std.sig` and `pkg.sig`):
+What stays ours where Blood's `std` or `pkg/html` comes close (compared with Blood 0.0.29's `std.sig` and `pkg.sig`):
 
 - `whatwg.collapse` and the `space_at`/`trim_spaces` helpers: `std.text.trim` and `std.text.is_ascii_space` don't count U+00A0, which `whatwg.text` folds as a space.
 - `whatwg.join_url`: appends relative text to a base (`/app/` and `health`); `std.url.resolve` resolves it, replacing the base's last segment and query.
@@ -46,7 +46,7 @@ What stays ours where Blood's `std` or `pkg/html` comes close (compared with Blo
 - Writers the generated code calls that are a composition, not one call in `std` or `pkg/html`: `put_safe`, `put_url`, `safe_text`, `vec_with` (`std.Vec.push` returns nothing), `unwrap_some` (`std.Option.get` fails), `url_or_empty`, `u64_or_zero`, `i64_or_zero`, `first_str`. The ones that are one call (`push_str`, `escape_text_into`, `Vec.len`, `Option.is_some`, `Vec.new`, `Vec.get_cloned`) are named in the derivers' `uses` directly: a package that depends only on `whatwg` runs that code.
 - `whatwg.is_float` and `whatwg.is_number`: HTML's number syntax; `std.num.parse_f64` also takes `+1`, `1.`, `inf` and `nan`.
 - `whatwg.is_datetime` and the date, time and zone checks in `spec.blood`: HTML's date and time strings (`2025-01-01T10:00`, a space for `T`, no seconds), which `std.time.parse_rfc3339` refuses; `time.is_valid_zone_name` is for IANA names, not HTML's `Z`/`+05:00`.
-- The parser, selectors, `whatwg.text`, `whatwg.clean`, `whatwg.check` and the lens: no Blood package parses HTML (`pkg/xml` is XML, `pkg/html` writes and escapes).
+- The parser, selectors, `whatwg.text`, `whatwg.clean`, `whatwg.check` and the lens: `pkg/xml` is XML, and `html.parse` (and its `html.Tree`) is a tolerant parser, not HTML's tree construction: it makes no `html`, `head` or `body`, leaves misplaced table content in the table, lower-cases SVG names (`lineargradient`), drops comments, keeps `title` and `script` text on the element, and fails past depth 128 where `whatwg.parse` stops nesting at 512 as browsers do.
 
 ## Maintenance routine
 
